@@ -531,6 +531,80 @@ describe.skipIf(!posix)("background jobs", () => {
 	});
 });
 
+describe("pruneLogDirs", () => {
+	const DAY_MS = 86_400_000;
+	const roots: string[] = [];
+	afterEach(() => {
+		while (roots.length > 0) rmSync(roots.pop() as string, { recursive: true, force: true });
+	});
+	const root = (): string => {
+		const dir = mkdtempSync(join(tmpdir(), "mu-prune-"));
+		roots.push(dir);
+		return dir;
+	};
+	const exists = (path: string): boolean => {
+		try {
+			statSync(path);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	it("keeps an old session directory when a log inside it was written recently", () => {
+		const dir = root();
+		const now = Date.now();
+		const active = join(dir, "active-session");
+		mkdirSync(active);
+		writeFileSync(join(active, "bg-1.log"), "serving\n");
+		utimesSync(join(active, "bg-1.log"), new Date(now - 60_000), new Date(now - 60_000));
+		utimesSync(active, new Date(now - 8 * DAY_MS), new Date(now - 8 * DAY_MS));
+
+		expect(pruneLogDirs(dir, 7, now)).toBe(0);
+		expect(exists(join(active, "bg-1.log"))).toBe(true);
+	});
+
+	it("removes a session directory only when the directory and every log inside it are older than keepDays", () => {
+		const dir = root();
+		const now = Date.now();
+		const oldTime = new Date(now - 10 * DAY_MS);
+		const old = join(dir, "old-session");
+		mkdirSync(old);
+		writeFileSync(join(old, "bg-1.log"), "done\n");
+		writeFileSync(join(old, "bg-2.log"), "done\n");
+		utimesSync(join(old, "bg-1.log"), oldTime, oldTime);
+		utimesSync(join(old, "bg-2.log"), oldTime, oldTime);
+		utimesSync(old, oldTime, oldTime);
+
+		const active = join(dir, "active-session");
+		mkdirSync(active);
+		writeFileSync(join(active, "bg-1.log"), "done\n");
+		writeFileSync(join(active, "bg-2.log"), "serving\n");
+		utimesSync(join(active, "bg-1.log"), oldTime, oldTime);
+		utimesSync(active, oldTime, oldTime);
+
+		expect(pruneLogDirs(dir, 7, now)).toBe(1);
+		expect(exists(old)).toBe(false);
+		expect(exists(join(active, "bg-2.log"))).toBe(true);
+	});
+
+	it("skips non-directory entries and still removes empty old directories", () => {
+		const dir = root();
+		const now = Date.now();
+		const oldTime = new Date(now - 10 * DAY_MS);
+		const empty = join(dir, "empty-session");
+		mkdirSync(empty);
+		utimesSync(empty, oldTime, oldTime);
+		const file = join(dir, "stray.log");
+		writeFileSync(file, "not a session directory");
+		utimesSync(file, oldTime, oldTime);
+
+		expect(pruneLogDirs(dir, 7, now)).toBe(1);
+		expect(exists(empty)).toBe(false);
+		expect(exists(file)).toBe(true);
+	});
+});
+
 describe.skipIf(!posix)("background feature", () => {
 	const harnesses: Harness[] = [];
 	const dirs: string[] = [];
