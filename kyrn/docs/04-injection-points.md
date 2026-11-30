@@ -22,7 +22,7 @@ Status: 维护中。新的决策点要在这里登记（[docs/adding-a-decision-
               └─ D2 memory.capture       这句话是纠正或长期偏好吗？→ 写入经验库（后台）
            ──▶ [before_agent_start]
               ├─ 档位落地：思考强度本轮升/降；注入一行提示（自己查清再做 / 这是对你提问的回答，直接做 / 先出计划 / 可并行 / 这是旁支）
-              ├─ A5 memory.recall        哪些历史经验适用？→ 每条命中注入一行（候选按"照做过几次、多新"排序，注入即记账）
+              ├─ A5 memory.recall        哪些历史经验适用？→ 每条命中注入一行（候选先排和消息/任务有共同词的，最多一半，再按"照做过几次、多新"补齐，注入即记账）
               └─ A6 skills.disclosure    哪些技能与本次会话相关？→ 不相关的不进 system prompt（首轮定，之后粘住）
            ──▶ 主模型推理 ──▶ 工具调用
               ├─ [tool_call]   B3 tool.risk        规则先挑出危险命令；判断模型只回答"用户要求的吗"→ 放行 / 让用户确认
@@ -58,7 +58,7 @@ Status: 维护中。新的决策点要在这里登记（[docs/adding-a-decision-
 | 编号 | 决策 id | pi 钩子 | 问判断模型什么 | 能力 | 拿到答案后做什么 | 缓存影响 | 错了怎么办 |
 |---|---|---|---|---|---|---|---|
 | A1–A7 | `input.preflight` | `input` → `before_agent_start` | 轮次类型；是否改文件/旁支/需澄清/需经验/可并行/先计划；三个复杂度 | classify + relate + meta + rate | 定档位 → 本轮思考强度；注入一行提示 | 只追加 | 档位只影响本轮；`agent_end` 还原思考强度 |
-| A5 | `memory.recall` | `before_agent_start` | 每条历史经验："这个情境匹配当前消息吗？"（v2：`delegate` / `hive` 内对着每个子任务问同一题，状态字段是 `task`） | relate | 命中的每条注入一行（最多 5 条）；候选按照做次数、再按新旧排序；注入的记 `uses.recalled`。v2 命中的写进子代理简报的"Known lessons"一段，不记账 | 只追加 | 多注入一行而已 |
+| A5 | `memory.recall` | `before_agent_start` | 每条历史经验："这个情境匹配当前消息吗？"（v2：`delegate` / `hive` 内对着每个子任务问同一题，状态字段是 `task`） | relate | 命中的每条注入一行（最多 5 条）；候选先排和消息或任务有共同词的（按重合度，最多占 `maxCandidates` 一半），其余按照做次数、再按新旧补齐；注入的记 `uses.recalled`。v2 命中的写进子代理简报的"Known lessons"一段，不记账 | 只追加 | 多注入一行而已 |
 | A6 | `skills.disclosure` | `before_agent_start` | 每个技能："对这条消息有帮助吗？" | relate | 只有高置信"否"才隐藏；首轮定、整个会话不变；后来变相关的用消息宣布（之后的每条消息只问名字或描述和它有共同词的隐藏技能，最多 8 个，一个都没有就不问；这道题等到截止还没答就取消）。会话中途装上或删掉的技能，用户下一条消息时用一条 `kyrn.skills-changed` 消息告诉模型（`refresh`）；模型 `read` 技能文件记一条 `kyrn.skill-read` 标签，带首轮判定是否隐藏了它（见 `features/skill-refresh.md`） | 改前缀（只在首轮，此时没有缓存）；中途的增删只追加 | `/skill:name` 和 `find_skill` 都能找回 |
 | A8 | `input.interjection` | `input`（流式中） | 这句插话是纠偏 / 追加 / 问进度 / 旁支 / 其他 | relate | 与按键投递方式不同时，改用 steer 或 followUp 重发；问进度的（概率 ≥ 0.85）由 mu 用一条通知直接回答，不发给代理：已运行时间和步数、清单、正在跑的工具、代理最近说的话、等用户处理的事；一分钟内原样再发一次就交给代理（见 `features/mid-run-messages.md`） | 只追加 | 不确定就保持消息发来时的投递方式；默认 active：最多等判定 1.5 秒（`waitMs`），超时、判定失败或这一轮已结束都照原样投递；几条插话按发送顺序到达 |
 | B1 | `tool.admission` | `tool_result` | 每个输出块是什么：error / result / progress / warning / passing / other | screen | 高置信噪音块归档到临时文件，原位留一行指针；首尾块、报错、源码读取、只打印文件的 shell 命令（`cat`、`sed -n`、`head` 等）、`web_fetch`、短输出一律放行 | 无（没进来的 token 最便宜） | 指针里有完整输出的路径，模型可以 `read` 回来 |

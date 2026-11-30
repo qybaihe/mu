@@ -342,7 +342,7 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 			runtime.progress("checking lessons from earlier sessions", "lessons");
 			const decision = await runtime.untilTurnDeadline(pending, options.waitMs);
 			if (!decision || decision.source !== "judge") return undefined;
-			// The candidates are ranked, the most followed first: those are the ones that get the places.
+			// The candidates are ranked, task-relevant lessons first, then the most followed: those get the places.
 			const chosen = lessons
 				.filter((lesson) => decision.outcome.apply.includes(lesson.id))
 				.slice(0, options.maxInjected);

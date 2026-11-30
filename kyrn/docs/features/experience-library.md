@@ -65,7 +65,7 @@
 
 第一版的做法不变：消息一到就和预检并行问 `memory.recall`（每条一个布尔题），确信适用的注入，最多 `maxInjected` 条。第二版加三件事：
 
-- **候选排序**：同作用域的活跃经验按 `uses.applied` 降序、`updated` 降序取前 `maxCandidates` 条，而不是文件末尾的 24 条。
+- **候选排序**：同作用域的活跃经验里，和当前消息或子代理任务有共同词的经验先排（按词面重合度，最多占 `maxCandidates` 的一半，免得常见词或中日韩双字词挤掉老经验），剩下的名额再按 `uses.applied` 降序、`updated` 降序补齐到 `maxCandidates` 条，而不是只取文件末尾的 24 条。
 - **记账**：每条被注入的经验 `uses.recalled + 1`、`lastRecalled`。
 - **有没有用**：一轮结束（`agent_end`）时，对这一轮注入过的经验批量问一次 `memory.applied`（每条一个布尔题："从 `turn_digest` 看，助手照 `lesson_N` 做了吗？"），确信是的记 `uses.applied + 1`。召回 ≥ `retireAfter`（默认 8）次而从未 `applied` 的经验自动 `retired`，并展示一条 `memory.retired`。这是规则，不再问判官。
 

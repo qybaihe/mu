@@ -1667,18 +1667,18 @@
 			"fa-IR": "حداکثر موارد برای داوری"
 		},
 		"features[name=memory].options[key=maxCandidates].help": {
-			"en": "The most followed come first, then the most recently saved or confirmed.",
-			"zh-TW": "照做次數多的排在前面，其次是最近記下或確認過的。",
-			"ja-JP": "守られた回数が多いものが先で、その次に最近保存または確認されたものが来ます。",
-			"ko-KR": "따른 횟수가 많은 교훈이 먼저이고, 그다음은 최근에 저장되거나 확인된 교훈입니다.",
-			"de-DE": "Zuerst die am häufigsten beherzigten, dann die zuletzt gespeicherten oder bestätigten.",
-			"fr-FR": "Les plus suivies d’abord, puis les plus récemment enregistrées ou confirmées.",
-			"es-ES": "Primero las más seguidas y después las guardadas o confirmadas más recientemente.",
-			"pt-BR": "Primeiro as mais seguidas, depois as guardadas ou confirmadas mais recentemente.",
-			"ru-RU": "Сначала те, что учитывались чаще всего, затем недавно сохранённые или подтверждённые.",
-			"uk-UA": "Спершу ті, що враховувалися найчастіше, потім нещодавно збережені чи підтверджені.",
-			"tr-TR": "Önce en çok dikkate alınanlar, ardından en son kaydedilen ya da onaylananlar gelir.",
-			"fa-IR": "اول آن‌هایی که بیشتر به آن‌ها عمل شده، سپس آن‌هایی که تازه‌تر ذخیره یا تأیید شده‌اند."
+			"en": "Lessons that share terms with the message or task come first (up to half the candidates), then the most followed and the most recently saved or confirmed.",
+			"zh-TW": "和目前訊息或任務有共同詞的經驗排在前面（最多占候選數的一半），其次是照做次數多的、最近記下或確認過的。",
+			"ja-JP": "メッセージやタスクと共通の語を持つ教訓が先（最大で候補の半数）に来て、その次に守られた回数が多いもの、最近保存または確認されたものが来ます。",
+			"ko-KR": "메시지나 작업과 공통된 단어가 있는 교훈이 먼저(최대 후보의 절반) 오고, 그다음은 따른 횟수가 많은 교훈과 최근에 저장되거나 확인된 교훈입니다.",
+			"de-DE": "Lektionen, die Begriffe mit der Nachricht oder Aufgabe teilen, kommen zuerst (bis zur Hälfte der Kandidaten), dann die am häufigsten beherzigten und die zuletzt gespeicherten oder bestätigten.",
+			"fr-FR": "Les leçons qui partagent des termes avec le message ou la tâche passent d’abord (au plus la moitié des candidates), puis les plus suivies et les plus récemment enregistrées ou confirmées.",
+			"es-ES": "Primero las lecciones que comparten términos con el mensaje o la tarea (hasta la mitad de las candidatas), después las más seguidas y las guardadas o confirmadas más recientemente.",
+			"pt-BR": "Primeiro as lições que compartilham termos com a mensagem ou a tarefa (até metade das candidatas), depois as mais seguidas e as guardadas ou confirmadas mais recentemente.",
+			"ru-RU": "Сначала уроки, у которых есть общие слова с сообщением или задачей (не больше половины кандидатов), затем те, что учитывались чаще всего, и недавно сохранённые или подтверждённые.",
+			"uk-UA": "Спершу уроки, що мають спільні слова з повідомленням чи задачею (не більше половини кандидатів), потім ті, що враховувалися найчастіше, та нещодавно збережені чи підтверджені.",
+			"tr-TR": "Mesaj veya görevle ortak terimleri paylaşan dersler önce gelir (en fazla adayların yarısı), ardından en çok dikkate alınanlar ve en son kaydedilen ya da onaylananlar gelir.",
+			"fa-IR": "درس‌هایی که با پیام یا وظیفه واژه‌های مشترک دارند اول می‌آیند (حداکثر نیمی از نامزدها)، سپس آن‌هایی که بیشتر به آن‌ها عمل شده و تازه‌تر ذخیره یا تأیید شده‌اند."
 		},
 		"features[name=memory].options[key=maxInjected].label": {
 			"en": "Bring in at most",
