@@ -57,8 +57,8 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `packages/coding-agent/docs/models.md`
   - `packages/coding-agent/docs/models-configuration.md`
   - `packages/coding-agent/schemas/models.schema.json`
-- **Why**: pi sends OpenAI's newer request shape to every base URL that is not on a short list, so a custom provider's reasoning model fails every request on gateways that reject `developer` messages. `detectCompat()` sends `developer` messages and `max_completion_tokens` only to `api.openai.com`, Azure OpenAI and Xiaomi MiMo (`store` only to the first two), and every other endpoint gets `system`, `max_tokens` and no `store`. `withCompatFallback()` resends a request once per field when a 400 or 422 (or a 5xx wrapping one) rejects the developer role or names an optional field, and remembers the change per provider, base URL and model; `api.openai.com` requests are never changed.
-- **In a merge**: Keep `withCompatFallback()` around `client.chat.completions.create()`, `getCompat()` laying `learnedCompat` over `getConfiguredCompat()`, and `takesOpenAIRequestShape` in place of upstream's `isNonStandard` and `useMaxTokens` lists (and `isCerebras`, which only those lists read). A host upstream adds to those lists needs nothing unless it documents the OpenAI shape. `models.schema.json` is generated from `compat-schema.ts` (`npm run generate:schemas`): keep mu's descriptions in `compat-schema.ts` and regenerate.
+- **Why**: pi sends OpenAI's newer request shape to every base URL that is not on a short list, so a custom provider's reasoning model fails every request on gateways that reject `max_completion_tokens` or `store`. `detectCompat()` sends `max_completion_tokens` only to `api.openai.com`, Azure OpenAI and Xiaomi MiMo (`store` only to the first two), and every other endpoint gets `max_tokens` and no `store`. Upstream 1.6.0 (`b82477b7b`) adopted mu's `system`-by-default instruction role: `developer` messages go only to `api.openai.com`, because Azure DeepSeek discards `developer` messages unbilled (#9645) and OpenRouter and Groq take `system`. `withCompatFallback()` resends a request once per field when a 400 or 422 (or a 5xx wrapping one) rejects the developer role or names an optional field, and remembers the change per provider, base URL and model; `api.openai.com` requests are never changed.
+- **In a merge**: Keep `withCompatFallback()` around `client.chat.completions.create()`, `getCompat()` laying `learnedCompat` over `getConfiguredCompat()`, `supportsStore: isOpenAIApi || isAzureOpenAI` in place of upstream's `isNonStandard`, and `takesOpenAIRequestShape` in place of `useMaxTokens` (and `isCerebras`, which only those lists read). Keep upstream's `supportsDeveloperRole: isOpenAI` (`api.openai.com` only). A host upstream adds to those lists needs nothing unless it documents the OpenAI shape. `models.schema.json` is generated from `compat-schema.ts` (`npm run generate:schemas`): keep mu's descriptions in `compat-schema.ts` and regenerate.
 - **Tests**
   - `packages/ai/test/openai-completions-compat-fallback.test.ts`
 
@@ -88,9 +88,8 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **Files**
   - `packages/ai/test/baseten-models.test.ts`
-  - `packages/ai/test/github-copilot-anthropic.test.ts`
   - `packages/ai/test/image-tool-result.test.ts`
-- **Why**: These cases cover behavior whose original models left the catalog: a Baseten model whose reasoning is an off/on toggle without an effort (built from GLM 5.2, since Kimi K2.6 is gone), Copilot's Claude Opus 4.8 with `xhigh` and `max`, and a live image tool-result test on Baseten's Kimi K3.
+- **Why**: These cases cover behavior whose original models left the catalog: a Baseten model whose reasoning is an off/on toggle without an effort (built from GLM 5.2, since Kimi K2.6 is gone), and a live image tool-result test on Baseten's Kimi K3. (Copilot's `claude-opus-5` left Copilot's catalog, so `github-copilot-anthropic.test.ts` is upstream's again.)
 - **In a merge**: Take upstream's model swaps where mu's snapshot has the model, and keep mu's added cases as long as the snapshot lists their models. Each case keeps the imports it needs, such as `getSupportedThinkingLevels` in the Baseten test.
 
 ### M7 Sign in with ChatGPT hands its callback port over between sign-ins
@@ -555,6 +554,13 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **In a merge**: Keep `!named &&` on the bare-id match in `resolveModelScopeFromModels()`.
 - **Tests**
   - `packages/coding-agent/test/enabled-models.test.ts`
+
+### M52 Compile-counting tests ignore SQLite 3.54.1's re-prepare of bare `= ?` seeks
+
+- **Files**
+  - `packages/chord/test/sqlite/helpers.ts`
+- **Why**: Upstream's `28e57fcbe` (ERNDL-1297) counts statement compiles with `DatabaseSync.setAuthorizer`, assuming the authorizer fires only when a statement is prepared. Node 24.22 bundles SQLite 3.54.1, which adds `setAuthorizer` and also re-prepares a cached `SELECT ... WHERE col = ? ORDER BY ...` on a non-unique index inside `sqlite3_step()`, firing the authorizer on every run even with zero `prepare()` calls. That makes the D83 compile-count tests fail on Node 24.22 although `NodeSqliteExecutor` caches the statement. `compileCounting()` prepares `SELECT`s with `= +?` (the same unary-plus rule as `BOUND_LIMIT`), which produces the identical plan without re-preparing, so the authorizer counts only real compiles.
+- **In a merge**: Keep the `database.prepare` wrapper in `compileCounting()`. Reverting `BOUND_LIMIT` to `LIMIT ?` must still fail these tests. Drop this entry once upstream's helper handles SQLite 3.54.1.
 
 ## Retired
 

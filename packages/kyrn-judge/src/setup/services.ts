@@ -97,8 +97,9 @@ export const SETUP_SERVICES: readonly SetupService[] = [
 		keyPage: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
 		providers: ["qwen"],
 		builtIn: false,
-		// As pi's own catalog has Alibaba's compatible mode (its qwen-token-plan providers): no developer role, no `store`.
-		compat: { supportsDeveloperRole: false, supportsStore: false },
+		// As pi's own catalog has Alibaba's compatible mode (its qwen-token-plan providers): system messages (pi's
+		// default off api.openai.com), no `store`.
+		compat: { supportsStore: false },
 	},
 	{
 		id: "kimi",

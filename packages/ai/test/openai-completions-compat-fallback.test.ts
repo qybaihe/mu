@@ -130,20 +130,21 @@ describe("openai-completions defaults for third-party endpoints", () => {
 		expect(bodies[0].store).toBe(false);
 	});
 
-	it("keeps the OpenAI request shape on Azure OpenAI hosts", async () => {
+	it("keeps max_completion_tokens and store on Azure OpenAI hosts, with system messages", async () => {
 		const { fetch, bodies } = fakeFetch();
 		await send(relayModel({ provider: "azure", baseUrl: "https://my-resource.openai.azure.com/openai/v1" }), fetch);
 
-		expect(bodies[0].messages[0].role).toBe("developer");
+		// #9645: Azure deployments can discard a developer system message once reasoning_effort is set.
+		expect(bodies[0].messages[0].role).toBe("system");
 		expect(bodies[0].max_completion_tokens).toBe(8192);
 		expect(bodies[0].store).toBe(false);
 	});
 
-	it("keeps developer messages and max_completion_tokens on Xiaomi MiMo, as its docs describe", async () => {
+	it("keeps max_completion_tokens on Xiaomi MiMo, as its docs describe, with system messages", async () => {
 		const { fetch, bodies } = fakeFetch();
 		await send(relayModel({ provider: "xiaomi", baseUrl: "https://token-plan-cn.xiaomimimo.com/v1" }), fetch);
 
-		expect(bodies[0].messages[0].role).toBe("developer");
+		expect(bodies[0].messages[0].role).toBe("system");
 		expect(bodies[0].max_completion_tokens).toBe(8192);
 		expect(bodies[0].store).toBeUndefined();
 	});
