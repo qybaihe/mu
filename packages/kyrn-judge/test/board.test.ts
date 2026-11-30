@@ -743,9 +743,37 @@ describe("board model picker", () => {
 			{ label: "b (z/b)", ref: "z/b" },
 		]);
 		const help = addModelHelp("zh", RECOMMENDED_BOARD_MODELS[0]);
-		expect(help.split("\n")[0]).toBe("要用 Claude Opus 4.6，先登录 Anthropic（/login）。");
+		expect(help.split("\n")[0]).toBe("要用 Claude Opus 4.6，先用 mu setup 添加 Anthropic API 密钥。");
 		expect(help).toContain("/board model");
-		expect(addModelHelp("en")).toMatch(/^To add a model, sign in to .* with \/login/);
+		expect(addModelHelp("en")).toMatch(
+			/^To add a model, sign in with ChatGPT using \/login, add an API key with mu setup/,
+		);
+	});
+
+	// https://github.com/qybaihe/mu/pull/301
+	it("points to mu setup for API keys and never to an Anthropic or Google /login sign-in, in English and Chinese", () => {
+		expect(addModelHelp("en", RECOMMENDED_BOARD_MODELS[0]).split("\n")[0]).toBe(
+			"To use Claude Opus 4.6, first add an Anthropic API key with mu setup.",
+		);
+		expect(addModelHelp("zh", RECOMMENDED_BOARD_MODELS[0]).split("\n")[0]).toBe(
+			"要用 Claude Opus 4.6，先用 mu setup 添加 Anthropic API 密钥。",
+		);
+		expect(addModelHelp("en", RECOMMENDED_BOARD_MODELS[1]).split("\n")[0]).toBe(
+			"To use Gemini 3.8 Flash, first add a Gemini API key with mu setup.",
+		);
+		expect(addModelHelp("zh", RECOMMENDED_BOARD_MODELS[1]).split("\n")[0]).toBe(
+			"要用 Gemini 3.8 Flash，先用 mu setup 添加 Gemini API 密钥。",
+		);
+		for (const wording of ["en", "zh"] as const) {
+			const helps = [
+				addModelHelp(wording),
+				...RECOMMENDED_BOARD_MODELS.map((recommended) => addModelHelp(wording, recommended)),
+			];
+			for (const help of helps) {
+				expect(help).toContain("mu setup");
+				expect(help).not.toMatch(/sign in to Anthropic|sign in with Google|登录\s*Anthropic|登录\s*Google/);
+			}
+		}
 	});
 });
 
@@ -1275,7 +1303,7 @@ describe("board feature", () => {
 			// Asking for a recommended model that is not set up explains how, and keeps nothing.
 			answers.push("Recommended · Gemini 3.8 Flash");
 			await harness.session.prompt("/board model");
-			expect(notes.at(-1)).toContain("To use Gemini 3.8 Flash, first sign in with Google (/login).");
+			expect(notes.at(-1)).toContain("To use Gemini 3.8 Flash, first add a Gemini API key with mu setup.");
 			expect(events.filter((event) => event.kind === "board.model_needed").at(-1)?.payload).toMatchObject({
 				reason: "add",
 				name: "Gemini 3.8 Flash",
