@@ -555,6 +555,13 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Tests**
   - `packages/coding-agent/test/enabled-models.test.ts`
 
+### M52 Compile-counting tests ignore SQLite 3.54.1's re-prepare of bare `= ?` seeks
+
+- **Files**
+  - `packages/chord/test/sqlite/helpers.ts`
+- **Why**: Upstream's `28e57fcbe` (ERNDL-1297) counts statement compiles with `DatabaseSync.setAuthorizer`, assuming the authorizer fires only when a statement is prepared. Node 24.22 bundles SQLite 3.54.1, which adds `setAuthorizer` and also re-prepares a cached `SELECT ... WHERE col = ? ORDER BY ...` on a non-unique index inside `sqlite3_step()`, firing the authorizer on every run even with zero `prepare()` calls. That makes the D83 compile-count tests fail on Node 24.22 although `NodeSqliteExecutor` caches the statement. `compileCounting()` prepares `SELECT`s with `= +?` (the same unary-plus rule as `BOUND_LIMIT`), which produces the identical plan without re-preparing, so the authorizer counts only real compiles.
+- **In a merge**: Keep the `database.prepare` wrapper in `compileCounting()`. Reverting `BOUND_LIMIT` to `LIMIT ?` must still fail these tests. Drop this entry once upstream's helper handles SQLite 3.54.1.
+
 ## Retired
 
 - **M31**: Upstream's default-model test now checks every built-in chat provider's default against its generated catalog.

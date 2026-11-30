@@ -120,5 +120,10 @@ export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles()
 		if (action === SQLITE_SELECT) compiles++;
 		return SQLITE_OK;
 	});
+	// mu: SQLite 3.54.1 (Node 24.22) re-prepares a bare `= ?` index seek at every step even when cached (M52); `= +?`
+	// keeps the same plan without re-preparing, so the authorizer counts only real compiles.
+	const prepare = database.prepare.bind(database);
+	database.prepare = (sql: string) =>
+		prepare(/^\s*SELECT\b/.test(sql) ? sql.replace(/(?<![<>!=])= \?/g, "= +?") : sql);
 	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
 }
