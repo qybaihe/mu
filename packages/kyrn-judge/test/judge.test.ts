@@ -3,7 +3,7 @@ import { JudgeError } from "../src/errors.ts";
 import { Judge } from "../src/judge.ts";
 import { MockJudgeProvider } from "../src/providers/mock.ts";
 import { JudgeQueue } from "../src/queue.ts";
-import type { JudgeProvider, JudgeRequest, ProviderResponse, Questions } from "../src/types.ts";
+import type { JudgeProvider, JudgeRequest, ProviderResponse, Question, Questions } from "../src/types.ts";
 
 const yesNo = { type: "boolean", instructions: "Is it?" } as const;
 
@@ -136,6 +136,59 @@ describe("Judge", () => {
 			type: "choice",
 			choice: "other",
 		});
+	});
+
+	it("rejects answers merged through an own __proto__ key when a question is missing", async () => {
+		const provider: JudgeProvider = {
+			id: "json",
+			evaluate: () =>
+				Promise.resolve({
+					answers: JSON.parse('{"__proto__":{"q1":{"type":"boolean","probability":0.99}}}'),
+				}),
+		};
+		const judge = new Judge({ provider });
+
+		await expect(judge.evaluate({ state: "s", questions: { q1: yesNo } })).rejects.toMatchObject({
+			name: "JudgeError",
+			kind: "invalid_response",
+		});
+	});
+
+	it("merges an own __proto__ answer across chunks without changing the answers prototype", async () => {
+		const questions = Object.fromEntries([
+			["q1", yesNo],
+			["__proto__", { type: "choice", instructions: "Which?", criteria: { a: null, b: null } } as const],
+			["q2", yesNo],
+		] satisfies [string, Question][]);
+		const provider: JudgeProvider = {
+			id: "chunked",
+			async evaluate(request) {
+				const id = Object.keys(request.questions)[0];
+				if (id === "__proto__") {
+					return {
+						answers: JSON.parse(
+							'{"__proto__":{"type":"choice","choice":"a","probabilities":{"a":0.7,"b":0.3,"extra":0.1}}}',
+						),
+					};
+				}
+				const probability = id === "q1" ? 0.9 : 0.8;
+				return { answers: { [id]: { type: "boolean", probability } } };
+			},
+		};
+		const judge = new Judge({ provider, maxQuestionsPerRequest: 1 });
+
+		const result = await judge.evaluate({ state: "s", questions });
+
+		expect(result.requests).toBe(3);
+		expect([null, Object.prototype]).toContain(Object.getPrototypeOf(result.answers));
+		expect(Object.keys(result.answers)).toEqual(["q1", "__proto__", "q2"]);
+		expect(result.answers.q1).toEqual({ type: "boolean", probability: 0.9 });
+		expect(result.answers.__proto__).toEqual({
+			type: "choice",
+			choice: "a",
+			probabilities: { a: 0.7, b: 0.3 },
+		});
+		expect(result.answers.q2).toEqual({ type: "boolean", probability: 0.8 });
 	});
 
 	it("refuses malformed question sets before any I/O", async () => {
