@@ -299,6 +299,22 @@ describe("the experience library's questions", () => {
 		expect(fallback).toMatchObject({ source: "fallback", outcome: ["unrelated", "unrelated"] });
 	});
 
+	// https://github.com/qybaihe/mu/issues/464
+	it("merge: a refines or contradicts pick below 0.8 falls back to unrelated", async () => {
+		const { engine } = judged(() => ({
+			merge_1: pick("refines", 0.7),
+			merge_2: pick("contradicts", 0.7),
+			merge_3: pick("refines", 0.79),
+			merge_4: pick("contradicts", 0.8),
+			merge_5: pick("refines", 0.85),
+		}));
+		const decision = await engine.decide(memoryMerge, {
+			candidate: { trigger: "t", lesson: "l" },
+			existing: kept(5),
+		});
+		expect(decision.outcome).toEqual(["unrelated", "unrelated", "unrelated", "contradicts", "refines"]);
+	});
+
 	it("worth: a choice per candidate, with the project's instructions as the last field; only a sure pick counts", async () => {
 		const { provider, engine } = judged(() => ({
 			worth_1: pick("reusable"),
@@ -864,6 +880,156 @@ describe("the experience library in a session", () => {
 			expect(latest.supersedes).toBeUndefined();
 			expect(session.shown("memory.merged")).toEqual([{ id: "tests-lesson", into: latest.id, how: "contradicts" }]);
 			expect(session.shown("memory.retired")).toEqual([{ id: "tests-lesson", reason: "contradicted" }]);
+		});
+
+		// https://github.com/qybaihe/mu/issues/464
+		it("refines: the user's word supersedes a standing rule and keeps it standing", async () => {
+			const command = await start(mergeWith("refines"));
+			seed(command.path, [
+				lesson("standing-command", { ...tests(command.harness.tempDir), id: "standing-command", standing: true }),
+			]);
+			await command.harness.session.prompt("/remember Run the tests with npm test -- --run so they do not watch.");
+			const [oldCommand, sharperCommand] = command.stored();
+			expect(oldCommand).toMatchObject({ id: "standing-command", status: "superseded", standing: true });
+			expect(sharperCommand).toMatchObject({
+				status: "active",
+				standing: true,
+				supersedes: "standing-command",
+				source: { origin: "command" },
+			});
+
+			const correction = await start((request): Record<string, Answer> => {
+				if ("correction" in request.questions) return { correction: yes, preference: no };
+				return "merge_1" in request.questions ? { merge_1: pick("refines", 0.8) } : {};
+			});
+			seed(correction.path, [
+				lesson("standing-user", { ...tests(correction.harness.tempDir), id: "standing-user", standing: true }),
+			]);
+			correction.harness.setResponses([
+				fauxAssistantMessage("Running npm test."),
+				fauxAssistantMessage("Understood."),
+			]);
+			await correction.harness.session.prompt("Run the tests.");
+			await correction.harness.session.prompt("No, run npm test with -- --run so it does not watch.");
+			await vi.waitFor(() => expect(correction.stored()).toHaveLength(2));
+			const [oldUser, sharperUser] = correction.stored();
+			expect(oldUser).toMatchObject({ id: "standing-user", status: "superseded", standing: true });
+			expect(sharperUser).toMatchObject({
+				status: "active",
+				standing: true,
+				supersedes: "standing-user",
+				source: { origin: "user" },
+			});
+		});
+
+		// https://github.com/qybaihe/mu/issues/464
+		it("refines: the model's word does not supersede the user's, standing or not", async () => {
+			for (const origin of ["user", "command"] as const) {
+				for (const standing of [false, true]) {
+					const session = await start((request): Record<string, Answer> => {
+						if ("worth_1" in request.questions) return { worth_1: pick("reusable") };
+						return "merge_1" in request.questions ? { merge_1: pick("refines") } : {};
+					});
+					seed(session.path, [
+						lesson("user-rule", {
+							...tests(session.harness.tempDir),
+							id: "user-rule",
+							kind: "preference",
+							source: { origin },
+							...(standing ? { standing: true } : {}),
+						}),
+					]);
+					session.harness.setResponses([
+						fauxAssistantMessage(
+							[
+								fauxToolCall("remember", {
+									trigger: "running the tests",
+									lesson: "Run the tests with npx vitest --run.",
+								}),
+							],
+							{ stopReason: "toolUse" },
+						),
+						fauxAssistantMessage("Done."),
+					]);
+					await session.harness.session.prompt("Run the tests.");
+					const [keptRule, stored] = session.stored();
+					expect(session.stored()).toHaveLength(2);
+					expect(keptRule).toMatchObject({ id: "user-rule", status: "active", source: { origin } });
+					expect(keptRule.standing).toBe(standing ? true : undefined);
+					expect(stored).toMatchObject({ status: "active", source: { origin: "model" } });
+					expect(stored.supersedes).toBeUndefined();
+					expect(session.shown("memory.merged")).toEqual([]);
+				}
+			}
+		});
+
+		// https://github.com/qybaihe/mu/issues/464
+		it("refines: the model's word supersedes a model lesson but leaves the user's alone", async () => {
+			const session = await start((request): Record<string, Answer> => {
+				if ("worth_1" in request.questions) return { worth_1: pick("reusable") };
+				if ("merge_1" in request.questions) return { merge_1: pick("refines"), merge_2: pick("refines") };
+				return {};
+			});
+			const cwd = session.harness.tempDir;
+			seed(session.path, [
+				lesson("user-rule", { ...tests(cwd), id: "user-rule" }),
+				lesson("model-rule", {
+					...tests(cwd),
+					id: "model-rule",
+					lesson: "Run the tests with npm test -- --watch.",
+					source: { origin: "model" },
+				}),
+			]);
+			session.harness.setResponses([
+				fauxAssistantMessage(
+					[
+						fauxToolCall("remember", {
+							trigger: "running the tests",
+							lesson: "Run the tests with npx vitest --run.",
+						}),
+					],
+					{ stopReason: "toolUse" },
+				),
+				fauxAssistantMessage("Done."),
+			]);
+			await session.harness.session.prompt("Run the tests.");
+			const byId = new Map(session.stored().map((each) => [each.id, each]));
+			expect(session.stored()).toHaveLength(3);
+			expect(byId.get("user-rule")).toMatchObject({ status: "active" });
+			expect(byId.get("model-rule")).toMatchObject({ status: "superseded" });
+			const stored = session.stored().find((each) => each.source.origin === "model" && each.status === "active");
+			expect(stored).toMatchObject({ supersedes: "model-rule" });
+		});
+
+		// https://github.com/qybaihe/mu/issues/464
+		it("a merge verdict below 0.8 retires and supersedes nothing", async () => {
+			for (const verdict of ["refines", "contradicts"]) {
+				const session = await start((request): Record<string, Answer> => {
+					if ("worth_1" in request.questions) return { worth_1: pick("reusable") };
+					return "merge_1" in request.questions ? { merge_1: pick(verdict, 0.7) } : {};
+				});
+				seed(session.path, [tests(session.harness.tempDir)]);
+				session.harness.setResponses([
+					fauxAssistantMessage(
+						[
+							fauxToolCall("remember", {
+								trigger: "running the tests",
+								lesson: "Run the tests with npx vitest --run.",
+							}),
+						],
+						{ stopReason: "toolUse" },
+					),
+					fauxAssistantMessage("Done."),
+				]);
+				await session.harness.session.prompt("Run the tests.");
+				const [old, stored] = session.stored();
+				expect(session.stored()).toHaveLength(2);
+				expect(old).toMatchObject({ id: "tests-lesson", status: "active" });
+				expect(stored).toMatchObject({ status: "active", source: { origin: "model" } });
+				expect(stored.supersedes).toBeUndefined();
+				expect(session.shown("memory.merged")).toEqual([]);
+				expect(session.shown("memory.retired")).toEqual([]);
+			}
 		});
 
 		it("contradicts: the model's word does not retire the user's, and is not kept beside it", async () => {

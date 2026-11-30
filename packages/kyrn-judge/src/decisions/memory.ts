@@ -273,7 +273,8 @@ const MERGE = {
  */
 export const memoryMerge = defineDecision({
 	id: "memory.merge",
-	version: 1,
+	// 2: a pick needs p >= 0.8, the same bar as a boolean verdict that retires a lesson.
+	version: 2,
 	cacheImpact: "none",
 	latency: "inline",
 	capabilities: "relate",
@@ -299,7 +300,8 @@ export const memoryMerge = defineDecision({
 	},
 	policy(answers, input): readonly MergeVerdict[] {
 		return input.existing.map((_, index) => {
-			const picked = choiceOf(answers[`merge_${index + 1}`]);
+			const answer = answers[`merge_${index + 1}`];
+			const picked = answer?.type === "choice" ? pickChoice(answer, { minProbability: 0.8 }) : undefined;
 			return picked === "same" || picked === "refines" || picked === "contradicts" ? picked : "unrelated";
 		});
 	},

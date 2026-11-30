@@ -687,7 +687,7 @@ changes needs a new `version` in its decision; then run the test with `-u`.
 }
 ```
 
-## memory.merge v1
+## memory.merge v2
 
 ```json
 {
