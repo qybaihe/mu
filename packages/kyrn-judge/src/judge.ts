@@ -212,7 +212,8 @@ export class Judge implements JudgeLike {
 
 		const responses = sent.map((one) => one.response);
 		const queuedMs = Math.min(...sent.map((one) => one.queuedMs));
-		const answers: Record<string, Answer> = {};
+		// A provider's own "__proto__" key must become an entry, not hit Object.prototype's __proto__ setter.
+		const answers: Record<string, Answer> = Object.create(null);
 		const usage: JudgeUsage = { inputTokens: 0, outputTokens: 0 };
 		const warnings: JudgeWarning[] = [];
 		for (const response of responses) {
