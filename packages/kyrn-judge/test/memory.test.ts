@@ -905,7 +905,10 @@ describe("the experience library in a session", () => {
 			seed(correction.path, [
 				lesson("standing-user", { ...tests(correction.harness.tempDir), id: "standing-user", standing: true }),
 			]);
-			correction.harness.setResponses([fauxAssistantMessage("Running npm test."), fauxAssistantMessage("Understood.")]);
+			correction.harness.setResponses([
+				fauxAssistantMessage("Running npm test."),
+				fauxAssistantMessage("Understood."),
+			]);
 			await correction.harness.session.prompt("Run the tests.");
 			await correction.harness.session.prompt("No, run npm test with -- --run so it does not watch.");
 			await vi.waitFor(() => expect(correction.stored()).toHaveLength(2));
@@ -979,7 +982,12 @@ describe("the experience library in a session", () => {
 			]);
 			session.harness.setResponses([
 				fauxAssistantMessage(
-					[fauxToolCall("remember", { trigger: "running the tests", lesson: "Run the tests with npx vitest --run." })],
+					[
+						fauxToolCall("remember", {
+							trigger: "running the tests",
+							lesson: "Run the tests with npx vitest --run.",
+						}),
+					],
 					{ stopReason: "toolUse" },
 				),
 				fauxAssistantMessage("Done."),
@@ -1003,7 +1011,12 @@ describe("the experience library in a session", () => {
 				seed(session.path, [tests(session.harness.tempDir)]);
 				session.harness.setResponses([
 					fauxAssistantMessage(
-						[fauxToolCall("remember", { trigger: "running the tests", lesson: "Run the tests with npx vitest --run." })],
+						[
+							fauxToolCall("remember", {
+								trigger: "running the tests",
+								lesson: "Run the tests with npx vitest --run.",
+							}),
+						],
 						{ stopReason: "toolUse" },
 					),
 					fauxAssistantMessage("Done."),

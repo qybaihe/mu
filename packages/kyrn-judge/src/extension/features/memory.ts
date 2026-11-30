@@ -247,7 +247,8 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 		}
 		if (same) return confirm(same);
 
-		const refined = having("refines");
+		// Only the user's word supersedes the user's word, and a standing rule the user refines stays standing.
+		const refined = having("refines").filter((old) => usersWord || !isUsersWord(old));
 		const at = now();
 		const lesson: StoredLesson = {
 			id,
@@ -258,6 +259,7 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 			source: { origin: candidate.origin, ...(place.session ? { session: place.session } : {}), turn: place.turn },
 			status: "active",
 			...(refined[0] ? { supersedes: refined[0].id } : {}),
+			...(usersWord && refined.some((old) => old.standing) ? { standing: true as const } : {}),
 			uses: { recalled: 0, applied: 0 },
 			created: at,
 			updated: at,

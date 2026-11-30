@@ -350,30 +350,30 @@ p 0.05). Do not edit by hand. A section that changes needs a new `version` in it
 - no answer: "skip" (fallback)
 - the judge failed: "skip" (fallback)
 
-## memory.merge v1
+## memory.merge v2
 
 - `merge_1` (choice), the others high:
-  - same: 0.3–0.55 → ["unrelated","same"]; 0.6–0.99 → ["same","same"]; without p → ["same","same"]
-  - refines: 0.3–0.55 → ["unrelated","same"]; 0.6–0.99 → ["refines","same"]; without p → ["refines","same"]
-  - contradicts: 0.3–0.55 → ["unrelated","same"]; 0.6–0.99 → ["contradicts","same"]; without p → ["contradicts","same"]
+  - same: 0.3–0.75 → ["unrelated","same"]; 0.8–0.99 → ["same","same"]; without p → ["same","same"]
+  - refines: 0.3–0.75 → ["unrelated","same"]; 0.8–0.99 → ["refines","same"]; without p → ["refines","same"]
+  - contradicts: 0.3–0.75 → ["unrelated","same"]; 0.8–0.99 → ["contradicts","same"]; without p → ["contradicts","same"]
   - unrelated: 0.3–0.99 → ["unrelated","same"]; without p → ["unrelated","same"]
   - unclear: 0.3–0.99 → ["unrelated","same"]; without p → ["unrelated","same"]
 - `merge_1` (choice), the others low:
-  - same: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["same","unrelated"]; without p → ["same","unrelated"]
-  - refines: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["refines","unrelated"]; without p → ["refines","unrelated"]
-  - contradicts: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["contradicts","unrelated"]; without p → ["contradicts","unrelated"]
+  - same: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["same","unrelated"]; without p → ["same","unrelated"]
+  - refines: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["refines","unrelated"]; without p → ["refines","unrelated"]
+  - contradicts: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["contradicts","unrelated"]; without p → ["contradicts","unrelated"]
   - unrelated: 0.3–0.99 → ["unrelated","unrelated"]; without p → ["unrelated","unrelated"]
   - unclear: 0.3–0.99 → ["unrelated","unrelated"]; without p → ["unrelated","unrelated"]
 - `merge_2` (choice), the others high:
-  - same: 0.3–0.55 → ["same","unrelated"]; 0.6–0.99 → ["same","same"]; without p → ["same","same"]
-  - refines: 0.3–0.55 → ["same","unrelated"]; 0.6–0.99 → ["same","refines"]; without p → ["same","refines"]
-  - contradicts: 0.3–0.55 → ["same","unrelated"]; 0.6–0.99 → ["same","contradicts"]; without p → ["same","contradicts"]
+  - same: 0.3–0.75 → ["same","unrelated"]; 0.8–0.99 → ["same","same"]; without p → ["same","same"]
+  - refines: 0.3–0.75 → ["same","unrelated"]; 0.8–0.99 → ["same","refines"]; without p → ["same","refines"]
+  - contradicts: 0.3–0.75 → ["same","unrelated"]; 0.8–0.99 → ["same","contradicts"]; without p → ["same","contradicts"]
   - unrelated: 0.3–0.99 → ["same","unrelated"]; without p → ["same","unrelated"]
   - unclear: 0.3–0.99 → ["same","unrelated"]; without p → ["same","unrelated"]
 - `merge_2` (choice), the others low:
-  - same: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["unrelated","same"]; without p → ["unrelated","same"]
-  - refines: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["unrelated","refines"]; without p → ["unrelated","refines"]
-  - contradicts: 0.3–0.55 → ["unrelated","unrelated"]; 0.6–0.99 → ["unrelated","contradicts"]; without p → ["unrelated","contradicts"]
+  - same: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["unrelated","same"]; without p → ["unrelated","same"]
+  - refines: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["unrelated","refines"]; without p → ["unrelated","refines"]
+  - contradicts: 0.3–0.75 → ["unrelated","unrelated"]; 0.8–0.99 → ["unrelated","contradicts"]; without p → ["unrelated","contradicts"]
   - unrelated: 0.3–0.99 → ["unrelated","unrelated"]; without p → ["unrelated","unrelated"]
   - unclear: 0.3–0.99 → ["unrelated","unrelated"]; without p → ["unrelated","unrelated"]
 - no answer: ["unrelated","unrelated"]
