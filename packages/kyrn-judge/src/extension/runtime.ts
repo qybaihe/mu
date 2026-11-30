@@ -48,7 +48,12 @@ export function textOf(content: unknown): string {
 
 export function clip(text: string, length: number): string {
 	const flat = text.replace(/\s+/g, " ").trim();
-	return flat.length <= length ? flat : `${flat.slice(0, length - 1)}…`;
+	if (flat.length <= length) return flat;
+	const end = length - 1;
+	// Back off a high surrogate so the cut never leaves half an emoji, which UTF-8 turns into U+FFFD.
+	const last = flat.charCodeAt(end - 1);
+	const cut = last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
+	return `${flat.slice(0, cut)}…`;
 }
 
 /**

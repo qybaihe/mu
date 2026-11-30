@@ -9,7 +9,7 @@ import { JudgeError } from "../src/errors.ts";
 import { PREFLIGHT_HINTS } from "../src/extension/features/preflight.ts";
 import { SNAPSHOT_MESSAGE } from "../src/extension/features/snapshot.ts";
 import { createKyrnJudgeExtension } from "../src/extension/kyrn-judge.ts";
-import { userWords } from "../src/extension/runtime.ts";
+import { clip, userWords } from "../src/extension/runtime.ts";
 import type { LedgerRecord } from "../src/ledger.ts";
 import { MockJudgeProvider } from "../src/providers/mock.ts";
 import type { Answer, JudgeProvider } from "../src/types.ts";
@@ -382,5 +382,38 @@ describe("kyrn judge extension", () => {
 			expect(record).toMatchObject({ source: "fallback", reason: "error:payment_required" });
 		}
 		expect(rolesSent(harness)).toEqual(["system", "user", "assistant"]);
+	});
+});
+
+const EMOJI = "\u{1F600}";
+
+function hasLoneSurrogate(text: string): boolean {
+	return /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
+}
+
+describe("clip", () => {
+	it("drops an emoji that would be split at the length boundary instead of leaving a lone surrogate", () => {
+		const result = clip(`${"a".repeat(598)}${EMOJI}bc`, 600);
+
+		expect(result).toBe(`${"a".repeat(598)}…`);
+		expect(result).toHaveLength(599);
+		expect(hasLoneSurrogate(result)).toBe(false);
+		expect(Buffer.from(result, "utf8").toString("utf8")).not.toContain("\uFFFD");
+	});
+
+	it("keeps an emoji that fits whole before the ellipsis", () => {
+		const result = clip(`${"a".repeat(597)}${EMOJI}bc`, 600);
+
+		expect(result).toBe(`${"a".repeat(597)}${EMOJI}…`);
+		expect(result).toHaveLength(600);
+		expect(hasLoneSurrogate(result)).toBe(false);
+	});
+
+	it("clips ASCII and CJK text at 599, 600 and 601 characters as before", () => {
+		for (const char of ["a", "界"]) {
+			expect(clip(char.repeat(599), 600)).toBe(char.repeat(599));
+			expect(clip(char.repeat(600), 600)).toBe(char.repeat(600));
+			expect(clip(char.repeat(601), 600)).toBe(`${char.repeat(599)}…`);
+		}
 	});
 });
