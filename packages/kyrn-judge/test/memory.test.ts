@@ -187,6 +187,90 @@ describe("the lessons file", () => {
 		expect(rankForRecall(lessons, "/p", 2).map((each) => each.id)).toEqual(["followed", "new"]);
 	});
 
+	// https://github.com/qybaihe/mu/issues/462
+	it("recall ranking brings a relevant zero-use lesson past the cutoff, breaking ties by the existing order", () => {
+		const proven = Array.from({ length: 24 }, (_, index) =>
+			lesson(`proven-${index}`, {
+				trigger: `general rule ${index}`,
+				lesson: `General rule ${index}.`,
+				uses: { recalled: 5, applied: 2 },
+				updated: "2026-09-22T00:00:00.000Z",
+			}),
+		);
+		const olderMatch = lesson("older-match", {
+			trigger: "when vitest comes up",
+			lesson: "Use vitest.",
+			updated: "2026-09-18T00:00:00.000Z",
+		});
+		const followedMatch = lesson("followed-match", {
+			trigger: "when vitest comes up",
+			lesson: "Run vitest --run.",
+			uses: { recalled: 4, applied: 1 },
+			updated: "2026-09-19T00:00:00.000Z",
+		});
+		const relevant = lesson("relevant", {
+			trigger: "when running vitest tests",
+			lesson: "Run vitest --run instead of npm test.",
+			updated: "2026-09-17T00:00:00.000Z",
+		});
+		const ranked = rankForRecall([...proven, olderMatch, followedMatch, relevant], "/p", 24, "run vitest tests");
+		expect(ranked.map((each) => each.id)).toEqual([
+			"relevant",
+			"followed-match",
+			"older-match",
+			...proven.slice(0, 21).map((each) => each.id),
+		]);
+	});
+
+	// https://github.com/qybaihe/mu/issues/462
+	it("recall ranking caps noisy CJK-bigram matches so proven rules keep at least half the places", () => {
+		const proven = Array.from({ length: 14 }, (_, index) =>
+			lesson(`proven-${index}`, {
+				trigger: `general rule ${index}`,
+				lesson: `General rule ${index}.`,
+				uses: { recalled: 5, applied: 2 },
+				updated: "2026-09-20T00:00:00.000Z",
+			}),
+		);
+		const noisy = Array.from({ length: 20 }, (_, index) =>
+			lesson(`noisy-${index}`, {
+				trigger: "修复测试问题",
+				lesson: `检查测试编号 ${index}。`,
+				updated: "2026-09-23T00:00:00.000Z",
+			}),
+		);
+		const relevant = lesson("relevant", {
+			trigger: "登录页面测试",
+			lesson: "检查登录页面的表单验证。",
+			updated: "2026-09-19T00:00:00.000Z",
+		});
+		const ranked = rankForRecall([...proven, ...noisy, relevant], "/p", 24, "修复登录页面的测试问题");
+		expect(ranked).toHaveLength(24);
+		expect(ranked.slice(0, 12).map((each) => each.id)).toEqual([
+			"relevant",
+			...noisy.slice(0, 11).map((each) => each.id),
+		]);
+		expect(ranked.slice(12).map((each) => each.id)).toEqual(proven.slice(0, 12).map((each) => each.id));
+	});
+
+	// https://github.com/qybaihe/mu/issues/462
+	it("recall ranking keeps the existing order and limit without a query or shared terms", () => {
+		const lessons = [
+			lesson("old", { updated: "2026-09-20T00:00:00.000Z" }),
+			lesson("followed", { uses: { recalled: 5, applied: 3 } }),
+			lesson("new", { updated: "2026-09-22T00:00:00.000Z" }),
+			lesson("everywhere", { updated: "2026-09-21T00:00:00.000Z" }),
+			lesson("elsewhere", { scope: { cwd: "/other" }, uses: { recalled: 9, applied: 9 } }),
+			lesson("retired", { status: "retired", uses: { recalled: 9, applied: 9 } }),
+		];
+		const expected = ["followed", "new", "everywhere", "old"];
+		expect(rankForRecall(lessons, "/p", 10).map((each) => each.id)).toEqual(expected);
+		expect(rankForRecall(lessons, "/p", 10, "").map((each) => each.id)).toEqual(expected);
+		expect(rankForRecall(lessons, "/p", 10, "   ").map((each) => each.id)).toEqual(expected);
+		expect(rankForRecall(lessons, "/p", 10, "unrelated topic").map((each) => each.id)).toEqual(expected);
+		expect(rankForRecall(lessons, "/p", 2, "unrelated topic").map((each) => each.id)).toEqual(["followed", "new"]);
+	});
+
 	it("finds the kept lessons a new one shares the most words with, in Chinese too", () => {
 		expect([...terms("不要用 npm test，会卡住")].sort()).toEqual(
 			["npm", "test", "不要", "会卡", "卡住", "要用"].sort(),
@@ -1132,6 +1216,54 @@ describe("the experience library in a session", () => {
 		expect(session.shown("memory.recalled")).toEqual([{ ids: ["followed", "new"], turn: 1 }]);
 	});
 
+	// https://github.com/qybaihe/mu/issues/462
+	it("recall: a relevant zero-use lesson beyond the top-24 cutoff is judged and injected", async () => {
+		const session = await start((request): Record<string, Answer> => {
+			if (!("lesson_0" in request.questions) || "task" in (request.state as object)) return {};
+			return Object.fromEntries(
+				Object.entries(request.questions).map(([id, question]) => [
+					id,
+					String(question.instructions).includes("vitest") ? yes : no,
+				]),
+			);
+		});
+		const cwd = session.harness.tempDir;
+		seed(session.path, [
+			...Array.from({ length: 24 }, (_, index) =>
+				lesson(`proven-${index}`, {
+					scope: { cwd },
+					trigger: `general rule ${index}`,
+					lesson: `General rule ${index}.`,
+					uses: { recalled: 5, applied: 2 },
+					updated: "2026-09-22T00:00:00.000Z",
+				}),
+			),
+			lesson("zero-use", {
+				scope: { cwd },
+				trigger: "when running vitest tests",
+				lesson: "Run vitest --run instead of npm test.",
+				updated: "2026-09-19T00:00:00.000Z",
+			}),
+		]);
+		let seen = "";
+		session.harness.setResponses([
+			(context) => {
+				seen = JSON.stringify(context.messages);
+				return fauxAssistantMessage("Done.");
+			},
+		]);
+		await session.harness.session.prompt("How do I run vitest tests here?");
+
+		const [asked] = session.asked("lesson_0");
+		expect(Object.keys(asked.questions)).toHaveLength(24);
+		expect(asked.questions.lesson_0).toMatchObject({
+			instructions: "Does this situation match `user_message`? when running vitest tests",
+		});
+		expect(seen).toContain("Run vitest --run instead of npm test.");
+		expect(seen).not.toContain("General rule 0.");
+		expect(session.shown("memory.recalled")).toEqual([{ ids: ["zero-use"], turn: 1 }]);
+	});
+
 	// Up to preflight v4 a sure "notes would not help", asked without the notes, kept the turn from its lessons.
 	it("recall: a lesson that applies is brought in whatever preflight made of the message", async () => {
 		const session = await start((request): Record<string, Answer> => {
@@ -1330,6 +1462,72 @@ describe("the experience library in a session", () => {
 		const brief = { ...briefFor({ title: "t", instructions: "i" }, undefined), lessons: ["Do x."] };
 		expect(briefMessage("i", brief)).toContain("Follow them where they apply:\n- Do x.");
 		expect(knownLessons([])).toEqual([]);
+	});
+
+	// https://github.com/qybaihe/mu/issues/462
+	it("subagents: knownLessons ranks task-relevant zero-use lessons beyond the top-24 cutoff for memoryRecallForTask", async () => {
+		const messages: string[] = [];
+		const session = await start(
+			(request): Record<string, Answer> => {
+				if (!("lesson_0" in request.questions) || !("task" in (request.state as object))) return {};
+				return Object.fromEntries(
+					Object.entries(request.questions).map(([id, question]) => [
+						id,
+						String(question.instructions).includes("report page") ? yes : no,
+					]),
+				);
+			},
+			{
+				only: ["swarm"],
+				features: { swarm: { isolation: "none", agentsDir: temp() } },
+				runner: async (task) => {
+					messages.push(briefMessage(task.instructions, task.brief));
+					return "Measured: 0.8 s.";
+				},
+			},
+		);
+		const cwd = session.harness.tempDir;
+		seed(session.path, [
+			...Array.from({ length: 24 }, (_, index) =>
+				lesson(`proven-${index}`, {
+					scope: { cwd },
+					trigger: `general rule ${index}`,
+					lesson: `General rule ${index}.`,
+					uses: { recalled: 5, applied: 2 },
+					updated: "2026-09-22T00:00:00.000Z",
+				}),
+			),
+			lesson("redis", {
+				scope: { cwd },
+				trigger: "measuring the report page",
+				lesson: "Flush the redis query cache before measuring the report page.",
+				updated: "2026-09-19T00:00:00.000Z",
+			}),
+		]);
+		session.harness.setResponses([
+			fauxAssistantMessage(
+				[fauxToolCall("delegate", { tasks: [{ title: "measure", instructions: "Measure the report page" }] })],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("Measured."),
+		]);
+		await session.harness.session.prompt("How fast is the report page?");
+
+		expect(messages).toHaveLength(1);
+		expect(messages[0]).toContain(
+			"Known lessons from earlier work in this project. Follow them where they apply:\n- Flush the redis query cache before measuring the report page.",
+		);
+		const forTask = session.asked("lesson_0").filter((call) => "task" in (call.state as object));
+		expect(forTask).toHaveLength(1);
+		expect(Object.keys(forTask[0].questions)).toHaveLength(24);
+		expect(forTask[0].questions.lesson_0).toMatchObject({
+			instructions: "Does this situation match `task`? measuring the report page",
+		});
+		expect(session.shown("memory.recalled")).toContainEqual({
+			ids: ["redis"],
+			turn: 1,
+			task: "measure: Measure the report page",
+		});
 	});
 
 	it("subagents: each investigator of a hive gets the lessons for its angle, and its Lesson: lines come back", async () => {

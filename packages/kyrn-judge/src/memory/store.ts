@@ -305,18 +305,29 @@ export function inScope(lesson: StoredLesson, cwd: string): boolean {
 	return lesson.scope.cwd === undefined || lesson.scope.cwd === cwd;
 }
 
-/**
- * Recall's candidates: the active lessons of this project, the ones followed most often first, then
- * the ones written or confirmed most recently.
- */
-export function rankForRecall(lessons: readonly StoredLesson[], cwd: string, limit: number): StoredLesson[] {
-	return lessons
-		.filter((lesson) => lesson.status === "active" && inScope(lesson, cwd))
-		.sort((a, b) => b.uses.applied - a.uses.applied || b.updated.localeCompare(a.updated))
-		.slice(0, limit);
-}
-
 const lessonText = (lesson: LessonText) => `${lesson.trigger} ${lesson.lesson}`;
+
+/**
+ * Recall's candidates: the active lessons of this project. Those sharing a term with `query` come first, at most half
+ * of `limit` so noisy matches cannot crowd out proven rules; the rest are the ones followed most often, then the ones
+ * written or confirmed most recently.
+ */
+export function rankForRecall(
+	lessons: readonly StoredLesson[],
+	cwd: string,
+	limit: number,
+	query?: string,
+): StoredLesson[] {
+	const ordered = lessons
+		.filter((lesson) => lesson.status === "active" && inScope(lesson, cwd))
+		.sort((a, b) => b.uses.applied - a.uses.applied || b.updated.localeCompare(a.updated));
+	if (!query) return ordered.slice(0, limit);
+	const matched = sharingTerms(query, ordered, lessonText, Math.ceil(limit / 2));
+	if (matched.length === 0) return ordered.slice(0, limit);
+	const seen = new Set(matched.map((lesson) => lesson.id));
+	const rest = ordered.filter((lesson) => !seen.has(lesson.id)).slice(0, limit - matched.length);
+	return [...matched, ...rest];
+}
 
 /**
  * The active lessons of this project a new one is held against before it is stored: those it shares

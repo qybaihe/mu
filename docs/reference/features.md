@@ -93,7 +93,7 @@ On by default: yes. Decision points: `memory.recall`, `memory.capture`, `memory.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `path` | empty | Lessons file. Leave empty for the default location. |
-| `maxCandidates` | `24` | Judge at most `24`. The most followed come first, then the most recently saved or confirmed. Range 1 to 200. |
+| `maxCandidates` | `24` | Judge at most `24`. Lessons that share terms with the message or task come first (up to half the candidates), then the most followed and the most recently saved or confirmed. Range 1 to 200. |
 | `maxInjected` | `5` | Bring in at most `5`. Range 0 to 20. |
 | `waitMs` | `3000` ms | Wait for recall at most `3000` ms. Counted from when the message arrives; picking lessons for subagents uses the same limit. Range 0 to 30000. |
 | `retireAfter` | `8` | Retire after this many recalls without being followed. 0 never retires lessons automatically. Range 0 to 100. |

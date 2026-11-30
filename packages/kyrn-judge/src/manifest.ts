@@ -845,8 +845,8 @@ const DESCRIBED: HarnessManifest = {
 					max: 200,
 					label: { zh: "每次最多评估", en: "Judge at most" },
 					help: {
-						zh: "照做次数多的、最近记下或确认过的排在前面。",
-						en: "The most followed come first, then the most recently saved or confirmed.",
+						zh: "和当前消息或任务有共同词的经验排在前面（最多占候选数的一半），其次是照做次数多的、最近记下或确认过的。",
+						en: "Lessons that share terms with the message or task come first (up to half the candidates), then the most followed and the most recently saved or confirmed.",
 					},
 				},
 				{
