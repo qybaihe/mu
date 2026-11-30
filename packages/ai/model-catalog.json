@@ -19371,8 +19371,8 @@
         "text"
       ],
       "cost": {
-        "input": 0.07,
-        "output": 0.14,
+        "input": 0.09,
+        "output": 0.18,
         "cacheRead": 0,
         "cacheWrite": 0
       },
@@ -19722,8 +19722,8 @@
         "image"
       ],
       "cost": {
-        "input": 0.0675,
-        "output": 0.225,
+        "input": 0.07,
+        "output": 0.24,
         "cacheRead": 0,
         "cacheWrite": 0
       },
@@ -19790,7 +19790,7 @@
       ],
       "cost": {
         "input": 0.06,
-        "output": 0.25,
+        "output": 0.15,
         "cacheRead": 0,
         "cacheWrite": 0
       },
@@ -21039,7 +21039,7 @@
         "text"
       ],
       "cost": {
-        "input": 0.09,
+        "input": 0.1,
         "output": 1.1,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -21063,12 +21063,12 @@
         "image"
       ],
       "cost": {
-        "input": 0.2,
-        "output": 0.88,
+        "input": 0.21,
+        "output": 1.9,
         "cacheRead": 0,
         "cacheWrite": 0
       },
-      "contextWindow": 262144,
+      "contextWindow": 131072,
       "maxTokens": 32768,
       "compat": {
         "supportsStrictMode": true
@@ -21344,8 +21344,8 @@
         "image"
       ],
       "cost": {
-        "input": 0.114,
-        "output": 0.857,
+        "input": 0.1,
+        "output": 0.89,
         "cacheRead": 0,
         "cacheWrite": 0
       },
@@ -22030,8 +22030,8 @@
         "text"
       ],
       "cost": {
-        "input": 0.5625,
-        "output": 1.8,
+        "input": 0.0069,
+        "output": 2.61,
         "cacheRead": 0,
         "cacheWrite": 0
       },
@@ -33382,13 +33382,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.0456,
-        "output": 0.27,
-        "cacheRead": 0.035,
+        "input": 0.04532,
+        "output": 0.13596,
+        "cacheRead": 0.001442,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 131072,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -33515,6 +33515,51 @@
       },
       "contextWindow": 1048576,
       "maxTokens": 131072,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "~moonshotai/kimi-pro-latest",
+      "name": "MoonshotAI: Kimi Pro Latest",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.2403,
+        "output": 8.1523,
+        "cacheRead": 0.2,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -36368,8 +36413,8 @@
         "text"
       ],
       "cost": {
-        "input": 0.888188,
-        "output": 1.5069,
+        "input": 0.82317,
+        "output": 1.5393,
         "cacheRead": 0.2,
         "cacheWrite": 0
       },
@@ -40270,9 +40315,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.6,
-        "output": 3,
-        "cacheRead": 0.12,
+        "input": 0.63,
+        "output": 3.5,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -57468,6 +57513,90 @@
       "api": "pi-messages",
       "provider": "radius",
       "baseUrl": "https://radius.pi.dev/v1"
+    },
+    {
+      "id": "flux-3-image",
+      "name": "FLUX 3 Image",
+      "type": "image",
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "image"
+      ],
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "imageOutput": 9.82,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lab": "Black Forest Labs",
+      "enabled": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "credential": "radius",
+          "source": "radius"
+        }
+      ],
+      "api": "pi-image",
+      "provider": "radius",
+      "baseUrl": "https://radius.pi.dev/v1",
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "id": "flux-3-image-klein",
+      "name": "FLUX 3 Image Klein",
+      "type": "image",
+      "input": [
+        "text",
+        "image"
+      ],
+      "output": [
+        "image"
+      ],
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "imageOutput": 1.92,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lab": "Black Forest Labs",
+      "enabled": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "credential": "radius",
+          "source": "radius"
+        }
+      ],
+      "api": "pi-image",
+      "provider": "radius",
+      "baseUrl": "https://radius.pi.dev/v1",
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
     },
     {
       "id": "gemini-3-pro-image",
