@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import {
 	closeSync,
 	createWriteStream,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
@@ -638,7 +639,7 @@ export class JobManager {
 	}
 }
 
-/** Removes the log directories of sessions that ended more than `days` ago. Logs live under the user's home, so they must not pile up. */
+/** Removes the log directories of sessions with no writes to the folder or any log inside for more than `days` days. */
 export function pruneLogDirs(root: string, days: number, now = Date.now()): number {
 	let removed = 0;
 	let names: string[];
@@ -652,6 +653,16 @@ export function pruneLogDirs(root: string, days: number, now = Date.now()): numb
 		try {
 			const stats = statSync(path);
 			if (!stats.isDirectory() || now - stats.mtimeMs < days * 86_400_000) continue;
+			// Appending to a log updates the file's mtime, not the folder's.
+			let latest = stats.mtimeMs;
+			for (const entry of readdirSync(path)) {
+				try {
+					latest = Math.max(latest, lstatSync(join(path, entry)).mtimeMs);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+				}
+			}
+			if (now - latest < days * 86_400_000) continue;
 			rmSync(path, { recursive: true, force: true });
 			removed++;
 		} catch {
