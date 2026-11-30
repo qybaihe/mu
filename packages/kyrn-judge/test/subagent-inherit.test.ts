@@ -249,6 +249,27 @@ describe("a sub-agent takes its parent's skills and capabilities", () => {
 		expect(declared(first)).toContain("debug_start");
 	});
 
+	// https://github.com/qybaihe/mu/issues/436
+	it("a child in json mode still asks skills.disclosure when skills.unattended is off", async () => {
+		vi.stubEnv("KYRN_SWARM_DEPTH", "1");
+		const { harness, provider } = await start("json", verdicts, {
+			modes: { "capability.disclosure": "off" },
+			features: { skills: { unattended: false } },
+		});
+		let first: readonly Message[] = [];
+		harness.setResponses([
+			(context) => {
+				first = context.messages;
+				return fauxAssistantMessage("Done.");
+			},
+		]);
+		await harness.session.prompt("Task: do a");
+
+		expect(asked(provider.calls)).toEqual(["skills.disclosure"]);
+		const text = JSON.stringify(first);
+		for (const name of SKILLS) expect(text.includes(`What ${name} does`), name).toBe(!HIDDEN.includes(name));
+	});
+
 	it("reads only a list of names, and only inside a sub-agent", () => {
 		expect(inheritedNames(SKILLS_HIDDEN_ENV, { [SKILLS_HIDDEN_ENV]: '["a"]' })).toBeUndefined();
 		const child = (raw: string) =>

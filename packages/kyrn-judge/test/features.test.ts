@@ -5,7 +5,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { fauxAssistantMessage, fauxText, fauxToolCall, getCurrentTools } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHarness, type Harness } from "../../coding-agent/test/suite/harness.ts";
+import { createHarness, createTestUiContext, type Harness } from "../../coding-agent/test/suite/harness.ts";
 import { createTestExtensionsResult, createTestResourceLoader } from "../../coding-agent/test/utilities.ts";
 import { UNUSABLE_TEXT } from "../src/checkpoint/git.ts";
 import { parseConfig } from "../src/config.ts";
@@ -634,7 +634,7 @@ describe("kyrn features", () => {
 							provider,
 							mode: "active",
 							only: ["preflight", "skills"],
-							config: parseConfig({ features: { skills: { minSkills: 1, waitMs: 100, applyLate } } }),
+							config: parseConfig({ features: attended({ skills: { minSkills: 1, waitMs: 100, applyLate } }) }),
 						}),
 						(pi) => {
 							pi.on("before_agent_start", (event) => {
@@ -742,6 +742,91 @@ describe("kyrn features", () => {
 		expect(await run(true)).toEqual({ askedBeforePreflightAnswered: true, skillNames: [["spreadsheet"]] });
 		// Switched off, the question waits for preflight's verdict first, as before.
 		expect(await run(false)).toEqual({ askedBeforePreflightAnswered: false, skillNames: [["spreadsheet"]] });
+	});
+
+	// https://github.com/qybaihe/mu/issues/436
+	it("skills: clips a long message to 600 characters on the early, fallback and announce paths", async () => {
+		const firstPrompt = `Update the budget spreadsheet. ${"Check every formula and total. ".repeat(40)}`;
+		const secondPrompt = `Open the spreadsheet again. ${"Verify the totals once more. ".repeat(40)}`;
+		expect(firstPrompt.length).toBeGreaterThan(600);
+		expect(secondPrompt.length).toBeGreaterThan(600);
+
+		for (const askEarly of [true, false]) {
+			let firstVerdict = true;
+			const provider = new MockJudgeProvider((request): Record<string, Answer> => {
+				if (!("skill_0" in request.questions)) return {};
+				const ids = Object.keys(request.questions);
+				if (firstVerdict) {
+					firstVerdict = false;
+					return Object.fromEntries(ids.map((id) => [id, no]));
+				}
+				return Object.fromEntries(ids.map((id) => [id, yes]));
+			});
+			const harness = await withSkills(
+				["calendar", "spreadsheet"],
+				[
+					createKyrnJudgeExtension({
+						provider,
+						mode: "active",
+						only: ["preflight", "skills"],
+						config: parseConfig({ features: attended({ skills: { minSkills: 1, askEarly } }) }),
+					}),
+				],
+			);
+			harness.setResponses([fauxAssistantMessage("Updated."), fauxAssistantMessage("Opened.")]);
+			await harness.session.prompt(firstPrompt);
+			await harness.session.prompt(secondPrompt);
+
+			const calls = provider.calls.filter((call) => "skill_0" in call.questions);
+			expect(calls, `askEarly=${askEarly}`).toHaveLength(2);
+			expect((calls[0].state as Record<string, string>).user_message).toBe(`${firstPrompt.slice(0, 599)}…`);
+			expect((calls[1].state as Record<string, string>).user_message).toBe(`${secondPrompt.slice(0, 599)}…`);
+		}
+	});
+
+	// https://github.com/qybaihe/mu/issues/436
+	it("skills: skips disclosure in one-shot print and json runs unless skills.unattended is on", async () => {
+		const run = async (
+			mode: "print" | "json" | "tui",
+			skills: Record<string, unknown> = {},
+		): Promise<{ asked: string[]; system: string }> => {
+			const provider = new MockJudgeProvider(() => ({ skill_0: no, skill_1: yes }));
+			let system = "";
+			const harness = await withSkills(
+				["calendar", "spreadsheet"],
+				[
+					createKyrnJudgeExtension({
+						provider,
+						mode: "active",
+						only: ["preflight", "skills"],
+						config: parseConfig({ features: { skills: { minSkills: 1, ...skills } } }),
+					}),
+					(pi) => {
+						pi.on("before_agent_start", (event) => {
+							system = JSON.stringify(event.systemPromptOptions.skills ?? []);
+						});
+					},
+				],
+			);
+			await harness.session.bindExtensions(mode === "tui" ? { uiContext: createTestUiContext(), mode } : { mode });
+			harness.setResponses([fauxAssistantMessage("Done.")]);
+			await harness.session.prompt("Update the budget spreadsheet.");
+			return { asked: provider.calls.flatMap((call) => Object.keys(call.questions)), system };
+		};
+
+		for (const mode of ["print", "json"] as const) {
+			for (const askEarly of [true, false]) {
+				const unattended = await run(mode, { askEarly });
+				expect(unattended.asked).not.toContain("skill_0");
+				expect(unattended.system).toContain("calendar");
+				expect(unattended.system).toContain("spreadsheet");
+			}
+		}
+		expect((await run("print", { unattended: true })).asked).toContain("skill_0");
+		const interactive = await run("tui");
+		expect(interactive.asked).toContain("skill_0");
+		expect(interactive.system).toContain("spreadsheet");
+		expect(interactive.system).not.toContain("calendar");
 	});
 
 	/** A session with `names` as its skills, all of them hidden by the first message's verdict, and what was asked after. */

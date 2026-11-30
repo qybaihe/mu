@@ -6,6 +6,7 @@
  */
 const ATTENDED: Readonly<Record<string, Record<string, unknown>>> = {
 	preflight: { unattended: true },
+	skills: { unattended: true },
 	catalog: { askUnattended: true, unattendedHidden: [] },
 	memory: { unattendedWrites: true },
 	procedures: { unattended: true },
