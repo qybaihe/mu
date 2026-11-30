@@ -1,7 +1,7 @@
 // The sync protocol over stores with an outbox: slots created once, uploads from the outbox, pulls through
 // `applyBatch()`, archives for stores whose outbox does not reach back, folds into snapshots. The stores hold a plain
 // table: sync knows nothing of what a store keeps.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,6 +32,7 @@ import {
 	remoteHistory,
 	type Seq,
 	type SessionSyncMaintenance,
+	type SyncFileSystem,
 	type SyncState,
 	type SyncStateStore,
 	UnsyncedCommitsError,
@@ -50,10 +51,30 @@ afterEach(async () => {
 	for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
-async function remote(): Promise<FileSystemSyncRemote> {
+async function remote(files: SyncFileSystem = nodeFiles): Promise<FileSystemSyncRemote> {
 	const directory = await mkdtemp(join(tmpdir(), "chord-sync-"));
 	directories.push(directory);
-	return new FileSystemSyncRemote(nodeFiles, directory);
+	return new FileSystemSyncRemote(files, directory);
+}
+
+/** `nodeFiles` counting the readers it opens and closes: a body left open shows without waiting for GC. */
+function countingFiles(): { readonly files: SyncFileSystem; readonly readers: { opened: number; closed: number } } {
+	const readers = { opened: 0, closed: 0 };
+	const files: SyncFileSystem = {
+		...nodeFiles,
+		openBinaryReader: async (path, options, ctx) => {
+			const result = await nodeFiles.openBinaryReader(path, options, ctx);
+			if (!result.ok) return result;
+			readers.opened++;
+			const reader = result.value;
+			const close = (closeContext: Context) => {
+				readers.closed++;
+				return reader.close(closeContext);
+			};
+			return { ok: true, value: { ...reader, close } };
+		},
+	};
+	return { files, readers };
 }
 
 /** A backend over the SQLite file at `path`, `:memory:` by default. */
@@ -105,6 +126,9 @@ class MemoryState implements SyncStateStore {
 	}
 	async set(sessionId: string, state: SyncState, _context: Context): Promise<void> {
 		this.states.set(sessionId, state);
+	}
+	async delete(sessionId: string, _context: Context): Promise<void> {
+		this.states.delete(sessionId);
 	}
 }
 
@@ -177,7 +201,7 @@ function device(name: string, remoteStore: FileSystemSyncRemote) {
 		async forget(sessionId = SESSION): Promise<void> {
 			const store = copies.get(sessionId);
 			copies.delete(sessionId);
-			await state.set(sessionId, { syncedHead: undefined }, context);
+			await state.delete(sessionId, context);
 			if (store !== undefined) {
 				stores.splice(stores.indexOf(store), 1);
 				await store.close(context);
@@ -259,6 +283,16 @@ describe("remoteHistory", () => {
 			head: 12,
 		});
 		expect(remoteHistory(listing, 12)).toEqual({ batches: [], head: 12 });
+	});
+
+	it("restores from the newest archive slot along the chain, past an older snapshot; a copy gets the chain as it is", () => {
+		const archived = { ...slot(10, 12, "b"), archive: true as const };
+		const withArchive = { ...listing, batches: [...listing.batches.slice(0, 2), archived, slot(12, 15, "b")] };
+		expect(remoteHistory(withArchive)).toEqual({ batches: [archived, slot(12, 15, "b")], head: 15 });
+		expect(remoteHistory(withArchive, 4)).toEqual({
+			batches: [slot(4, 10, "a"), archived, slot(12, 15, "b")],
+			head: 15,
+		});
 	});
 });
 
@@ -396,39 +430,60 @@ describe("syncing a session between devices", () => {
 		expect(await reads(await replica.store())).toEqual(await reads(await laptop.store()));
 	});
 
-	it("passes the writer's epoch to the remote and reports a refused one as stale_epoch", async () => {
+	it("reports a remote that lost the session's history as remote_empty, and starts over from a full copy", async () => {
+		const laptop = device("laptop", await remote());
+		await laptop.commit(seedBatches().slice(0, 4));
+		await laptop.upload();
+		const synced = (await laptop.store()).lastSeq;
+		await laptop.commit(seedBatches().slice(4));
+		// The remote's copy was deleted while the bookmark still says `synced`.
+		const emptied = await remote();
+		const upload = () =>
+			laptop.store().then((source) =>
+				uploadSession({
+					sessionId: SESSION,
+					device: "laptop",
+					source,
+					store: emptied,
+					state: laptop.state,
+					context,
+				}),
+			);
+		expect(await upload()).toEqual({ type: "remote_empty", at: synced });
+		// The host forgets the bookmark: the next upload is the whole store, as an archive (the outbox was trimmed).
+		await laptop.state.delete(SESSION, context);
+		const source = await laptop.store();
+		expect(await upload()).toEqual({ type: "uploaded", head: source.lastSeq });
+		expect((await emptied.list(SESSION, context)).batches).toEqual([
+			{ ...slot(0, source.lastSeq, "laptop"), archive: true },
+		]);
+		const replica = device("replica", emptied);
+		await replica.pull();
+		expect(await reads(await replica.store())).toEqual(await reads(source));
+	});
+
+	it("reports a slot the remote refuses for good, keeping its bookmark and outbox", async () => {
 		const store = await remote();
 		const laptop = device("laptop", store);
-		await laptop.commit(seedBatches().slice(0, 2));
-		const shared = (await laptop.store()).lastSeq;
-		let current = 1;
-		const epochs: (number | undefined)[] = [];
-		// A remote that issues epochs (Radius): refuses an upload whose epoch is not the current one.
-		const issuing = overriding(store, {
-			putBatch: async (...args: Parameters<SessionSyncMaintenance["putBatch"]>) => {
-				const epoch = args[6]?.epoch;
-				epochs.push(epoch);
-				if (epoch !== current) return { type: "stale_epoch", epoch: current };
-				return store.putBatch(...args);
-			},
+		await laptop.commit(seedBatches().slice(0, 3));
+		const refusing = overriding(store, {
+			putBatch: async () => ({ type: "refused", reason: "next_id_regression" }),
 		});
 		const source = await laptop.store();
-		const upload = (epoch: number) =>
-			uploadSession({
+		expect(
+			await uploadSession({
 				sessionId: SESSION,
 				device: "laptop",
 				source,
-				store: issuing,
+				store: refusing,
 				state: laptop.state,
-				epoch,
 				context,
-			});
-		expect((await upload(1)).type).toBe("uploaded");
-		// The remote gave the session to another writer: this device's epoch is stale.
-		current = 2;
-		await laptop.commit([entry(100)]);
-		expect(await upload(1)).toEqual({ type: "stale_epoch", at: shared, epoch: 2 });
-		expect(epochs).toEqual([1, 1]);
+			}),
+		).toEqual({ type: "refused", reason: "next_id_regression" });
+		expect(await laptop.state.get(SESSION, context)).toBeUndefined();
+		expect(source.outbox!.floor).toBe(0);
+		// Nothing was written: the remote that accepts takes the same slot.
+		expect((await laptop.upload()).type).toBe("uploaded");
 	});
 
 	it("refuses to upload a copy that lost uploaded commits, and pulls them back", async () => {
@@ -522,6 +577,53 @@ describe("syncing a session between devices", () => {
 			context,
 		});
 		expect(await reads(local)).toEqual(await reads(await laptop.store()));
+	});
+
+	it("counts nothing as the remote's after a pull that failed while reading a body", async () => {
+		const store = await remote();
+		const laptop = device("laptop", store);
+		await laptop.commit(seedBatches().slice(0, 3));
+		await laptop.upload();
+		await laptop.commit(seedBatches().slice(3));
+		await laptop.upload();
+
+		// The viewer applied the first batch; the second body failed once it was being read.
+		const viewer = device("viewer", store);
+		const failing: SessionSyncMaintenance = overriding(store, {
+			getBatch: async (sessionId: string, after: Seq, ctx: Context) => {
+				if (after === 0) return store.getBatch(sessionId, after, ctx);
+				return {
+					[Symbol.asyncIterator]: () => ({
+						next: () => Promise.reject(new Error("connection lost")),
+					}),
+				};
+			},
+		});
+		const local = tracked(await openStore(await backend(), context, { outbox: true }));
+		await expect(
+			pullSession({
+				sessionId: SESSION,
+				store: failing,
+				local: { kind: "store", store: local },
+				state: viewer.state,
+				context,
+			}),
+		).rejects.toThrow("connection lost");
+		const pulled = local.lastSeq;
+		expect(await viewer.state.get(SESSION, context)).toEqual({ syncedHead: pulled });
+		// Reviewers' reproduction (Astra, Fable, 2026-11-27): a commit of the viewer's own counted as the remote's, the
+		// upload answered idle, and the next pull trimmed it without uploading it.
+		await commitAll(local, seedBatches().slice(0, 1));
+		expect(
+			await uploadSession({
+				sessionId: SESSION,
+				device: "viewer",
+				source: local,
+				store,
+				state: viewer.state,
+				context,
+			}),
+		).toEqual({ type: "diverged", at: pulled });
 	});
 
 	it("folds the history into a snapshot that restores the session, and keeps its slots taken", async () => {
@@ -619,9 +721,122 @@ describe("syncing a session between devices", () => {
 		await replica.pull();
 		expect(await reads(await replica.store())).toEqual(await reads(source));
 	});
+
+	it("goes on from a full state after the outbox was turned off and on again", async () => {
+		const store = await remote();
+		const directory = await mkdtemp(join(tmpdir(), "chord-sync-gap-"));
+		directories.push(directory);
+		const file = join(directory, "session.sqlite");
+		const state = new MemoryState();
+		const upload = (source: Store) =>
+			uploadSession({ sessionId: SESSION, device: "laptop", source, store, state, context });
+		const first = await openStore(await backend(file), context, { outbox: true });
+		await commitAll(first, seedBatches().slice(0, 4));
+		const synced = first.lastSeq;
+		expect(await upload(first)).toEqual({ type: "uploaded", head: synced });
+		await first.close(context);
+		// A replica in step with the remote now.
+		const replica = device("replica", store);
+		await replica.pull();
+
+		// Off: the outbox's commits are dropped, and the store commits on without one.
+		const off = await openStore(await backend(file), context, { outbox: false });
+		await commitAll(off, seedBatches().slice(4, 7));
+		await off.close(context);
+		// On again: the outbox starts at the store's head, past what the remote holds.
+		const source = tracked(await openStore(await backend(file), context, { outbox: true }));
+		expect(source.outbox!.floor).toBeGreaterThan(synced);
+		expect(await upload(source)).toEqual({ type: "uploaded", head: source.lastSeq });
+		expect((await store.list(SESSION, context)).batches.at(-1)).toEqual({
+			...slot(synced, source.lastSeq, "laptop"),
+			archive: true,
+		});
+
+		// Commits after it are batches again.
+		const archived = source.lastSeq;
+		await commitAll(source, seedBatches().slice(7));
+		expect(await upload(source)).toEqual({ type: "uploaded", head: source.lastSeq });
+		expect((await store.list(SESSION, context)).batches.at(-1)).toEqual(slot(archived, source.lastSeq, "laptop"));
+
+		// A restore starts from the archive slot; a copy behind it cannot apply it and restores fresh.
+		const fresh = device("fresh", store);
+		await fresh.pull();
+		expect(await reads(await fresh.store())).toEqual(await reads(source));
+		await expect(replica.pull()).rejects.toThrow(HistoryUnavailableError);
+
+		// Folding covers every slot, also those before the archive slot, and restores the same.
+		expect(await foldSession({ sessionId: SESSION, store, scratch: await backend(), context })).toBe(source.lastSeq);
+		expect((await store.list(SESSION, context)).batches.every((batch) => batch.folded === true)).toBe(true);
+		const folded = device("folded", store);
+		await folded.pull();
+		expect(await reads(await folded.store())).toEqual(await reads(source));
+	});
+
+	it("finds its own slots when its sync state is lost, and goes on from a full state after them", async () => {
+		const store = await remote();
+		const directory = await mkdtemp(join(tmpdir(), "chord-sync-lost-"));
+		directories.push(directory);
+		const file = join(directory, "session.sqlite");
+		const first = await openStore(await backend(file), context, { outbox: true });
+		await commitAll(first, seedBatches().slice(0, 4));
+		const upload = (source: Store, state: MemoryState) =>
+			uploadSession({ sessionId: SESSION, device: "laptop", source, store, state, context });
+		await upload(first, new MemoryState());
+		await first.close(context);
+		const off = await openStore(await backend(file), context, { outbox: false });
+		await commitAll(off, seedBatches().slice(4));
+		await off.close(context);
+		const source = tracked(await openStore(await backend(file), context, { outbox: true }));
+		// No sync state: the archive at 0 finds this device's slot, and the next archive goes after it.
+		expect(await upload(source, new MemoryState())).toEqual({ type: "uploaded", head: source.lastSeq });
+		const fresh = device("fresh", store);
+		await fresh.pull();
+		expect(await reads(await fresh.store())).toEqual(await reads(source));
+	});
 });
 
-describe("bounded memory", () => {
+describe("remote bodies", () => {
+	it("closes a body's file at its end, and on return() also before the first read", async () => {
+		const { files, readers } = countingFiles();
+		const store = await remote(files);
+		const source = tracked(await sessionStore());
+		await commitAll(source, seedBatches().slice(0, 2));
+		await uploadSession({ sessionId: SESSION, device: "laptop", source, store, state: new MemoryState(), context });
+
+		const read = (await store.getBatch(SESSION, LOG_START, context))!;
+		let commits = 0;
+		for await (const _ of decodeBatch(read)) commits++;
+		expect(commits).toBeGreaterThan(0);
+		expect(readers).toEqual({ opened: 1, closed: 1 });
+
+		const unread = (await store.getBatch(SESSION, LOG_START, context))!;
+		expect(readers).toEqual({ opened: 2, closed: 1 });
+		await unread[Symbol.asyncIterator]().return!();
+		await unread[Symbol.asyncIterator]().return!();
+		expect(readers).toEqual({ opened: 2, closed: 2 });
+		expect(await unread[Symbol.asyncIterator]().next()).toEqual({ done: true, value: undefined });
+	});
+
+	it("closes a body a pull read and then refused", async () => {
+		const { files, readers } = countingFiles();
+		const store = await remote(files);
+		const laptop = device("laptop", store);
+		await laptop.commit(seedBatches().slice(0, 2));
+		await laptop.upload();
+		const replica = device("replica", store);
+		await replica.pull();
+		// An archive slot after the replica's head: a full state, which does not apply on top of its store.
+		const head = remoteHead(await store.list(SESSION, context));
+		await store.putBatch(SESSION, head, head + 1, "laptop", encodeBatch([]), context, { archive: true });
+
+		await expect(replica.pull()).rejects.toThrow(HistoryUnavailableError);
+		expect(readers.opened).toBeGreaterThan(1);
+		expect(readers.closed).toBe(readers.opened);
+	});
+});
+
+// Each test moves megabytes through gzip and SQLite: about 2 s on a CI runner, over 5 s when the suite loads it.
+describe("bounded memory", { timeout: 30_000 }, () => {
 	/** Rows of `size` characters each, one per commit: about `count * size` bytes of history. */
 	function bigBatches(count: number, size: number): Rows[] {
 		return Array.from({ length: count }, (_, index) => [{ id: `big${index}`, n: index, pad: "x".repeat(size) }]);
@@ -707,10 +922,111 @@ describe("host pieces", () => {
 		expect(await state.get(SESSION, context)).toBeUndefined();
 		await state.set(SESSION, { syncedHead: 3, pulling: 7 }, context);
 		expect(await state.get(SESSION, context)).toEqual({ syncedHead: 3, pulling: 7 });
-		await state.set(SESSION, { syncedHead: undefined }, context);
-		expect(await state.get(SESSION, context)).toEqual({ syncedHead: undefined });
+		await state.set(SESSION, {}, context);
+		expect(await state.get(SESSION, context)).toEqual({});
 		await state.delete(SESSION, context);
 		expect(await state.get(SESSION, context)).toBeUndefined();
+	});
+
+	it("reads a state file it cannot read as lost, and flushes a new one before renaming it into place", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "chord-sync-state-"));
+		directories.push(directory);
+		const operations: string[] = [];
+		const files: SyncFileSystem = {
+			...nodeFiles,
+			flushFile: (path, ctx) => {
+				operations.push("flush");
+				return nodeFiles.flushFile(path, ctx);
+			},
+			renameFile: (source, destination, ctx) => {
+				operations.push("rename");
+				return nodeFiles.renameFile(source, destination, ctx);
+			},
+		};
+		const state = new FileSyncStateStore(files, directory);
+		// Reviewers' reproduction (Opus, 2026-11-27): an empty file, as a power loss after the rename leaves one, made
+		// every get throw, so every upload of the session failed for good.
+		for (const torn of ["", '{"syncedHead":', "[]", '{"syncedHead":"3"}', '{"pulling":-1}']) {
+			await writeFile(join(directory, `${SESSION}.json`), torn);
+			expect(await state.get(SESSION, context)).toBeUndefined();
+		}
+		await state.set(SESSION, { syncedHead: 3 }, context);
+		expect(operations).toEqual(["flush", "rename"]);
+		expect(await state.get(SESSION, context)).toEqual({ syncedHead: 3 });
+	});
+});
+
+describe("the directory remote", () => {
+	/** A body of a few bytes: these tests look at slots, not at what they hold. */
+	async function* bytes(): AsyncGenerator<Uint8Array> {
+		yield new Uint8Array([1, 2, 3]);
+	}
+
+	it("creates a slot once when two uploads of a session race for it", async () => {
+		const store = await remote();
+		const [laptop, desktop] = await Promise.all([
+			store.putBatch(SESSION, 0, 5, "laptop", bytes(), context),
+			store.putBatch(SESSION, 0, 7, "desktop", bytes(), context),
+		]);
+		expect(laptop).toEqual({ type: "created" });
+		expect(desktop).toEqual({ type: "exists", to: 5, device: "laptop" });
+		expect((await store.list(SESSION, context)).batches).toEqual([slot(0, 5, "laptop")]);
+	});
+
+	it("finds the head from its file, also when the file is behind or missing", async () => {
+		const store = await remote();
+		await store.putBatch(SESSION, 0, 5, "laptop", bytes(), context);
+		await store.putBatch(SESSION, 5, 9, "laptop", bytes(), context);
+		expect(await store.putBatch(SESSION, 3, 12, "laptop", bytes(), context)).toEqual({ type: "not_head", head: 9 });
+		const root = directories.at(-1)!;
+		const head = join(root, SESSION, "head.json");
+		// Written after each slot: where the history ends.
+		expect(JSON.parse(await readFile(head, "utf8"))).toEqual({ head: 9 });
+		// A crash between a slot and the head file: the file names the slot before.
+		await writeFile(head, JSON.stringify({ head: 5 }));
+		expect(await store.putBatch(SESSION, 3, 12, "laptop", bytes(), context)).toEqual({ type: "not_head", head: 9 });
+		// A directory written before head files.
+		await rm(head);
+		expect((await store.sessions(undefined, context)).sessions.map((session) => session.head)).toEqual([9]);
+		expect(await store.putBatch(SESSION, 9, 12, "laptop", bytes(), context)).toEqual({ type: "created" });
+	});
+
+	it("keeps the last of two descriptions written at once, whole", async () => {
+		const store = await remote();
+		// Reviewers' reproduction (Astra, Fable, 2026-11-27): both appended into one temporary file, one call failed and
+		// meta.json held both objects glued together, which getMeta could not parse.
+		await Promise.all([
+			store.putMeta(SESSION, { title: "a".repeat(10) }, context),
+			store.putMeta(SESSION, { title: "b".repeat(10) }, context),
+		]);
+		// Written one at a time, in call order: the last call's description wins.
+		expect(await store.getMeta(SESSION, context)).toEqual({ title: "b".repeat(10) });
+		expect((await store.sessions(undefined, context)).sessions.map((session) => session.id)).toEqual([SESSION]);
+	});
+
+	it("flushes every file to disk before renaming it into place", async () => {
+		const operations: string[] = [];
+		const files: SyncFileSystem = {
+			...nodeFiles,
+			flushFile: (path, ctx) => {
+				operations.push(`flush ${path}`);
+				return nodeFiles.flushFile(path, ctx);
+			},
+			renameFile: (source, destination, ctx) => {
+				operations.push(`rename ${source}`);
+				return nodeFiles.renameFile(source, destination, ctx);
+			},
+		};
+		const store = await remote(files);
+		await store.putBatch(SESSION, 0, 5, "laptop", bytes(), context);
+		const renamed = operations.filter((operation) => operation.startsWith("rename "));
+		// The body, the slot, the head file.
+		expect(renamed).toHaveLength(3);
+		for (const rename of renamed) {
+			const path = rename.slice("rename ".length);
+			expect(operations.indexOf(`flush ${path}`)).toBeLessThan(operations.indexOf(rename));
+			expect(operations.indexOf(`flush ${path}`)).toBeGreaterThanOrEqual(0);
+		}
 	});
 });
 

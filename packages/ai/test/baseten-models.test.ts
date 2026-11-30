@@ -14,9 +14,8 @@ afterEach(() => {
 });
 
 describe("Baseten models", () => {
-	it("keeps both GLM 5.2 endpoints text-only", () => {
+	it("keeps GLM 5.2 text-only", () => {
 		expect(getModel("baseten", "zai-org/GLM-5.2").input).toEqual(["text"]);
-		expect(getModel("baseten", "zai-org/GLM-5.2-Fast").input).toEqual(["text"]);
 	});
 
 	it("sends only the thinking toggle for a model that takes no reasoning effort", async () => {

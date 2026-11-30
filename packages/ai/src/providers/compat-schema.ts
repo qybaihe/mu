@@ -202,7 +202,7 @@ const OpenAICompletionsCompatProperties = {
 	),
 	supportsDeveloperRole: optionalCompatBoolean({
 		description:
-			"Whether the provider supports the developer role instead of system for reasoning models. Default: true for api.openai.com, Azure OpenAI, and Xiaomi MiMo, false for other endpoints. When an endpoint rejects the developer role, Pi sends the request again with system and keeps using system for that model until it restarts.",
+			"Whether to send system messages of reasoning models (the system prompt and mid-conversation system messages) with the developer role instead of system. Default: true only for api.openai.com. When an endpoint rejects the developer role, Pi sends the request again with system and keeps using system for that model until it restarts.",
 	}),
 	supportsReasoningEffort: opt(
 		bool({
@@ -269,6 +269,8 @@ const OpenAICompletionsCompatProperties = {
 				stringLiteral("openai"),
 				stringLiteral("openrouter"),
 				stringLiteral("deepseek"),
+				// Deprecated alias: keep existing models.json files valid now that Ant Ling uses the DeepSeek toggle.
+				stringLiteral("ant-ling"),
 				stringLiteral("together"),
 				stringLiteral("baseten"),
 				stringLiteral("zai"),
@@ -276,11 +278,10 @@ const OpenAICompletionsCompatProperties = {
 				stringLiteral("chat-template"),
 				stringLiteral("qwen-chat-template"),
 				stringLiteral("string-thinking"),
-				stringLiteral("ant-ling"),
 			],
 			{
 				description:
-					'Format for reasoning or thinking parameters. When omitted, Pi auto-detects the format from the provider URL. "openai" uses reasoning_effort, "openrouter" uses reasoning.effort, "deepseek" uses thinking.type plus reasoning_effort when supported, "together" uses reasoning.enabled plus reasoning_effort when supported, "baseten" uses configurable chat_template_args plus reasoning_effort when supported, "zai" uses thinking.type, "qwen" uses top-level enable_thinking, "qwen-chat-template" uses chat_template_kwargs.enable_thinking and preserve_thinking, "chat-template" uses configurable chat_template_kwargs, "string-thinking" uses top-level thinking, and "ant-ling" uses reasoning.effort only when the mapped effort is non-null.',
+					'Format for reasoning or thinking parameters. When omitted, Pi auto-detects the format from the provider URL. "openai" uses reasoning_effort, "openrouter" uses reasoning.effort, "deepseek" (deprecated alias: "ant-ling") uses thinking.type plus reasoning_effort when supported, "together" uses reasoning.enabled plus reasoning_effort when supported, "baseten" uses configurable chat_template_args plus reasoning_effort when supported, "zai" uses thinking.type, "qwen" uses top-level enable_thinking, "qwen-chat-template" uses chat_template_kwargs.enable_thinking and preserve_thinking, "chat-template" uses configurable chat_template_kwargs, and "string-thinking" uses top-level thinking.',
 			},
 		),
 	),
@@ -428,7 +429,7 @@ const OpenAIResponsesCompatProperties = {
 	supportsMidConvoEffort: opt(
 		bool({
 			description:
-				"Whether thinking level changes are sent as configuration_update input items instead of changing reasoning.effort, so a change keeps the prompt cache. Only used by the openai-responses API, and ignored with Sign in with ChatGPT on the openai provider.",
+				"Whether thinking level changes are sent as configuration_update input items instead of changing reasoning.effort, so a change keeps the prompt cache. Used by the openai-responses and openai-codex-responses APIs, and ignored with Sign in with ChatGPT on the openai provider.",
 			default: false,
 		}),
 	),
@@ -542,6 +543,11 @@ const BedrockCompatProperties = {
 		description: "Whether the model supports Bedrock strict tool schemas.",
 		default: false,
 	}),
+	supportsReasoningReplay: optionalCompatBoolean({
+		description:
+			"Whether the model accepts reasoning blocks from earlier assistant messages. When false, earlier reasoning is not sent back. The generated catalog disables this for Kimi K3 models, which fail on Converse when it is sent.",
+		default: true,
+	}),
 };
 
 export const BedrockCompatSchema = openObject(BedrockCompatProperties, {
@@ -563,6 +569,18 @@ const MistralConversationsCompatProperties = {
 
 export const MistralConversationsCompatSchema = openObject(MistralConversationsCompatProperties, {
 	description: "Compatibility settings for the Mistral chat API.",
+	additionalProperties: true,
+});
+
+const GoogleCompatProperties = {
+	supportsStrictMode: optionalCompatBoolean({
+		description:
+			"Whether the model enforces strict tools through Gemini's VALIDATED function-calling mode. Default: true for model IDs containing gemini-3 or a later version, such as gemini-3-pro or vendor-gemini-4-argon, false otherwise. Set true for Gemini 3+ models served under IDs without the version.",
+	}),
+};
+
+export const GoogleCompatSchema = openObject(GoogleCompatProperties, {
+	description: "Compatibility settings for the Google Generative AI and Vertex APIs.",
 	additionalProperties: true,
 });
 
@@ -602,7 +620,7 @@ const ProviderCompatPropertyOverrides = {
 	}),
 	supportsMidConvoEffort: optionalCompatBoolean({
 		description:
-			"Whether thinking level changes are sent inside the conversation instead of changing the request's effort, so a change keeps the prompt cache. Used by the anthropic-messages and openai-responses APIs.",
+			"Whether thinking level changes are sent inside the conversation instead of changing the request's effort, so a change keeps the prompt cache. Used by the anthropic-messages, openai-responses, and openai-codex-responses APIs.",
 		default: false,
 	}),
 	supportsLongCacheRetention: optionalCompatBoolean({
@@ -676,6 +694,8 @@ export const CompatSchemasByApi = {
 	"anthropic-messages": AnthropicMessagesCompatSchema,
 	"bedrock-converse-stream": BedrockCompatSchema,
 	"mistral-conversations": MistralConversationsCompatSchema,
+	"google-generative-ai": GoogleCompatSchema,
+	"google-vertex": GoogleCompatSchema,
 	"typesafe-system-one": SystemOneCompatSchema,
 	"cloudflare-workers-ai-system-one": SystemOneCompatSchema,
 } as const;
@@ -687,6 +707,7 @@ const ProviderCompatProperties = mergeCompatProperties(
 		AnthropicMessagesCompatProperties,
 		BedrockCompatProperties,
 		MistralConversationsCompatProperties,
+		GoogleCompatProperties,
 		SystemOneCompatProperties,
 	],
 	ProviderCompatPropertyOverrides,
@@ -720,5 +741,7 @@ export interface AnthropicMessagesCompat extends Static<typeof AnthropicMessages
 export interface BedrockCompat extends Static<typeof BedrockCompatSchema> {}
 /** Compatibility settings for the Mistral chat API. */
 export interface MistralConversationsCompat extends Static<typeof MistralConversationsCompatSchema> {}
+/** Compatibility settings for the Google Generative AI and Vertex APIs. */
+export interface GoogleCompat extends Static<typeof GoogleCompatSchema> {}
 /** Compatibility settings for System One classifier APIs. */
 export interface SystemOneCompat extends Static<typeof SystemOneCompatSchema> {}

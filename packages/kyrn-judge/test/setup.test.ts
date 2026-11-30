@@ -727,7 +727,7 @@ describe("mu setup, asking in a terminal", () => {
 			name: "Qwen",
 			baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
 			api: "openai-completions",
-			compat: { supportsDeveloperRole: false, supportsStore: false },
+			compat: { supportsStore: false },
 			// What the service lists goes into /model, the one to start with first; an embedding model does not.
 			models: [{ id: "qwen3-coder-plus" }, { id: "qwen-turbo" }, { id: "qwen3-max" }],
 		});
