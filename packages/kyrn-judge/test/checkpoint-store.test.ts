@@ -313,6 +313,102 @@ describe("checkpoint store", () => {
 		},
 	);
 
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"reports a bringBack file it cannot inspect as left alone instead of overwriting it",
+		async () => {
+			const root = temp("mu-unstat-");
+			write(root, "app.ts", "v1\n");
+			write(root, "locked/gone.txt", "v1\n");
+			const store = await open(root);
+			const first = await snapshot(store, "s/1");
+			write(root, "app.ts", "v2\n");
+			rmSync(join(root, "locked/gone.txt"));
+			const plan = await planRestore(store, first.commit, (await scan(store)).tree);
+			expect(plan.restore).toEqual(["app.ts"]);
+			expect(plan.bringBack).toEqual(["locked/gone.txt"]);
+
+			// No search permission on "locked": lstat on "locked/gone.txt" itself fails with EACCES.
+			write(root, "locked/gone.txt", "new secret\n");
+			chmodSync(join(root, "locked"), 0o000);
+			try {
+				const result = await applyRestore(store, plan);
+				expect(result.restored).toEqual(["app.ts"]);
+				expect(result.broughtBack).toEqual([]);
+				expect(result.leftAlone).toEqual([{ path: "locked/gone.txt", why: "it could not be checked (EACCES)" }]);
+				expect(read(root, "app.ts")).toBe("v1\n");
+			} finally {
+				chmodSync(join(root, "locked"), 0o755);
+			}
+			expect(read(root, "locked/gone.txt")).toBe("new secret\n");
+		},
+	);
+
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"reports a file whose folder cannot be inspected as left alone instead of failing the restore",
+		async () => {
+			const root = temp("mu-unreadable-");
+			write(root, "app.ts", "v1\n");
+			write(root, "locked/sub/gone.txt", "original\n");
+			const store = await open(root);
+			const first = await snapshot(store, "s/1");
+			write(root, "app.ts", "v2\n");
+			rmSync(join(root, "locked/sub/gone.txt"));
+			const plan = await planRestore(store, first.commit, (await scan(store)).tree);
+			expect(plan.restore).toEqual(["app.ts"]);
+			expect(plan.bringBack).toEqual(["locked/sub/gone.txt"]);
+
+			// No search permission on "locked": lstat on "locked/sub" fails with EACCES.
+			write(root, "locked/sub/gone.txt", "created since\n");
+			chmodSync(join(root, "locked"), 0o000);
+			try {
+				const result = await applyRestore(store, plan);
+				expect(result.restored).toEqual(["app.ts"]);
+				expect(result.broughtBack).toEqual([]);
+				expect(result.leftAlone).toEqual([
+					{ path: "locked/sub/gone.txt", why: "its folder could not be checked (EACCES)" },
+				]);
+				expect(read(root, "app.ts")).toBe("v1\n");
+			} finally {
+				chmodSync(join(root, "locked"), 0o755);
+			}
+			expect(read(root, "locked/sub/gone.txt")).toBe("created since\n");
+		},
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"does not report a file as restored when its folder became a link while read-tree ran",
+		async () => {
+			const root = temp("mu-linked-late-");
+			const outside = temp("mu-outside-late-");
+			write(root, "src/app.ts", "v1\n");
+			write(outside, "app.ts", "not the project's\n");
+			const git = spawnGit();
+			let linked = false;
+			const store = await open(root, {
+				run: async (args, env, input, limit) => {
+					const result = await git(args, env, input, limit);
+					if (args[0] === "read-tree" && !linked) {
+						linked = true;
+						rmSync(join(root, "src"), { recursive: true });
+						symlinkSync(outside, join(root, "src"));
+					}
+					return result;
+				},
+			});
+			const first = await snapshot(store, "s/1");
+			write(root, "src/app.ts", "v2\n");
+			const plan = await planRestore(store, first.commit, (await scan(store)).tree);
+			expect(plan.restore).toEqual(["src/app.ts"]);
+
+			const result = await applyRestore(store, plan);
+
+			expect(linked).toBe(true);
+			expect(read(outside, "app.ts")).toBe("not the project's\n");
+			expect(result.restored).toEqual([]);
+			expect(result.leftAlone).toEqual([{ path: "src/app.ts", why: "a file is where its folder should be" }]);
+		},
+	);
+
 	it.skipIf(process.platform === "win32")(
 		"brings symlinks back as symlinks, and modes and line endings as they were",
 		async () => {
