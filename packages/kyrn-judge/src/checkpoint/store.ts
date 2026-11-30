@@ -479,8 +479,11 @@ function folderOnTheWay(store: Store, path: string): string | undefined {
 		try {
 			if (!lstatSync(join(store.root, ...parts.slice(0, depth))).isDirectory())
 				return "a file is where its folder should be";
-		} catch {
-			return undefined;
+		} catch (error) {
+			// Only a missing folder leaves nothing under it; anything else (no permission, I/O) is unsafe to cross.
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code === "ENOENT") return undefined;
+			return `its folder could not be checked (${code ?? String(error)})`;
 		}
 	}
 	return undefined;
@@ -495,8 +498,10 @@ function obstacle(store: Store, path: string, mustBeAbsent: boolean): string | u
 		// In no tree yet on disk: ignored or over the size cap now, so not ours to overwrite.
 		if (mustBeAbsent) return "a file that is ignored or too large is there now";
 		if (stats.size > store.maxFileBytes) return "it is over the size cap now";
-	} catch {
-		// Nothing there.
+	} catch (error) {
+		// Only ENOENT means nothing is there; anything else (no permission, I/O) must not be overwritten.
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code !== "ENOENT") return `it could not be checked (${code ?? String(error)})`;
 	}
 	return undefined;
 }
@@ -552,29 +557,33 @@ export async function applyRestore(
 		}
 	}
 
-	const write: string[] = [];
 	const restored: string[] = [];
 	const broughtBack: string[] = [];
-	for (const [paths, done, mustBeAbsent] of [
-		[plan.restore, restored, false],
-		[plan.bringBack, broughtBack, true],
-	] as const) {
-		for (const path of paths) {
-			if (kept(path)) continue;
-			const why = obstacle(store, path, mustBeAbsent);
-			if (why) leftAlone.push({ path, why });
-			else {
-				write.push(path);
-				done.push(path);
-			}
-		}
-	}
-	if (write.length > 0) {
+	const restore = plan.restore.filter((path) => !kept(path));
+	const bringBack = plan.bringBack.filter((path) => !kept(path));
+	if (restore.length > 0 || bringBack.length > 0) {
 		const index = join(store.gitDir, `restore-${randomUUID()}.index`);
 		const env = { ...store.env, GIT_INDEX_FILE: index };
 		try {
 			await git(store, ["read-tree", plan.commit], undefined, env);
-			await git(store, ["checkout-index", "--force", "-z", "--stdin"], `${write.join("\0")}\0`, env);
+			const write: string[] = [];
+			for (const [paths, done, mustBeAbsent] of [
+				[restore, restored, false],
+				[bringBack, broughtBack, true],
+			] as const) {
+				for (const path of paths) {
+					// Checked after `read-tree` with no await before `checkout-index`: a folder that became a link meanwhile is caught.
+					const why = obstacle(store, path, mustBeAbsent);
+					if (why) leftAlone.push({ path, why });
+					else {
+						write.push(path);
+						done.push(path);
+					}
+				}
+			}
+			if (write.length > 0) {
+				await git(store, ["checkout-index", "--force", "-z", "--stdin"], `${write.join("\0")}\0`, env);
+			}
 		} finally {
 			rmSync(index, { force: true });
 			rmSync(`${index}.lock`, { force: true });
