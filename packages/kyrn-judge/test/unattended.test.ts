@@ -105,6 +105,7 @@ function asked(calls: readonly JudgeRequest[]): Set<string> {
 		const questions = Object.keys(call.questions);
 		if (questions.includes("turn_type")) kinds.add("input.preflight");
 		if (questions.some((id) => id.startsWith("capability_"))) kinds.add("capability.disclosure");
+		if (questions.some((id) => id.startsWith("skill_"))) kinds.add("skills.disclosure");
 		if (questions.includes("course")) kinds.add("turn.drift");
 		if (questions.includes("kind") && "turn_digest" in (call.state as Record<string, unknown>))
 			kinds.add("skill.capture");
@@ -165,17 +166,20 @@ describe("an unattended run (mu --print, json mode)", () => {
 		const harness = await createHarness({
 			tools: [bash(), tool("debug_start", () => "started")],
 			extensionFactories: [
-				// The skills the prompt lists, as pi would have found them: mu's own browser skill and one of the user's.
+				// The skills the prompt lists, as pi would have found them: mu's own browser skill and three of the user's,
+				// enough for skills.disclosure to ask in an interactive session (https://github.com/qybaihe/mu/issues/436).
 				(pi) => {
 					pi.on("before_agent_start", (event) => {
-						event.systemPromptOptions.skills = ["mu-browser", "calendar"].map((name) => ({
-							name,
-							description: `What ${name} does`,
-							filePath: join(skills, name, "SKILL.md"),
-							baseDir: join(skills, name),
-							sourceInfo: { path: skills, source: "test", scope: "temporary", origin: "top-level" },
-							disableModelInvocation: false,
-						}));
+						event.systemPromptOptions.skills = ["mu-browser", "calendar", "spreadsheet", "slides"].map(
+							(name) => ({
+								name,
+								description: `What ${name} does`,
+								filePath: join(skills, name, "SKILL.md"),
+								baseDir: join(skills, name),
+								sourceInfo: { path: skills, source: "test", scope: "temporary", origin: "top-level" },
+								disableModelInvocation: false,
+							}),
+						);
 					});
 				},
 				createKyrnJudgeExtension({
@@ -223,6 +227,7 @@ describe("an unattended run (mu --print, json mode)", () => {
 		return {};
 	};
 
+	// https://github.com/qybaihe/mu/issues/436
 	it("leaves the listed tools and the mu-browser skill out of the request, and asks no preflight, capability, drift or skill question", async () => {
 		for (const mode of ["print", "json"] as const) {
 			const { harness, provider } = await start(mode, answers);
@@ -254,11 +259,17 @@ describe("an unattended run (mu --print, json mode)", () => {
 			expect(JSON.stringify(seen.first)).toContain("mu-browser");
 			// turn.drift only records by default, and still asks. capability.disclosure is off by default in any run.
 			await vi.waitFor(() =>
-				expect([...asked(provider.calls)].sort()).toEqual(["input.preflight", "skill.capture", "turn.drift"]),
+				expect([...asked(provider.calls)].sort()).toEqual([
+					"input.preflight",
+					"skill.capture",
+					"skills.disclosure",
+					"turn.drift",
+				]),
 			);
 		}
 	});
 
+	// https://github.com/qybaihe/mu/issues/436
 	it("turns each part back on with its option", async () => {
 		const { harness, provider } = await start("print", answers, {
 			// askUnattended matters only with the decision on, and it is off out of the box.
@@ -268,6 +279,7 @@ describe("an unattended run (mu --print, json mode)", () => {
 				catalog: { askUnattended: true, unattendedHidden: ["browse"] },
 				monitor: { unattended: true, minMinutes: 0 },
 				procedures: { path: temp(), unattended: true },
+				skills: { unattended: true },
 			},
 		});
 		const seen: { first?: readonly Message[] } = {};
@@ -283,6 +295,7 @@ describe("an unattended run (mu --print, json mode)", () => {
 				"capability.disclosure",
 				"input.preflight",
 				"skill.capture",
+				"skills.disclosure",
 				"turn.drift",
 			]),
 		);

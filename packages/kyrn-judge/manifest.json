@@ -2107,6 +2107,19 @@
 						"tr-TR": "Oturum sırasında kurulan veya silinen beceriler (örneğin /skills accept ile kurulan) bir sonraki mesajınla birlikte bir mesajla ajana bildirilir. Sistem istemi olduğu gibi kalır, önbelleğe alınmış öneki de. Kapalı: bir sonraki oturumu veya /reload'u beklerler.",
 						"fa-IR": "مهارت‌هایی که در طول نشست نصب یا حذف می‌شوند (مثلاً مهارتی که /skills accept نصب می‌کند) با پیام بعدی شما در یک پیام به عامل گفته می‌شوند. پرامپت سیستمی همان می‌ماند و پیشوند کش‌شده‌اش هم. خاموش: تا نشست بعدی یا /reload صبر می‌کنند."
 					}
+				},
+				{
+					"key": "unattended",
+					"kind": "boolean",
+					"default": false,
+					"label": {
+						"zh": "无人值守的运行也筛选技能",
+						"en": "Also filter skills in unattended runs"
+					},
+					"help": {
+						"zh": "无人值守指 mu --print 和 json 模式的一次性运行。默认不问：所有技能说明照常带上，开工前也不等。",
+						"en": "Unattended means a one-shot mu --print or json-mode run. Off by default: every skill description stays in the prompt, and the turn doesn't wait."
+					}
 				}
 			]
 		},

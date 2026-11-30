@@ -679,6 +679,16 @@ const DESCRIBED: HarnessManifest = {
 						en: "When a skill is installed or removed during a session (for example by /skills accept), mu tells the agent with your next message. The system prompt stays the same, so its cached prefix is kept. Off: the change waits for the next session or /reload.",
 					},
 				},
+				{
+					key: "unattended",
+					kind: "boolean",
+					default: false,
+					label: { zh: "无人值守的运行也筛选技能", en: "Also filter skills in unattended runs" },
+					help: {
+						zh: "无人值守指 mu --print 和 json 模式的一次性运行。默认不问：所有技能说明照常带上，开工前也不等。",
+						en: "Unattended means a one-shot mu --print or json-mode run. Off by default: every skill description stays in the prompt, and the turn doesn't wait.",
+					},
+				},
 			],
 		},
 		{

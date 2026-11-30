@@ -5,7 +5,7 @@ import type { Decision } from "../../decision.ts";
 import { type SkillCandidate, type SkillDisclosureOutcome, skillDisclosure } from "../../decisions/skill-disclosure.ts";
 import { inheritedNames, SKILLS_HIDDEN_ENV } from "../../swarm/brief.ts";
 import { sharingTerms } from "../../terms.ts";
-import { failOpen, type KyrnRuntime, userWords } from "../runtime.ts";
+import { clip, failOpen, type KyrnRuntime, userWords } from "../runtime.ts";
 import type { HarnessRoots } from "./inherit.ts";
 import {
 	LISTED_ADDED,
@@ -17,6 +17,7 @@ import {
 	skillAt,
 	skillFolders,
 } from "./skill-refresh.ts";
+import { isUnattended } from "./unattended.ts";
 
 /** The message that tells the model which skills were installed or removed during the session. */
 export const SKILLS_CHANGED_MESSAGE = "kyrn.skills-changed";
@@ -94,6 +95,10 @@ const listedOf = (skills: readonly PromptSkill[]): ListedSkill[] =>
  * A sub-agent takes its parent's verdict (`subagentsInherit`): the parent passes the skills it keeps out of the
  * prompt, and the sub-agent hides those and asks nothing. A sub-agent never shows a skill its parent hid.
  *
+ * The judge reads at most 600 characters of the message, as context.preload does: a pasted log or plan does not need
+ * to be re-encoded for every skill. Not asked in an unattended run (`mu --print`, json mode) unless `unattended` says
+ * so: no later turn reuses the prompt's cached prefix there.
+ *
  * The question goes out the moment the message arrives, alongside preflight's (`askEarly`). The prompt's skill list
  * is not on the context of an `input` event, so it is taken from the last turn, and before the first turn from the
  * skill commands, which list the same skills. Asked only once the turn starts, it waited for preflight first: in the
@@ -119,6 +124,8 @@ export function registerSkills(runtime: KyrnRuntime, roots?: HarnessRoots): void
 		askEarly: true,
 		/** Tell the model, with the user's next message, of skills installed or removed during the session. */
 		refresh: true,
+		/** Ask in a `mu --print` or json run too. */
+		unattended: false,
 	});
 	if (!options.enabled) return;
 	const { pi } = runtime;
@@ -143,7 +150,7 @@ export function registerSkills(runtime: KyrnRuntime, roots?: HarnessRoots): void
 	const disclose = (words: string, skills: readonly SkillCandidate[], signal?: AbortSignal) =>
 		runtime.engine.decide(
 			skillDisclosure,
-			{ userMessage: words, skills },
+			{ userMessage: clip(words, 600), skills },
 			{ signal, neededBy: runtime.turnDeadline(options.waitMs) },
 		);
 	const candidatesToAnnounce = () => [...hidden.values()].filter((skill) => !skill.announced);
@@ -248,6 +255,7 @@ export function registerSkills(runtime: KyrnRuntime, roots?: HarnessRoots): void
 
 	runtime.atTurnStart((words) => {
 		if (!options.askEarly || inherited || runtime.mode(skillDisclosure.id) === "off") return;
+		if (!options.unattended && isUnattended(runtime.ctx)) return;
 		// Before asking which hidden skills to announce: a late first verdict decides which ones are hidden.
 		applyLate();
 		let all: readonly PromptSkill[] = [];
@@ -284,6 +292,7 @@ export function registerSkills(runtime: KyrnRuntime, roots?: HarnessRoots): void
 				if (hidden.size > 0) event.systemPromptOptions.skills = all.filter((skill) => !hidden.has(skill.name));
 				return undefined;
 			}
+			if (!options.unattended && isUnattended(ctx)) return undefined;
 			const mode = runtime.mode(skillDisclosure.id);
 			if (mode === "active") applyLate();
 			seen = event.systemPromptOptions.skills ?? [];

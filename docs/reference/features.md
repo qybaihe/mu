@@ -55,6 +55,7 @@ On by default: yes. Decision points: `skills.disclosure`.
 | `subagentsInherit` | `true` | Subagents take this session's choice. A subagent hides the skills this session hides and doesn't ask the judge again. Until this session has decided, a subagent asks the judge itself, as before. |
 | `askEarly` | `true` | Ask as soon as the message arrives. Asked alongside preflight, so the turn doesn't wait for two verdicts in a row. Off: asked once preflight is done. |
 | `refresh` | `true` | Tell the agent about skills added mid-session. When a skill is installed or removed during a session (for example by /skills accept), mu tells the agent with your next message. The system prompt stays the same, so its cached prefix is kept. Off: the change waits for the next session or /reload. |
+| `unattended` | `false` | Also filter skills in unattended runs. Unattended means a one-shot mu --print or json-mode run. Off by default: every skill description stays in the prompt, and the turn doesn't wait. |
 
 ## catalog
 
