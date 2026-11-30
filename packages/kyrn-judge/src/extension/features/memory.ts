@@ -301,7 +301,8 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 
 	// Read side ------------------------------------------------------------------------------------------
 
-	const candidates = (cwd: string): StoredLesson[] => rankForRecall(store.all(), cwd, options.maxCandidates);
+	const candidates = (cwd: string, query?: string): StoredLesson[] =>
+		rankForRecall(store.all(), cwd, options.maxCandidates, query);
 	const recall = (words: string, lessons: readonly StoredLesson[], signal?: AbortSignal) =>
 		runtime.engine.decide(
 			memoryRecall,
@@ -313,7 +314,7 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 	runtime.atTurnStart((words) => {
 		const cwd = runtime.ctx?.cwd;
 		if (!cwd || runtime.mode(memoryRecall.id) === "off") return;
-		const lessons = candidates(cwd);
+		const lessons = candidates(cwd, words);
 		if (lessons.length === 0) return;
 		const decision = recall(words, lessons);
 		decision.catch(() => {});
@@ -329,7 +330,7 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 			if (event.messageType === "custom") return undefined;
 			const started = early?.turn === runtime.userTurns ? early : undefined;
 			early = undefined;
-			const lessons = started?.lessons ?? candidates(ctx.cwd);
+			const lessons = started?.lessons ?? candidates(ctx.cwd, userWords(event.prompt));
 			if (lessons.length === 0) return undefined;
 			const pending = started?.decision ?? recall(userWords(event.prompt), lessons, ctx.signal);
 			// Shadow records the verdict; only an active one is worth holding the turn for.
@@ -401,7 +402,7 @@ export function registerMemory(runtime: KyrnRuntime, roots?: HarnessRoots): void
 		const none = tasks.map((): readonly string[] => []);
 		const cwd = runtime.ctx?.cwd;
 		if (!cwd || tasks.length === 0) return none;
-		const lessons = candidates(cwd);
+		const lessons = candidates(cwd, tasks.join("\n"));
 		if (lessons.length === 0) return none;
 		const pending = runtime.engine.decideMany(
 			memoryRecallForTask,
