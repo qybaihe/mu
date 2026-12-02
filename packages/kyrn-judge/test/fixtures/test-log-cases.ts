@@ -529,3 +529,48 @@ export const heldOutCases: readonly TestLogCase[] = [
 ];
 
 export const testLogCases: readonly TestLogCase[] = [...logCases, ...edgeCases, ...heldOutCases];
+
+/**
+ * Go and Cargo. Unlike `logCases`, these logs are hand-written in the output format of `go test -v` (Go 1.21+)
+ * and `cargo test` (Rust 1.73+), so they are kept out of `testLogCases`, which the judge benchmark replays.
+ */
+const goVerbose = { call: "bash: go test -v ./...", output: log("go-verbose") };
+const cargoDefault = { call: "bash: cargo test", output: log("cargo-default") };
+
+export const goCargoCases: readonly TestLogCase[] = [
+	{
+		id: "go-debug-discount",
+		...goVerbose,
+		goal: "The spring coupon gives the wrong discount. Find out why and fix Apply.",
+		intent: "Run the Go tests verbosely to read the failing receipts.",
+		required: [
+			'    pricing_test.go:48: Apply(cart, "SPRING") returned the wrong receipt',
+			'    pricing_test.go:48: Apply(cart, "SPRING+VIP") returned the wrong receipt',
+			"          discount:  12.00 EUR (10%)",
+			"--- FAIL: TestDiscount (0.00s)",
+			"    --- FAIL: TestDiscount/SPRING_with_spaces (0.00s)",
+			"FAIL\texample.com/shop/pricing\t0.006s",
+			// A passing test's output stays, and so does the event that says whose output it is.
+			"=== RUN   TestReserve\n    inventory_test.go:27: reserve sku=apple qty=2 available=3",
+			"=== RUN   TestReleaseExpired\n    inventory_test.go:61: needs the staging clock",
+			"--- PASS: TestRestockFromSupplier (0.42s)",
+			"ok  \texample.com/shop/orders\t0.009s",
+		],
+		optional: ["    --- PASS: TestCartTotal/rounding_half_down (0.00s)", "=== RUN   TestOrderIDsAreUnique"],
+	},
+	{
+		id: "cargo-debug-discount",
+		...cargoDefault,
+		goal: "Two pricing tests fail since the coupon change. Find out why.",
+		intent: "Run cargo test to read the failing assertions.",
+		required: [
+			"test pricing::tests::lowercase_coupon_codes_match ... FAILED",
+			"test pricing::tests::spring_coupon_takes_twenty_percent ... FAILED",
+			"thread 'pricing::tests::spring_coupon_takes_twenty_percent' panicked at src/pricing.rs:88:9:",
+			"  left: Receipt { subtotal: 12000, discount: 1200, total: 10800 }",
+			"test inventory::tests::release_expired_reservations ... ignored, needs the staging clock",
+			"test result: FAILED. 23 passed; 2 failed; 1 ignored",
+		],
+		optional: ["test cart::tests::rounds_half_up ... ok", "test orders::tests::ships_a_paid_order ... ok"],
+	},
+];

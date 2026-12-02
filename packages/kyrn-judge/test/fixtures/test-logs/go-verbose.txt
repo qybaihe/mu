@@ -1,0 +1,140 @@
+?   	example.com/shop/cmd/shop	[no test files]
+=== RUN   TestCartTotal
+=== RUN   TestCartTotal/empty
+=== RUN   TestCartTotal/one_item
+=== RUN   TestCartTotal/two_items
+=== RUN   TestCartTotal/same_item_twice
+=== RUN   TestCartTotal/zero_price
+=== RUN   TestCartTotal/large_quantity
+=== RUN   TestCartTotal/rounding_half_up
+=== RUN   TestCartTotal/rounding_half_down
+--- PASS: TestCartTotal (0.00s)
+    --- PASS: TestCartTotal/empty (0.00s)
+    --- PASS: TestCartTotal/one_item (0.00s)
+    --- PASS: TestCartTotal/two_items (0.00s)
+    --- PASS: TestCartTotal/same_item_twice (0.00s)
+    --- PASS: TestCartTotal/zero_price (0.00s)
+    --- PASS: TestCartTotal/large_quantity (0.00s)
+    --- PASS: TestCartTotal/rounding_half_up (0.00s)
+    --- PASS: TestCartTotal/rounding_half_down (0.00s)
+=== RUN   TestCartAdd
+--- PASS: TestCartAdd (0.00s)
+=== RUN   TestCartRemove
+--- PASS: TestCartRemove (0.00s)
+=== RUN   TestCartRemoveMissing
+--- PASS: TestCartRemoveMissing (0.00s)
+=== RUN   TestCartConcurrentAdd
+=== PAUSE TestCartConcurrentAdd
+=== RUN   TestCartConcurrentRemove
+=== PAUSE TestCartConcurrentRemove
+=== CONT  TestCartConcurrentAdd
+=== CONT  TestCartConcurrentRemove
+--- PASS: TestCartConcurrentRemove (0.01s)
+--- PASS: TestCartConcurrentAdd (0.01s)
+PASS
+ok  	example.com/shop/cart	0.014s
+=== RUN   TestReserve
+    inventory_test.go:27: reserve sku=apple qty=2 available=3
+--- PASS: TestReserve (0.00s)
+=== RUN   TestReserveOutOfStock
+--- PASS: TestReserveOutOfStock (0.00s)
+=== RUN   TestRestockFromSupplier
+--- PASS: TestRestockFromSupplier (0.42s)
+=== RUN   TestReleaseExpired
+    inventory_test.go:61: needs the staging clock; set SHOP_CLOCK_URL
+--- SKIP: TestReleaseExpired (0.00s)
+PASS
+ok  	example.com/shop/inventory	0.437s
+=== RUN   TestCreateOrderFromCart
+--- PASS: TestCreateOrderFromCart (0.00s)
+=== RUN   TestOrderIDsAreUnique
+--- PASS: TestOrderIDsAreUnique (0.00s)
+=== RUN   TestCancelPendingOrder
+--- PASS: TestCancelPendingOrder (0.00s)
+=== RUN   TestCannotCancelShippedOrder
+--- PASS: TestCannotCancelShippedOrder (0.00s)
+=== RUN   TestShipPaidOrder
+--- PASS: TestShipPaidOrder (0.00s)
+=== RUN   TestSplitLargeOrder
+--- PASS: TestSplitLargeOrder (0.00s)
+=== RUN   TestOrderHistoryIsSorted
+--- PASS: TestOrderHistoryIsSorted (0.00s)
+=== RUN   TestRefundPaidOrder
+--- PASS: TestRefundPaidOrder (0.00s)
+PASS
+ok  	example.com/shop/orders	0.009s
+=== RUN   TestDiscount
+=== RUN   TestDiscount/no_coupon
+=== RUN   TestDiscount/SPRING
+    pricing_test.go:48: Apply(cart, "SPRING") returned the wrong receipt
+        got:
+          subtotal: 120.00 EUR
+          discount:  12.00 EUR (10%)
+          tax:       21.60 EUR
+          total:    129.60 EUR
+          items:    apple x2, pear x1, fig x4
+        want:
+          subtotal: 120.00 EUR
+          discount:  24.00 EUR (20%)
+          tax:       19.20 EUR
+          total:    115.20 EUR
+          items:    apple x2, pear x1, fig x4
+=== RUN   TestDiscount/spring_lowercase
+    pricing_test.go:48: Apply(cart, "spring") returned the wrong receipt
+        got:
+          subtotal: 120.00 EUR
+          discount:  12.00 EUR (10%)
+          tax:       21.60 EUR
+          total:    129.60 EUR
+          items:    apple x2, pear x1, fig x4
+        want:
+          subtotal: 120.00 EUR
+          discount:  24.00 EUR (20%)
+          tax:       19.20 EUR
+          total:    115.20 EUR
+          items:    apple x2, pear x1, fig x4
+=== RUN   TestDiscount/SPRING_and_VIP
+    pricing_test.go:48: Apply(cart, "SPRING+VIP") returned the wrong receipt
+        got:
+          subtotal: 120.00 EUR
+          discount:  12.00 EUR (10%)
+          tax:       21.60 EUR
+          total:    129.60 EUR
+          items:    apple x2, pear x1, fig x4
+        want:
+          subtotal: 120.00 EUR
+          discount:  24.00 EUR (20%)
+          tax:       19.20 EUR
+          total:    115.20 EUR
+          items:    apple x2, pear x1, fig x4
+=== RUN   TestDiscount/SPRING_with_spaces
+    pricing_test.go:48: Apply(cart, " SPRING ") returned the wrong receipt
+        got:
+          subtotal: 120.00 EUR
+          discount:  12.00 EUR (10%)
+          tax:       21.60 EUR
+          total:    129.60 EUR
+          items:    apple x2, pear x1, fig x4
+        want:
+          subtotal: 120.00 EUR
+          discount:  24.00 EUR (20%)
+          tax:       19.20 EUR
+          total:    115.20 EUR
+          items:    apple x2, pear x1, fig x4
+=== RUN   TestDiscount/expired
+--- FAIL: TestDiscount (0.00s)
+    --- PASS: TestDiscount/no_coupon (0.00s)
+    --- FAIL: TestDiscount/SPRING (0.00s)
+    --- FAIL: TestDiscount/spring_lowercase (0.00s)
+    --- FAIL: TestDiscount/SPRING_and_VIP (0.00s)
+    --- FAIL: TestDiscount/SPRING_with_spaces (0.00s)
+    --- PASS: TestDiscount/expired (0.00s)
+=== RUN   TestTax
+--- PASS: TestTax (0.00s)
+=== RUN   TestTaxExempt
+--- PASS: TestTaxExempt (0.00s)
+=== RUN   TestTaxAfterDiscount
+--- PASS: TestTaxAfterDiscount (0.00s)
+FAIL
+FAIL	example.com/shop/pricing	0.006s
+FAIL
