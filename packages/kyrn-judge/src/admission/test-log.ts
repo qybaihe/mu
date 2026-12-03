@@ -107,18 +107,24 @@ const OMIT_PROBABILITY = 0.9;
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 const RUNNER =
 	/\b(?:vitest|jest|pytest|mocha|ava|run_tests)\b|\bnode\b[^\n]*--test\b|\b(?:npm|pnpm|yarn|bun|deno|cargo|go)\s+(?:run\s+)?test\b|\btest\.sh\b/;
+// Go prints a verdict per package (`ok  \tpkg\t0.01s`, `FAIL\tpkg [build failed]`), Cargo one per test binary.
 const RUN_SUMMARY =
-	/^\s*(?:Test Files\s|Tests:?\s+\d|Test Suites:|TAP version \d|# tests \d|ℹ tests \d)|^=+ .*\b(?:passed|failed|errors?|skipped|no tests ran)\b.* in [\d.]+s.*=+$/m;
+	/^\s*(?:Test Files\s|Tests:?\s+\d|Test Suites:|TAP version \d|# tests \d|ℹ tests \d)|^=+ .*\b(?:passed|failed|errors?|skipped|no tests ran)\b.* in [\d.]+s.*=+$|^(?:ok|FAIL|\?)\s+\S+\s+(?:\d+(?:\.\d+)?s\b|\(cached\)|\[(?:no test files|build failed|setup failed)\])|^test result: (?:ok|FAILED)\. \d+ passed;/m;
 const SUMMARY_LINE =
-	/^(?:Test Files|Tests|Test Suites|Snapshots|Start at|Duration|Time|Ran all test suites)\b|^TAP version \d|^1\.\.\d+$|^[#ℹ] (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) \d/;
+	/^(?:Test Files|Tests|Test Suites|Snapshots|Start at|Duration|Time|Ran all test suites)\b|^TAP version \d|^1\.\.\d+$|^[#ℹ] (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) \d|^test result: /;
 /** From here to the end a runner prints only failure details and its summary. */
 const FAILURE_SECTION =
-	/^⎯+\s*(?:Failed Tests|Failed Suites|Unhandled Errors?)\b|^=+ (?:FAILURES|ERRORS) =+$|^✖ failing tests:|^Summary of all failing tests\b/;
-const FAILED_TEST_LINE = /^(?:[×✗✕✖]|FAIL(?:ED)?\s|not ok \d)/;
+	/^⎯+\s*(?:Failed Tests|Failed Suites|Unhandled Errors?)\b|^=+ (?:FAILURES|ERRORS) =+$|^✖ failing tests:|^Summary of all failing tests\b|^failures:$/;
+const FAILED_TEST_LINE = /^(?:[×✗✕✖]|FAIL(?:ED)?\s|not ok \d|--- FAIL: |test \S.* \.\.\. FAILED$)/;
 const FAIL_LINE =
-	/^(?:[×✗✕✖❯→●]|FAIL(?:ED)?\b|not ok\b|E {2,}|(?:\w+\.)*\w*(?:Error|Exception)\b|Traceback\b|panicked at\b)/;
+	/^(?:[×✗✕✖❯→●]|FAIL(?:ED)?\b|not ok\b|E {2,}|(?:\w+\.)*\w*(?:Error|Exception)\b|Traceback\b|panicked at\b|--- FAIL: |test \S.* \.\.\. FAILED$)/;
 const PASS_LINE =
-	/^[✓✔√]\s+\S|^PASS\s+\S|^\S+::\S.*\sPASSED(?:\s+\[\s*\d+%\])?$|^\[gw\d+\]\s+\[\s*\d+%\]\s+PASSED\s+\S|^\S+\.py\s+\.+\s+\[\s*\d+%\]$/;
+	/^[✓✔√]\s+\S|^PASS\s+\S|^\S+::\S.*\sPASSED(?:\s+\[\s*\d+%\])?$|^\[gw\d+\]\s+\[\s*\d+%\]\s+PASSED\s+\S|^\S+\.py\s+\.+\s+\[\s*\d+%\]$|^--- PASS: \S+ \(\d+(?:\.\d+)?s\)$|^test \S.* \.\.\. ok$/;
+/** `go test -v`: a test starts, pauses, resumes or passes. The name is the first group. */
+const GO_EVENT = /^(?:=== (?:RUN|PAUSE|CONT|NAME)|--- PASS:)\s+(\S+)/;
+const GO_PASSED = /^--- PASS: (\S+) \(/;
+/** A line after which no output of the test before it can follow: the next event, a result or a package verdict. */
+const GO_QUIET_NEXT = /^(?:=== [A-Z]+\s|--- (?:PASS|FAIL|SKIP): |PASS$|ok\s)/;
 const TAP_OK = /^ok \d+\b(?!.*#\s*(?:skip|todo)\b)/i;
 const PROGRESS_LINE = /^(?:Progress:\s*\d{1,3}%|\[\d+\/\d+\]\s+Running\b.*)$/;
 const NOTICE_LINE = /^(?:npm warn\b|warning:|WARN\b|\(node:\d+\)|\[deprecation\])/i;
@@ -233,8 +239,9 @@ function duplicateRuns(raw: readonly string[], isProtected: (line: number) => bo
 }
 
 /**
- * Splits a log into information units: runs of passing-test lines per file,
- * progress, repeated notices, captured output of one test, and protected text.
+ * Splits a log into information units: runs of passing-test lines per file (with
+ * the `go test -v` events of passing tests), progress, repeated notices, captured
+ * output of one test, and protected text.
  * Recognition is by line grammar and block structure, never by keywords inside
  * a test name, and everything unrecognized is protected.
  */
@@ -251,6 +258,11 @@ export function segmentTestLog(output: string, anchors: readonly string[] = []):
 		.map(testPath);
 	const isFailedTest = (path: string) =>
 		failedTests.some((name) => name.length > 0 && (path === name || path.endsWith(` > ${name}`)));
+	const goPassed = new Set<string>();
+	for (const line of plain) {
+		const passed = GO_PASSED.exec(line.trim());
+		if (passed) goPassed.add(passed[1]);
+	}
 
 	const items: Item[] = [];
 	const seenNotices = new Set<string>();
@@ -281,6 +293,7 @@ export function segmentTestLog(output: string, anchors: readonly string[] = []):
 				(status && indent <= failIndent) ||
 				(OUTPUT_HEADER.test(line) && indent === 0) ||
 				(line.startsWith("# Subtest:") && indent <= failIndent) ||
+				(GO_EVENT.test(line) && indent <= failIndent) ||
 				SUMMARY_LINE.test(line);
 			if (!ends) {
 				keep(index + 1);
@@ -322,6 +335,20 @@ export function segmentTestLog(output: string, anchors: readonly string[] = []):
 			while (end < plain.length && plain[end].trim() !== "" && indentOf(plain[end]) > indent) end++;
 			candidate(end, "pass", "passing tests");
 			continue;
+		}
+		const event = GO_EVENT.exec(line);
+		if (event) {
+			// What a Go test prints comes right after one of its events, the only header that output has. A test with no
+			// pass line (it failed, was skipped, or was running when the binary died) keeps its events as well.
+			const next = plain[index + 1]?.trim();
+			if (!goPassed.has(event[1]) || (next !== undefined && !GO_QUIET_NEXT.test(next))) {
+				keep(index + 1);
+				continue;
+			}
+			if (!line.startsWith("--- ")) {
+				candidate(index + 1, "pass", "passing tests");
+				continue;
+			}
 		}
 		if (PASS_LINE.test(line)) {
 			if (durationMs(line) >= SLOW_TEST_MS) keep(index + 1, "slow");

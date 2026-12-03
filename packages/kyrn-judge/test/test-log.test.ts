@@ -13,7 +13,7 @@ import { JudgeError } from "../src/errors.ts";
 import { Judge } from "../src/judge.ts";
 import { MockJudgeProvider, type MockResponder } from "../src/providers/mock.ts";
 import type { Answer, JudgeProvider } from "../src/types.ts";
-import { edgeCases, logCases, type TestLogCase, testLogCases } from "./fixtures/test-log-cases.ts";
+import { edgeCases, goCargoCases, logCases, type TestLogCase, testLogCases } from "./fixtures/test-log-cases.ts";
 
 const ARCHIVE = "/tmp/kyrn-test/archive.txt";
 
@@ -552,5 +552,170 @@ describe("test-log rendering", () => {
 				from = at + 1;
 			}
 		}
+	});
+});
+
+describe("test-log: Go and Cargo", () => {
+	const caseById = (id: string): TestLogCase => {
+		const found = goCargoCases.find((testCase) => testCase.id === id);
+		if (!found) throw new Error(`no case ${id}`);
+		return found;
+	};
+	const go = caseById("go-debug-discount");
+	const cargo = caseById("cargo-debug-discount");
+
+	it("recognizes go test and cargo test output by their verdict lines", () => {
+		for (const testCase of goCargoCases) expect(isTestLog(testCase.call, testCase.output), testCase.id).toBe(true);
+		expect(isTestLog("bash: go test ./...", "ok  \texample.com/shop/cart\t(cached)\n")).toBe(true);
+		expect(isTestLog("bash: go test ./...", "FAIL\texample.com/shop/pricing [build failed]\nFAIL\n")).toBe(true);
+		expect(
+			isTestLog(
+				"bash: cargo test --workspace",
+				"test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n",
+			),
+		).toBe(true);
+		// The same lines from another command, and runner output with no verdict, stay on the existing path.
+		expect(isTestLog("bash: go vet ./...", "ok  \texample.com/shop/cart\t0.014s\n")).toBe(false);
+		expect(isTestLog("bash: go test ./...", "go: downloading golang.org/x/text v0.21.0\n")).toBe(false);
+		expect(isTestLog("bash: cargo test", "   Compiling shop v0.3.0 (/work/shop)\n")).toBe(false);
+	});
+
+	it("keeps the invariants of the other runners", async () => {
+		for (const testCase of goCargoCases) {
+			const units = segmentTestLog(testCase.output);
+			expect(units.map((unit) => unit.text).join(""), testCase.id).toBe(testCase.output);
+			expect((await run(testCase, "full")).rendered.text, testCase.id).toBe(testCase.output);
+			const { plan, rendered } = await run(testCase, "jev");
+			let from = 0;
+			for (const unit of plan.units.filter((unit) => unit.kind === "protected")) {
+				const at = rendered.text.indexOf(unit.text, from);
+				expect(at, `${testCase.id} ${unit.id}`).toBeGreaterThanOrEqual(0);
+				from = at + unit.text.length;
+			}
+		}
+	});
+
+	it("offers the events of passing Go tests and keeps everything else", () => {
+		const units = segmentTestLog(go.output);
+		const unitOf = (needle: string) => units.find((unit) => unit.text.includes(needle));
+		// A passing table test, its subtests and the passing tests after it are one candidate.
+		const table = unitOf("=== RUN   TestCartTotal/empty");
+		expect(table).toMatchObject({ kind: "pass", label: "passing tests" });
+		expect(table?.text).toContain("    --- PASS: TestCartTotal/empty (0.00s)");
+		expect(table?.text).toContain("=== PAUSE TestCartConcurrentAdd\n");
+		// What a passing test prints keeps the event above it, the only line that names the test.
+		expect(unitOf("=== RUN   TestReserve\n    inventory_test.go:27")?.kind).toBe("protected");
+		expect(unitOf("--- PASS: TestRestockFromSupplier (0.42s)")).toMatchObject({ kind: "protected", why: "slow" });
+		expect(unitOf("=== RUN   TestReleaseExpired")?.kind).toBe("protected");
+		// A failing test keeps its events, and so do the passing subtests listed under it.
+		expect(unitOf("=== RUN   TestDiscount\n")?.kind).toBe("protected");
+		expect(unitOf("    --- PASS: TestDiscount/no_coupon (0.00s)")?.kind).toBe("protected");
+		for (const verdict of [
+			"?   \texample.com/shop/cmd/shop\t[no test files]",
+			"ok  \texample.com/shop/cart\t0.014s",
+			"FAIL\texample.com/shop/pricing\t0.006s",
+		]) {
+			expect(unitOf(verdict)?.kind, verdict).toBe("protected");
+		}
+	});
+
+	it("keeps the events of a Go test that never reported a result", () => {
+		// The test that was running when the binary timed out: its events are the only trace of it.
+		const output = [
+			"=== RUN   TestWaitForStock",
+			"=== PAUSE TestWaitForStock",
+			...Array.from({ length: 6 }, (_, n) => `=== RUN   TestCart${n}\n--- PASS: TestCart${n} (0.00s)`),
+			"=== CONT  TestWaitForStock",
+			"panic: test timed out after 30s",
+			"\trunning tests:",
+			"\t\tTestWaitForStock (30s)",
+			"FAIL\texample.com/shop/cart\t30.012s",
+			"FAIL",
+			"",
+		].join("\n");
+		const units = segmentTestLog(output);
+		const kept = units
+			.filter((unit) => unit.kind === "protected")
+			.map((unit) => unit.text)
+			.join("");
+		expect(kept).toContain("=== RUN   TestWaitForStock\n=== PAUSE TestWaitForStock\n");
+		expect(kept).toContain("=== CONT  TestWaitForStock\npanic: test timed out after 30s\n");
+		expect(units.find((unit) => unit.text.includes("TestCart3"))?.kind).toBe("pass");
+	});
+
+	it("finds nothing to ask about in a Go run without -v, which prints only verdicts and failures", async () => {
+		const output =
+			"--- FAIL: TestDiscount (0.00s)\n    --- FAIL: TestDiscount/SPRING (0.00s)\n        pricing_test.go:48: got 108.00 EUR, want 96.00 EUR\nFAIL\nFAIL\texample.com/shop/pricing\t0.006s\nok  \texample.com/shop/cart\t0.014s\nFAIL\n";
+		const provider = new MockJudgeProvider(alwaysOmit);
+		const { plan, rendered } = await run({ ...go, output }, "jev", provider);
+		expect(plan.reason).toBe("no-candidates");
+		expect(rendered.text).toBe(output);
+		expect(provider.calls).toHaveLength(0);
+	});
+
+	it("folds the receipts Go's table test repeats, without a judge and without losing a byte", async () => {
+		const provider = new MockJudgeProvider(alwaysOmit);
+		const { plan, rendered } = await run(go, "rules", provider);
+		expect(provider.calls).toHaveLength(0);
+		const omitted = plan.units.filter((unit) => plan.omitted.includes(unit.id));
+		expect(omitted.map((unit) => [unit.kind, unit.lines])).toEqual([
+			["duplicate", 12],
+			["duplicate", 12],
+			["duplicate", 12],
+		]);
+		expect(rendered.applied).toBe(true);
+		expect(expandDuplicates(rendered.text, go.output)).toBe(go.output);
+		for (const coupon of ['"SPRING"', '"spring"', '"SPRING+VIP"', '" SPRING "']) {
+			expect(rendered.text).toContain(`Apply(cart, ${coupon}) returned the wrong receipt`);
+		}
+	});
+
+	it("offers Cargo's passing tests only; failures, ignored tests and the failure details stay", () => {
+		const units = segmentTestLog(cargo.output);
+		const offered = units
+			.filter((unit) => unit.kind !== "protected")
+			.flatMap((unit) => unit.text.trimEnd().split("\n"));
+		expect(offered).toHaveLength(22);
+		expect(offered.every((line) => /^test \S+ \.\.\. ok$/.test(line))).toBe(true);
+		const kept = units
+			.filter((unit) => unit.kind === "protected")
+			.map((unit) => unit.text)
+			.join("");
+		expect(kept).toContain("test pricing::tests::lowercase_coupon_codes_match ... FAILED\n");
+		expect(kept).toContain(cargo.output.slice(cargo.output.indexOf("\nfailures:\n")));
+	});
+
+	it("an always-omit judge leaves what the failures need, and the judge is told which tests failed", async () => {
+		const runOf = async (testCase: TestLogCase) => {
+			const provider = new MockJudgeProvider(alwaysOmit);
+			const result = await run(testCase, "jev", provider);
+			return { ...result, state: provider.calls[0].state as { run: string } };
+		};
+		for (const testCase of goCargoCases) {
+			const { plan, rendered, state } = await runOf(testCase);
+			expect(plan.source, testCase.id).toBe("judge");
+			expect(rendered.applied, testCase.id).toBe(true);
+			for (const required of testCase.required)
+				expect(rendered.text, `${testCase.id}: ${required}`).toContain(required);
+			for (const optional of testCase.optional) {
+				expect(rendered.text, `${testCase.id}: ${optional}`).not.toContain(optional);
+			}
+			const original: string[] = testCase.output.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+			let from = 0;
+			for (const line of rendered.text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+				if (line.startsWith("[mu: ")) continue;
+				const at = original.indexOf(line, from);
+				expect(at, `${testCase.id}: ${line}`).toBeGreaterThanOrEqual(0);
+				from = at + 1;
+			}
+			expect(state.run, testCase.id).not.toContain("PASS");
+			expect(state.run, testCase.id).not.toContain(" ... ok");
+		}
+		const goRun = (await runOf(go)).state.run;
+		expect(goRun).toContain("--- FAIL: TestDiscount/SPRING_and_VIP (0.00s)\n");
+		expect(goRun).toContain("FAIL\texample.com/shop/pricing\t0.006s");
+		const cargoRun = (await runOf(cargo)).state.run;
+		expect(cargoRun).toContain("test pricing::tests::spring_coupon_takes_twenty_percent ... FAILED\n");
+		expect(cargoRun).toContain("test result: FAILED. 23 passed; 2 failed; 1 ignored");
 	});
 });

@@ -1,0 +1,57 @@
+   Compiling shop v0.3.0 (/work/shop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
+     Running unittests src/lib.rs (target/debug/deps/shop-5f1c2a9d3e7b8a41)
+
+running 26 tests
+test cart::tests::adds_an_item ... ok
+test cart::tests::adds_the_same_item_twice ... ok
+test cart::tests::empty_cart_totals_zero ... ok
+test cart::tests::removes_an_item ... ok
+test cart::tests::removing_a_missing_item_is_a_no_op ... ok
+test cart::tests::rounds_half_down ... ok
+test cart::tests::rounds_half_up ... ok
+test cart::tests::zero_price_items_count ... ok
+test inventory::tests::release_expired_reservations ... ignored, needs the staging clock
+test inventory::tests::reserve_out_of_stock_fails ... ok
+test inventory::tests::reserves_available_stock ... ok
+test inventory::tests::restock_adds_quantity ... ok
+test orders::tests::cancels_a_pending_order ... ok
+test orders::tests::cannot_cancel_a_shipped_order ... ok
+test orders::tests::creates_an_order_from_a_cart ... ok
+test orders::tests::order_ids_are_unique ... ok
+test orders::tests::ships_a_paid_order ... ok
+test pricing::tests::expired_coupon_is_ignored ... ok
+test pricing::tests::lowercase_coupon_codes_match ... FAILED
+test pricing::tests::no_coupon_no_discount ... ok
+test pricing::tests::spring_coupon_takes_twenty_percent ... FAILED
+test pricing::tests::tax_exempt_orders_pay_no_tax ... ok
+test pricing::tests::tax_is_added_after_discount ... ok
+test tests::version_is_set ... ok
+test orders::tests::large_orders_are_split ... ok
+test inventory::tests::concurrent_reservations_never_oversell ... ok
+
+failures:
+
+---- pricing::tests::lowercase_coupon_codes_match stdout ----
+
+thread 'pricing::tests::lowercase_coupon_codes_match' panicked at src/pricing.rs:97:9:
+assertion `left == right` failed: wrong discount for "spring"
+  left: Receipt { subtotal: 12000, discount: 1200, total: 10800 }
+ right: Receipt { subtotal: 12000, discount: 2400, total: 9600 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- pricing::tests::spring_coupon_takes_twenty_percent stdout ----
+
+thread 'pricing::tests::spring_coupon_takes_twenty_percent' panicked at src/pricing.rs:88:9:
+assertion `left == right` failed: wrong discount for "SPRING"
+  left: Receipt { subtotal: 12000, discount: 1200, total: 10800 }
+ right: Receipt { subtotal: 12000, discount: 2400, total: 9600 }
+
+
+failures:
+    pricing::tests::lowercase_coupon_codes_match
+    pricing::tests::spring_coupon_takes_twenty_percent
+
+test result: FAILED. 23 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+error: test failed, to rerun pass `--lib`

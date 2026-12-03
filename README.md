@@ -305,7 +305,7 @@ What these numbers don't show:
 - The selection cases are real Vitest, node:test and pytest output from synthetic projects, plus 13 hand-written edge cases. The goals and labels were written by the authors. The held-out goals were labeled first and run once, and nothing was changed afterward.
 - They measure what reaches the model and what's lost, not whether the model then finishes the task.
 - The folding sample is mostly CI logs: from each of 12 open-source projects, chosen by test runner before measuring, its 6 most recent failed runs, and from mu's own CI its failed test runs since 2026-09-22, one failing log per run, cut to what mu's bash tool hands over (the last 2,000 lines or 50 KB). The 7 logs from the authors' sessions are the earlier sample. In their recent sessions the agent piped most test runs through `tail`, so few logs reached the 4,000 characters admission starts at.
-- Go and Cargo output isn't recognized as a test log, so it isn't folded.
+- Go (`go test`) and Cargo (`cargo test`) logs are recognized, but neither sample has any, so what folding saves on them isn't measured.
 
 <details>
 <summary>The charts as tables</summary>
