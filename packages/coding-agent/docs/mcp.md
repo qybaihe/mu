@@ -19,6 +19,13 @@ pi mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN
 pi mcp list
 ```
 
+For example, [Floo](https://getfloo.com/docs/guides/mcp) is a remote MCP server that lets an agent build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Add it with a Floo API key in `FLOO_KEY`:
+
+```bash
+pi mcp add floo --url https://api.getfloo.com/mcp --bearer-token-env-var FLOO_KEY
+pi mcp list
+```
+
 These commands add user-level servers by default. Add `--local` or `-l` to write the project configuration instead:
 
 ```bash
@@ -54,6 +61,11 @@ The format matches other MCP clients:
       "url": "https://example.com/mcp",
       "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" },
       "description": "Search and read the product documentation"
+    },
+    "floo": {
+      "url": "https://api.getfloo.com/mcp",
+      "headers": { "Authorization": "Bearer ${FLOO_KEY}" },
+      "description": "Build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage"
     }
   }
 }
