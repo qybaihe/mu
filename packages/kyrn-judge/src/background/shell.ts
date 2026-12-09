@@ -1,6 +1,12 @@
 import { existsSync } from "node:fs";
 import { join, win32 } from "node:path";
-import { getAgentDir, getPowerShellConfig, getShellConfig, SettingsManager } from "@earendil-works/pi-coding-agent";
+import {
+	getAgentDir,
+	getPowerShellConfig,
+	getShellConfig,
+	SettingsManager,
+	SHELL_COMMAND_ENV_VAR,
+} from "@earendil-works/pi-coding-agent";
 
 /**
  * A background command runs in the shell the foreground tools use: pi's own
@@ -14,7 +20,7 @@ import { getAgentDir, getPowerShellConfig, getShellConfig, SettingsManager } fro
 export interface ShellLike {
 	readonly shell: string;
 	readonly args: readonly string[];
-	readonly commandTransport?: "argv" | "stdin";
+	readonly commandTransport?: "argv" | "stdin" | "env";
 }
 
 export type ShellKind = "bash" | "powershell";
@@ -56,6 +62,8 @@ export interface SpawnPlan {
 	readonly args: readonly string[];
 	/** Set when the shell reads its command from stdin. */
 	readonly stdin?: string;
+	/** Added to the environment when the shell reads its command from `SHELL_COMMAND_ENV_VAR` (Git Bash on Windows). */
+	readonly env?: Record<string, string>;
 	/** A process group of its own, which is what makes killing the whole tree possible on POSIX. */
 	readonly detached: boolean;
 	/**
@@ -97,7 +105,9 @@ export function planSpawn(
 	const plan =
 		shell.commandTransport === "stdin"
 			? { file: shell.shell, args: [...shell.args], stdin: script, detached }
-			: { file: shell.shell, args: [...shell.args, script], detached };
+			: shell.commandTransport === "env"
+				? { file: shell.shell, args: [...shell.args], env: { [SHELL_COMMAND_ENV_VAR]: script }, detached }
+				: { file: shell.shell, args: [...shell.args, script], detached };
 	return group ? { ...plan, group } : plan;
 }
 

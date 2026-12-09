@@ -38,6 +38,7 @@ import type {
 	ToolCallHandlerOptions,
 	ToolDefinition,
 	ToolRendererResolver,
+	UsageRecord,
 } from "./types.ts";
 import { FINAL_TOOL_CALL_HANDLERS } from "./types.ts";
 
@@ -179,6 +180,7 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		sendMessage: notInitialized,
 		sendUserMessage: notInitialized,
 		appendEntry: notInitialized,
+		appendUsage: notInitialized,
 		setSessionName: notInitialized,
 		getSessionName: notInitialized,
 		setLabel: notInitialized,
@@ -409,6 +411,11 @@ function createExtensionAPI(
 		appendEntry(customType: string, data?: unknown): void {
 			assertActive();
 			runtime.appendEntry(customType, data);
+		},
+
+		appendUsage(record: UsageRecord): void {
+			assertActive();
+			runtime.appendUsage(record);
 		},
 
 		setSessionName(name: string): void {

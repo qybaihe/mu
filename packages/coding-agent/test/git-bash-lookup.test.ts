@@ -52,7 +52,11 @@ describe("where Git Bash is looked for on Windows", () => {
 			expect(() => getShellConfig()).toThrow("Searched Git Bash in:\n  Local\\Programs\\Git\\bin\\bash.exe");
 
 			writeFileSync("Local\\Programs\\Git\\bin\\bash.exe", "");
-			expect(getShellConfig()).toEqual({ shell: "Local\\Programs\\Git\\bin\\bash.exe", args: ["-c"] });
+			expect(getShellConfig()).toEqual({
+				shell: "Local\\Programs\\Git\\bin\\bash.exe",
+				args: ["-c", expect.stringContaining("PI_BASH_COMMAND")],
+				commandTransport: "env",
+			});
 		} finally {
 			process.chdir(originalCwd);
 			if (platform) Object.defineProperty(process, "platform", platform);

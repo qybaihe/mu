@@ -551,7 +551,7 @@ class FakePi implements PiAccess {
 		moonshotai: { baseUrl: "https://api.moonshot.ai/v1", models: ["kimi-k2.7-code"] },
 		"zai-coding-cn": { baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4", models: ["glm-5.3"] },
 		openrouter: { baseUrl: "https://openrouter.ai/api/v1", models: ["moonshotai/kimi-k2.7-code"] },
-		opencode: { baseUrl: "https://opencode.ai/zen/v1", models: ["kimi-k2.7-code", "claude-opus-5-5"] },
+		opencode: { baseUrl: "https://opencode.ai/zen/v1", models: ["kimi-k3.1-pro", "claude-opus-5-5"] },
 		openai: { baseUrl: "https://api.openai.com/v1", models: ["gpt-6.2-sol"] },
 		anthropic: { baseUrl: "https://api.anthropic.com", models: ["claude-opus-5-5"] },
 		google: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", models: ["gemini-4-argon"] },
@@ -1298,7 +1298,7 @@ describe("mu setup in a script", () => {
 					? answer(200, { answers: { check: { type: "noul", noul: 0.9 } } })
 					: answer(401, { type: "error", error: { type: "AuthError", message: "Invalid API key." } })
 				: url === "https://opencode.ai/zen/v1/models"
-					? listing("kimi-k2.7-code", "claude-opus-5-5")
+					? listing("kimi-k3.1-pro", "claude-opus-5-5")
 					: new Error(url);
 		const wrong = await stdinRun(["--service", "opencode"], "sk-opencode-wrong-key-0123456789\n", { respond });
 		expect(wrong.code).toBe(SETUP_EXIT.failed);
@@ -1307,9 +1307,9 @@ describe("mu setup in a script", () => {
 		const run = await stdinRun(["--service", "opencode", "--judge", "opencode"], `${good}\n`, { respond });
 		expect(run.code).toBe(SETUP_EXIT.done);
 		expect((run.pi as FakePi).stored).toEqual([{ provider: "opencode", key: good }]);
-		expect((run.pi as FakePi).defaults).toEqual([{ provider: "opencode", model: "kimi-k2.7-code" }]);
+		expect((run.pi as FakePi).defaults).toEqual([{ provider: "opencode", model: "kimi-k3.1-pro" }]);
 		expect(run.json("mu.json")).toEqual({ tiers: ["jev-opencode"] });
-		expect(run.said).toContain("Done. mu will start on OpenCode Zen · kimi-k2.7-code. Judge: Jev on OpenCode Zen.");
+		expect(run.said).toContain("Done. mu will start on OpenCode Zen · kimi-k3.1-pro. Judge: Jev on OpenCode Zen.");
 
 		// In a terminal, Jev on OpenCode Zen comes first once there is an OpenCode key.
 		const asked = await wizard({ answers: ["2", "6", "", "", "n"], secrets: [good], respond });

@@ -62,7 +62,7 @@ export const SETTINGS_DEFAULTS = {
 	},
 	codemode: {
 		mode: "on",
-		inlineBudget: 3000,
+		inlineBudget: 0,
 	},
 	cacheWarming: "idle",
 	tuiMode: "fullscreen",

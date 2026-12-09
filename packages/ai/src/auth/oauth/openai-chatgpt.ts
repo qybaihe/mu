@@ -319,6 +319,10 @@ async function loginOpenAIChatGPT(
 	} finally {
 		if (onAbort) interaction.signal.removeEventListener("abort", onAbort);
 		manualAbort.abort();
+		// close() only stops accepting new connections. A browser may keep a connection open that has not
+		// sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
+		// It stays attached to this server, so the callback of a later login on the same port can arrive
+		// here and fail with "OAuth state mismatch". The callback page has been sent by now, so drop them all.
 		if (callback) closeCallbackServer(callback.server);
 	}
 }
