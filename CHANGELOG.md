@@ -4,6 +4,31 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-12-09
+
+**In 0.3.14 the desktop app gets a native right-click menu and keeps your unsent text when you switch conversations, one-shot `mu -p` runs no longer wait on skill filtering, and test-log trimming folds Go and Rust test output.** mu also keeps the model's own lessons from retiring your rules, is built on pi 1.8.0 and includes security updates for its dependencies. The desktop app carries mu-agent 0.3.14.
+
+### Added
+
+- **A native right-click menu in the desktop app.** Right-clicking selected text offers Copy, and right-clicking in the send box or another editable field offers Cut, Copy, Paste and Select All, with your system's own labels. The app's existing menus on sidebar rows, files and preview tabs are unchanged.
+- **Test-log trimming recognizes `go test` and `cargo test` output.** Go and Rust test runs now get the same folding as Vitest, Jest and pytest: repeated output and passing-test noise can be left out while failures, package verdicts and what passing tests logged stay whole.
+
+### Changed
+
+- **One-shot runs skip skill filtering.** `mu --print` and `--mode json` no longer ask `skills.disclosure` or wait up to 3 seconds for it before starting; every skill description stays in the prompt, because no later turn reuses its cached prefix. Set `features.skills.unattended: true` in `~/.mu/agent/mu.json` to ask anyway. In interactive sessions the judge now reads at most 600 characters of your message per skill question instead of the whole paste.
+- **Recall looks for lessons that fit the current task first.** Lessons that share terms with your message or a subagent's task now take up to half of the 24 candidates the judge reads, ahead of the most followed and most recently saved. Relevant lessons that had never been followed before no longer sit permanently outside the top 24.
+- **Built on pi 1.8.0 and the 2026-12-09 model catalog.** mu speaks the stateless `2026-07-28` MCP revision with servers that reject `initialize`. Codemode scripts can look up tools with `api(...)` and generate images through Radius and OpenRouter's `/images` models. OpenAI-compatible endpoints outside OpenAI, Azure and Xiaomi now receive `system` messages instead of `developer` (fixing `unknown role developer` errors on third-party relays), GitHub Copilot keeps its prompt cache when you change thinking level, and more temporary provider errors are retried automatically. On Windows, long Git Bash commands no longer run only in part, and an MCP `command` with embedded arguments (such as `"npx -y foo"`) must move its arguments into `args`, as on Linux. The model list gains GPT-6.2 Astra and Sol, Gemini 4 Neon, GLM 5.4, MiniMax-M4 and Qwen4 Max, and loses 211 chat models their providers no longer list (including Claude Sonnet 4.5 on Anthropic and Mistral's Devstral models): where one was your model, mu uses another until you choose again. Several providers have a newer default model when you haven't chosen one: GPT-6.2 Sol for OpenAI, Azure and OpenAI Codex; Mistral Medium for Mistral; Ling 3.1 Flash for Ant Ling; Kimi K3.1 Pro for OpenCode Zen; and GLM 5.3 for Cloudflare. `ws` (8.23.1), `cross-spawn` (7.1.2), `minimatch` (11.0.9), `undici` (8.12.4) and `zod` (4.6.7) are updated for security advisories.
+
+### Fixed
+
+- **Unsent text stays when you switch conversations.** In a native conversation in the desktop app, text typed in the send box and files mentioned with `@` are still there when you open another conversation and come back, as in the classic send box. Sending the message clears the draft; restarting the app does not keep it.
+- **The model's lessons no longer retire your rules.** A lesson the model wrote that refines a rule of yours is now kept beside it instead of replacing it, a refinement you write yourself keeps a standing rule standing, and merging two lessons now takes the same 0.8 certainty bar as retiring one (`memory.merge` v2).
+- **Checkpoint restore leaves unreadable paths alone.** A file or folder whose permissions can't be read is now listed as left alone instead of being overwritten or aborting the whole rewind.
+- **Logs of active background jobs survive cleanup.** A background job still writing to its log no longer loses it when the job's session folder is more than 7 days old.
+- **Desktop previews and deliverables.** Stepping through a reply's images in the preview works again, and `present` deliverables cards appear again in native conversations.
+- **Judge and board fixes.** `/board model` help points to `mu setup` and `/login` routes mu actually offers. A judge response with a `__proto__` key can no longer pass validation for a question it left unanswered, and clipped judge input no longer splits an emoji at the cut.
+- **Local judges.** `mu judge model add` installs models whose files include an empty one, and a local judge whose Python fails to start reports the error instead of crashing.
+
 ## [0.3.13] - 2026-11-17
 
 **In 0.3.13 a judge that runs on your own machine gets mu's questions one at a time, the most urgent first, `mu ledger --tally` shows what each decision point costs and whether its verdicts change anything, and an unsure answer stays with the judge that gave it.** A judge whose key is refused no longer costs every decision a round trip, and mu is built on pi 1.5.2. The desktop app's own code is unchanged apart from one sentence in Settings → Judges; it carries mu-agent 0.3.13.
