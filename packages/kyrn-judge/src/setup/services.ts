@@ -178,7 +178,7 @@ export const SETUP_SERVICES: readonly SetupService[] = [
 		name: "OpenCode Zen",
 		baseUrls: ["https://opencode.ai/inference/openai/v1"],
 		api: "openai-completions",
-		models: ["kimi-k2.7-code"],
+		models: ["kimi-k3.1-pro"],
 		keyPage: "https://opencode.ai/auth",
 		providers: ["opencode"],
 		builtIn: true,

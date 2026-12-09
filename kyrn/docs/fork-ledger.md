@@ -445,10 +445,11 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/nix.yml`
   - `.github/workflows/p2-cloud-bundle.yml`
   - `.github/workflows/p2-mac-nightly.yml`
+  - `.github/workflows/p4-mac.yml`
   - `.github/workflows/preview-packages.yml`
   - `.github/workflows/publish-model-catalog.yml`
 - **Why**: They build and publish pi's releases: its binaries, Nix package, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
-- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`.
+- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as `p4-mac.yml`) is removed with `git rm` too.
 
 ### M43 mu's CI and release workflows
 

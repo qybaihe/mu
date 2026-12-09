@@ -197,12 +197,13 @@ export class JobManager {
 		const logPath = join(this.options.logDir, `${id}.log`);
 		// The command holds its own descriptor of the file; ours is closed once it has one.
 		const out = this.options.outputToFile ? openSync(logPath, "a") : undefined;
+		const baseEnv = this.options.env?.() ?? process.env;
 		let child: ChildProcess;
 		try {
 			child = spawn(plan.file, [...plan.args], {
 				cwd: request.cwd,
 				detached: plan.detached,
-				env: this.options.env?.() ?? process.env,
+				env: plan.env ? { ...baseEnv, ...plan.env } : baseEnv,
 				stdio: [plan.stdin === undefined ? "ignore" : "pipe", out ?? "pipe", out ?? "pipe"],
 				windowsHide: true,
 			});

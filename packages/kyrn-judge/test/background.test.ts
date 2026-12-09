@@ -103,6 +103,31 @@ describe("shell and kill plans per platform", () => {
 		expect(pwsh.args[1]).toMatch(/OutputEncoding.*\nnpm run dev$/s);
 	});
 
+	it("passes the command in PI_BASH_COMMAND when the shell takes it from the environment (Git Bash on Windows)", () => {
+		const gitBash = {
+			shell: "C:\\Program Files\\Git\\bin\\bash.exe",
+			args: ["-c", 'eval -- "$PI_BASH_COMMAND"'],
+			commandTransport: "env" as const,
+		};
+		const ps = "C:\\Program Files\\Git\\usr\\bin\\ps.exe";
+		const groupFile = "C:\\Users\\me\\.mu\\jobs\\s1\\bg-1.group";
+		expect(
+			planSpawn("npm run dev", gitBash, {
+				platform: "win32",
+				groupFile,
+				exists: (path) => path === ps,
+			}),
+		).toEqual({
+			file: gitBash.shell,
+			args: gitBash.args,
+			env: {
+				PI_BASH_COMMAND: `printf '%s' "$$" > 'C:/Users/me/.mu/jobs/s1/bg-1.group' 2>/dev/null\nnpm run dev`,
+			},
+			detached: false,
+			group: { ps, file: groupFile },
+		});
+	});
+
 	it("has Git Bash on Windows write down its process group, where MSYS's ps can read it", () => {
 		const gitBash = { shell: "C:\\Program Files\\Git\\bin\\bash.exe", args: ["-c"] };
 		const ps = "C:\\Program Files\\Git\\usr\\bin\\ps.exe";

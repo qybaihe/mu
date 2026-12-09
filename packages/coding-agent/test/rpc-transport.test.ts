@@ -97,7 +97,7 @@ afterEach(async () => {
 async function runtimeHost(): Promise<AgentSessionRuntime> {
 	const tempDir = join(tmpdir(), `pi-rpc-transport-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 	mkdirSync(tempDir, { recursive: true });
-	const model = getModel("anthropic", "claude-sonnet-4-5");
+	const model = getModel("anthropic", "claude-sonnet-5-5");
 	const agent = new Agent({
 		getApiKey: () => "test-key",
 		initialState: { model, systemPrompt: "Test", tools: [] },
