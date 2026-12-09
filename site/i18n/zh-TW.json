@@ -307,6 +307,19 @@
     "full_agent": "mu-agent 的完整更新紀錄（英文）",
     "entries": [
       {
+        "version": "v0.3.14",
+        "date": "2026-12-09",
+        "agent": "mu-agent 0.3.14",
+        "items": [
+          "<b>桌面版有了原生右鍵選單，切換對話也不再弄丟還沒送出的文字。</b>選取文字後按右鍵可以複製；在輸入框等可編輯區域按右鍵會依系統語言顯示剪下、複製、貼上和全選。在原生對話的輸入框裡打好字或用 <code>@</code> 提到檔案後，切到別的對話再回來，內容還在（和經典輸入框一致；送出後清空，重新啟動應用程式不保留）。回覆裡多張圖片預覽的左右切換也修好了，<code>present</code> 交付檔案卡片在原生對話裡也恢復正常顯示。",
+          "<b>一次性執行不再等待技能篩選。</b><code>mu --print</code> 和 <code>--mode json</code> 預設不再詢問 <code>skills.disclosure</code>，也不用在開始前等最多 3 秒，所有技能說明照常放進提示詞，因為一次性執行沒有後續回合複用快取前綴。在 <code>~/.mu/agent/mu.json</code> 裡設 <code>features.skills.unattended: true</code> 可以恢復詢問。互動式工作階段裡，判定器為每個技能問題最多只讀訊息的 600 個字元，不再把整段貼上的內容重複編碼。",
+          "<b>經驗召回先看和目前任務的相關性，模型總結的經驗也不再頂掉你的規則。</b>和你的訊息或子代理任務有共同詞的經驗會優先進入判定器讀取的 24 條候選（最多占一半），排在照做次數多、最近儲存的前面；此前沒被照做過的相關經驗不再永遠擠不進前 24 條。<code>memory.merge</code>（v2）中，模型寫下的經驗即使被判定為細化了你的規則，也會並存保留，不再把它取代；你自己改寫的細化會保留常駐規則身分；合併經驗的把握門檻也從 0.6 提高到和退役經驗一致的 0.8。",
+          "<b>測試日誌裁剪認得 <code>go test</code> 和 <code>cargo test</code> 了。</b>Go 和 Rust 的測試輸出現在和 Vitest、Jest、pytest 一樣參與摺疊：重複輸出和通過測試的例行事件可以省略，失敗詳情、套件結論以及通過測試印出的日誌會完整保留。",
+          "<b>更穩的檢查點還原、背景日誌和判定校驗。</b>檢查點還原遇到讀不了權限的檔案或目錄時，會列為未改動，不再強行覆蓋或讓整個回退失敗。仍在寫日誌的背景工作不會因為工作階段目錄超過 7 天就被清掉日誌。判定器回傳的 JSON 裡即使帶有 <code>__proto__</code> 鍵，也不能再冒充它漏答的問題。截斷給判定器的文字時不會再把 emoji 切成半個。<code>/board model</code> 的說明改為指向 mu 實際提供的 <code>mu setup</code> 和 <code>/login</code> 方式。<code>mu judge model add</code> 可以安裝含空檔案的模型，本機判定器的 Python 啟動失敗時也會正常回報錯誤而不是當機。",
+          "<b>以 pi 1.8.0 為基礎，模型目錄更新至 2026-12-09。</b>mu 可以與拒絕 <code>initialize</code> 的 MCP 伺服器改用無狀態的 <code>2026-07-28</code> 協定通訊；codemode 腳本可以用 <code>api(...)</code> 查找工具，並支援透過 Radius 和 OpenRouter 的 <code>/images</code> 介面生成圖片。OpenAI、Azure 和小米以外的 OpenAI 相容端點改用 <code>system</code> 角色而不是 <code>developer</code>，修復了第三方中繼報 <code>unknown role developer</code> 的問題；GitHub Copilot 切換思考等級時保留提示詞快取；更多暫時性的供應商錯誤會自動重試。Windows 上過長的 Git Bash 指令不再只執行一部分；MCP 的 <code>command</code> 裡直接帶參數（如 <code>\"npx -y foo\"</code>）現在和 Linux 一樣會失敗，請把參數放進 <code>args</code>。模型清單新增 GPT-6.2 Astra 和 Sol、Gemini 4 Neon、GLM 5.4、MiniMax-M4、Qwen4 Max 等；供應商下架的 211 個對話模型從清單中移除（包括 Anthropic 的 Claude Sonnet 4.5 和 Mistral 的 Devstral 系列），如果你用的在其中，mu 會先改用別的模型直到你重新選擇。未選模型時，OpenAI、Azure 和 OpenAI Codex 預設用 GPT-6.2 Sol，Mistral 用 Mistral Medium，Ant Ling 用 Ling 3.1 Flash，OpenCode Zen 用 Kimi K3.1 Pro，Cloudflare 用 GLM 5.3。<code>ws</code>（8.23.1）、<code>cross-spawn</code>（7.1.2）、<code>minimatch</code>（11.0.9）、<code>undici</code>（8.12.4）和 <code>zod</code>（4.6.7）已升級以修復安全公告。"
+        ]
+      },
+      {
         "version": "v0.3.13",
         "date": "2026-11-17",
         "agent": "mu-agent 0.3.13",

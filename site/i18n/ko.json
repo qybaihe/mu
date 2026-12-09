@@ -307,6 +307,19 @@
     "full_agent": "mu-agent 전체 변경 기록(영어)",
     "entries": [
       {
+        "version": "v0.3.14",
+        "date": "2026-12-09",
+        "agent": "mu-agent 0.3.14",
+        "items": [
+          "<b>데스크톱 앱에 기본 우클릭 메뉴가 생기고, 대화를 전환해도 보내지 않은 글이 사라지지 않아요.</b> 선택한 텍스트를 우클릭하면 복사를, 입력창 같은 편집 필드를 우클릭하면 잘라내기·복사·붙여넣기·전체 선택을 시스템 언어로 보여 줘요. 네이티브 대화 입력창에 적은 글과 <code>@</code>로 언급한 파일은 다른 대화를 열었다가 돌아와도 그대로 있어요(기존 입력창과 같게, 보낸 뒤에는 지워지고 앱을 재시작하면 남지 않아요). 답변 속 여러 이미지 미리보기에서 좌우로 넘기기가 다시 작동하고, 네이티브 대화에서 <code>present</code> 전달 파일 카드도 다시 표시돼요.",
+          "<b>한 번 실행하는 모드에서는 스킬 필터링을 기다리지 않아요.</b> <code>mu --print</code>와 <code>--mode json</code>은 기본적으로 <code>skills.disclosure</code>에 묻지 않고 시작 전에 최대 3초를 기다리지도 않아요. 다음 턴에서 프롬프트 캐시를 다시 쓰지 않으므로 모든 스킬 설명을 그대로 담아요. <code>~/.mu/agent/mu.json</code>에서 <code>features.skills.unattended: true</code>로 설정하면 예전처럼 물어봐요. 대화형 세션에서는 스킬 질문마다 메시지를 최대 600자까지만 판정기에 보내요.",
+          "<b>교훈 회상은 현재 작업과의 관련성을 먼저 보고, 모델이 쓴 교훈이 내 규칙을 은퇴시키지 않아요.</b> 메시지나 서브에이전트 작업과 단어를 공유하는 교훈이 판정기가 읽는 후보 24개 중 최대 절반에 먼저 들어가고, 나머지는 따른 횟수와 최근 저장 순으로 채워요. 아직 따른 적이 없는 관련 교훈이 계속 상위 24개에서 밀려나지 않아요. <code>memory.merge</code>(v2)에서는 모델이 쓴 교훈이 내 규칙을 다듬는다고 판정돼도 그 규칙을 대체하지 않고 함께 보관해요. 내가 직접 다듬은 경우에는 상시 규칙 상태를 그대로 이어받고, 교훈을 합치는 확신 기준도 0.6에서 은퇴 기준과 같은 0.8로 높였어요.",
+          "<b>테스트 로그 정리가 <code>go test</code>와 <code>cargo test</code> 출력도 알아봐요.</b> Go와 Rust 테스트 출력도 Vitest, Jest, pytest처럼 접을 수 있어요. 반복되는 출력과 통과한 테스트의 정형적인 줄은 생략하고, 실패 내역, 패키지 결과, 통과한 테스트가 남긴 로그는 그대로 유지해요.",
+          "<b>체크포인트 복원, 백그라운드 로그, 판정 검증이 더 안전해졌어요.</b> 권한 등의 문제로 확인할 수 없는 파일이나 폴더는 덮어쓰거나 복원 전체를 실패시키지 않고 그대로 두었다고 알려 줘요. 아직 로그를 쓰고 있는 백그라운드 작업은 세션 폴더가 7일보다 오래됐다는 이유로 로그가 지워지지 않아요. 판정기의 JSON 응답에 <code>__proto__</code> 키가 있어도 빠뜨린 질문에 대한 답으로 통과하지 않아요. 판정기에 보내는 입력을 자를 때 이모지가 중간에 잘리지 않아요. <code>/board model</code> 도움말은 mu가 실제로 제공하는 <code>mu setup</code>과 <code>/login</code> 경로를 안내해요. <code>mu judge model add</code>는 빈 파일이 포함된 모델도 설치하고, 로컬 판정기의 Python 실행이 실패하면 멈추는 대신 오류를 알려 줘요.",
+          "<b>pi 1.8.0 기반이고, 모델 목록은 2026-12-09 기준이에요.</b> <code>initialize</code>를 거부하는 MCP 서버와는 상태 비저장 <code>2026-07-28</code> 리비전으로 통신해요. codemode 스크립트는 <code>api(...)</code>로 도구를 찾을 수 있고, Radius와 OpenRouter의 <code>/images</code> 모델로 이미지를 생성할 수 있어요. OpenAI, Azure, Xiaomi 외의 OpenAI 호환 엔드포인트에는 <code>developer</code> 대신 <code>system</code> 역할을 보내어 서드파티 중계의 <code>unknown role developer</code> 오류를 고쳤어요. GitHub Copilot은 사고 수준을 바꿔도 프롬프트 캐시를 유지하고, 일시적인 공급자 오류는 더 많이 자동 재시도해요. Windows에서는 긴 Git Bash 명령이 일부만 실행되던 문제가 해결됐고, MCP <code>command</code>에 인자를 함께 적는 방식(예: <code>\"npx -y foo\"</code>)은 Linux와 마찬가지로 실패하므로 인자를 <code>args</code>로 분리해 주세요. 모델 목록에는 GPT-6.2 Astra와 Sol, Gemini 4 Neon, GLM 5.4, MiniMax-M4, Qwen4 Max 등이 추가됐고, 공급자가 중단한 채팅 모델 211개(Anthropic의 Claude Sonnet 4.5, Mistral의 Devstral 시리즈 등)가 빠졌어요. 쓰던 모델이 목록에서 빠졌다면 다시 고를 때까지 다른 모델을 사용해요. 모델을 직접 고르지 않았을 때의 기본값은 OpenAI·Azure·OpenAI Codex가 GPT-6.2 Sol, Mistral이 Mistral Medium, Ant Ling이 Ling 3.1 Flash, OpenCode Zen이 Kimi K3.1 Pro, Cloudflare가 GLM 5.3이에요. 보안 권고 대응으로 <code>ws</code>(8.23.1), <code>cross-spawn</code>(7.1.2), <code>minimatch</code>(11.0.9), <code>undici</code>(8.12.4), <code>zod</code>(4.6.7)를 업데이트했어요."
+        ]
+      },
+      {
         "version": "v0.3.13",
         "date": "2026-11-17",
         "agent": "mu-agent 0.3.13",
