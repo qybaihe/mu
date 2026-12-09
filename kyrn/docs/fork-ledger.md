@@ -563,6 +563,16 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Why**: Upstream's `28e57fcbe` (ERNDL-1297) counts statement compiles with `DatabaseSync.setAuthorizer`, assuming the authorizer fires only when a statement is prepared. Node 24.22 bundles SQLite 3.54.1, which adds `setAuthorizer` and also re-prepares a cached `SELECT ... WHERE col = ? ORDER BY ...` on a non-unique index inside `sqlite3_step()`, firing the authorizer on every run even with zero `prepare()` calls. That makes the D83 compile-count tests fail on Node 24.22 although `NodeSqliteExecutor` caches the statement. `compileCounting()` prepares `SELECT`s with `= +?` (the same unary-plus rule as `BOUND_LIMIT`), which produces the identical plan without re-preparing, so the authorizer counts only real compiles.
 - **In a merge**: Keep the `database.prepare` wrapper in `compileCounting()`. Reverting `BOUND_LIMIT` to `LIMIT ?` must still fail these tests. Drop this entry once upstream's helper handles SQLite 3.54.1.
 
+### M53 ws is pinned at 8.23.1 until upstream raises it
+
+- **Files**
+  - `package.json`
+  - `apps/p2/package.json`
+  - `apps/p4/package.json`
+  - `packages/chord/package.json`
+- **Why**: `ws` before 8.23.0 has GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded automatic pong responses), which `scripts/npm-audit.mjs` fails on. Upstream 1.8.0 raised `cross-spawn` and `minimatch` but still pins `ws` at 8.21.0 in p2 and p4. The root `overrides` pin `ws` at 8.23.1 (which also covers transitive pins such as `miniflare`'s), and the workspace manifests that pin `ws` exactly name 8.23.1 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it.
+- **In a merge**: Take whichever side has the newer `ws` version, keeping the root override and the workspace pins in agreement. Once upstream pins `ws` at 8.23.1 or newer everywhere, drop the override and retire this entry.
+
 ## Retired
 
 - **M31**: Upstream's default-model test now checks every built-in chat provider's default against its generated catalog.
