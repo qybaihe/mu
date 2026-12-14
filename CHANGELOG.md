@@ -4,6 +4,29 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.15] - 2026-12-14
+
+**In 0.3.15 mu moves up to pi 1.10.0: long sessions in the terminal redraw about 7x faster, codemode scripts no longer wait on MCP servers they don't use, and the model list adds GPT-6.3 Astra.** llama.cpp models offer the thinking levels their own templates declare, MCP servers shut down more cleanly on Windows, and exported sessions count the same token and cost totals as `/session`. The desktop app's own code is unchanged from 0.3.14. The desktop app carries mu-agent 0.3.15.
+
+### Added
+
+- **GPT-6.3 Astra and a refreshed model list.** GPT-6.3 Astra is available on OpenAI and Sign in with ChatGPT, and in the model catalog on Azure, GitHub Copilot, Amazon Bedrock, OpenRouter and more. Kimi K3.1 Pro is on Qwen Token Plan Team, and OpenRouter adds free GLM 5.3 and GLM Latest endpoints. Models their providers retired — including the first GPT-5 models and `o3` on OpenAI and Azure, several older GitHub Copilot and Z.ai models, and Radius's `balanced` shortcut (Radius now defaults to DeepSeek V4.1 Flash) — leave the list; where one was your model, mu uses another until you choose again.
+- **Link URLs in the terminal.** Turning on "Show link URLs" in `/settings` (`markdown.showLinkUrls`) prints the target next to each clickable link.
+
+### Changed
+
+- **Faster terminal rendering and Windows shell startup.** Drawing a frame of a 50,000-line transcript takes about 8 ms instead of 57 ms and uses about 40 MB less memory, wrapping non-ASCII text is about 8 times faster, and streaming answers without diagrams skip Mermaid parsing. On Windows, `powershell` and `bash` remember where the shell lives instead of looking it up before every command, and PowerShell 7 skips its startup telemetry.
+- **Codemode waits only for the servers a script calls.** While an MCP server is still connecting, codemode lists it as connecting and only the script calls that use it wait (up to a minute), instead of every script waiting at the start. Looking up a connecting server's tools with `api()` waits the same way.
+- **The system prompt names the current model.** Each request tells the model which model and provider it is running on, and updates that when you switch models. Upstream measured Qwen4 35B A3B skipping reasoning on about half of its agent turns without this.
+- **Built on pi 1.9.0–1.10.0 and the 2026-12-14 model catalog.** llama.cpp models whose chat template declares thinking levels (such as Qwen3.8's `low`, `medium`, `xhigh`) offer exactly those in `/thinking`, and picking one turns thinking on even when the server preset had it off. Selecting a file with `@` in the prompt inserts its plain path without the `@`. mu's judgment kernel and decision points are unchanged from 0.3.14.
+
+### Fixed
+
+- **MCP servers close cleanly and don't outlive mu on Windows.** mu no longer hangs on exit, `/reload` or disabling a server when a stdio server's launcher has exited while a child process still holds its output open; it gives up after about 2.5 seconds. On Windows, MCP servers started through `npx` or a batch wrapper and the programs they started are cleaned up when mu exits.
+- **Thinking `off` stays off on Qwen Token Plan.** Models with a thinking toggle (qwen3.8, DeepSeek V4, Kimi K3.1) no longer turn `off` into `low`, and toggle-only qwen3.6/qwen3.7 models cap their thinking budget.
+- **Exported sessions show full usage.** `/export`, `/share` and `--export` count tool results, cache warming, compactions and branch summaries in the header, matching `/session`.
+- **File paths, sign-ins and model switches.** Reading a path that starts with `@` (such as `@types/global.d.ts`) or a filename with a full-width space works as written. Signing in right before `/new`, `/resume` or `/fork` no longer loses the login if mu exits during a token refresh, and git package update checks over ssh no longer draw a passphrase prompt over the terminal. The cache-miss notice no longer blames a model switch when GitHub Copilot serves a model under a slightly different ID.
+
 ## [0.3.14] - 2026-12-09
 
 **In 0.3.14 the desktop app gets a native right-click menu and keeps your unsent text when you switch conversations, one-shot `mu -p` runs no longer wait on skill filtering, and test-log trimming folds Go and Rust test output.** mu also keeps the model's own lessons from retiring your rules, is built on pi 1.8.0 and includes security updates for its dependencies. The desktop app carries mu-agent 0.3.14.

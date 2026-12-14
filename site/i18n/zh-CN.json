@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 的完整更新记录（英文）",
     "entries": [
       {
+        "version": "v0.3.15",
+        "date": "2026-12-14",
+        "agent": "mu-agent 0.3.15",
+        "items": [
+          "<b>基于 pi 1.10.0（涵盖 pi 1.9.0–1.10.0），终端长会话渲染提速约 7 倍。</b>5 万行会话的单帧绘制从约 57 ms 降到约 8 ms，内存占用减少约 40 MB；非 ASCII 文本换行和测宽提速约 8 倍，不含图表的流式回复不再做 Mermaid 词法分析。Windows 上 <code>powershell</code> 和 <code>bash</code> 会缓存 shell 路径，不再每次执行命令前重新查找，PowerShell 7 也会跳过启动遥测。桌面端自身代码与 0.3.14 一致，内置 mu-agent 0.3.15。",
+          "<b>codemode 只等待脚本真正调用的 MCP 服务器，系统提示词会标明当前模型。</b>仍在连接中的 MCP 服务器会列为正在连接，只有调用它的脚本或 <code>api()</code> 查询会等待（最多 1 分钟），不再拖住所有脚本的启动。系统提示词新增 <code>model</code> 段，随模型切换更新；上游实测缺少这一段时 Qwen4 35B A3B 约有一半的代理回合会跳过推理。",
+          "<b>新增 GPT-6.3 Astra，模型目录更新至 2026-12-14。</b>GPT-6.3 Astra 可在 OpenAI 和 ChatGPT 登录中使用，并收入 Azure、GitHub Copilot、Amazon Bedrock、OpenRouter 等目录；Qwen Token Plan Team 新增 Kimi K3.1 Pro，OpenRouter 新增免费的 GLM 5.3 和 GLM Latest。服务商下架的 58 个对话模型（包括 OpenAI 和 Azure 上的初代 GPT-5 系列与 <code>o3</code>、GitHub Copilot 和 Z.ai 的部分旧模型，以及 Radius 的 <code>balanced</code> 等虚拟模型）从列表移除；如果你用的在其中，mu 会先换用别的模型直到你重新选择。Radius 未选模型时默认改用 DeepSeek V4.1 Flash。<code>/settings</code> 新增「Show link URLs」（<code>markdown.showLinkUrls</code>），在链接旁打印目标地址。",
+          "<b>思考等级、MCP 退出和导出统计修复。</b>llama.cpp 模型按聊天模板声明的思考等级（如 Qwen3.8 的 <code>low</code>、<code>medium</code>、<code>xhigh</code>）提供选项，选中后会同时开启思考；Qwen Token Plan 带思考开关的模型（qwen3.8、DeepSeek V4、Kimi K3.1）选择 <code>off</code> 不再被改成 <code>low</code>。MCP 服务器启动器退出但子进程仍占用输出管道时，关闭最多等约 2.5 秒不再卡死；Windows 上通过 <code>npx</code> 或批处理启动的 MCP 服务器及其子进程会随 mu 退出清理干净。<code>/export</code>、<code>/share</code> 和 <code>--export</code> 的用量汇总与 <code>/session</code> 一致。以 <code>@</code> 开头或含全角空格的路径按原名读取，<code>@</code> 补全插入不带 <code>@</code> 的路径；切换会话期间退出时正在刷新的 OAuth 登录不再丢失。mu 的判定内核和各判定点与 0.3.14 相同。"
+        ]
+      },
+      {
         "version": "v0.3.14",
         "date": "2026-12-09",
         "agent": "mu-agent 0.3.14",
