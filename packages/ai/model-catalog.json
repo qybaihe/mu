@@ -10379,7 +10379,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 262144,
+      "maxTokens": 384000,
       "thinkingLevelMap": {
         "off": "none",
         "minimal": null,
@@ -20541,9 +20541,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.8,
-        "output": 2.4,
-        "cacheRead": 0.02504,
+        "input": 0.75,
+        "output": 2.3,
+        "cacheRead": 0.027,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -20783,9 +20783,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.888188,
-        "output": 1.5069,
-        "cacheRead": 0.2,
+        "input": 0.762212,
+        "output": 1.5625,
+        "cacheRead": 0.29,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -20923,6 +20923,49 @@
       "type": "chat"
     },
     {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "api": "openai-completions",
+      "provider": "huggingface",
+      "baseUrl": "https://router.huggingface.co/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.018,
+        "output": 0.45,
+        "cacheRead": 0.0135,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 384000,
+      "compat": {
+        "supportsStrictMode": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "google/gemma-3-12b-it",
       "name": "Gemma 3 12B IT",
       "api": "openai-completions",
@@ -21002,9 +21045,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.0675,
-        "output": 0.2025,
-        "cacheRead": 0.03375,
+        "input": 0.06,
+        "output": 0.26,
+        "cacheRead": 0.03,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -21868,8 +21911,8 @@
         "text"
       ],
       "cost": {
-        "input": 0.02,
-        "output": 0.09,
+        "input": 0.025,
+        "output": 0.1,
         "cacheRead": 0.005,
         "cacheWrite": 0
       },
@@ -24028,6 +24071,49 @@
   ],
   "minimax": [
     {
+      "id": "DeepSeek-Flash",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "api": "anthropic-messages",
+      "provider": "minimax",
+      "baseUrl": "https://api.minimax.io/anthropic",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 393216,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "compat": {
+        "forceAdaptiveThinking": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "MiniMax-M2.7",
       "name": "MiniMax-M2.7",
       "api": "anthropic-messages",
@@ -24192,9 +24278,95 @@
         }
       },
       "type": "chat"
+    },
+    {
+      "id": "MiniMax-M4-Highspeed",
+      "name": "MiniMax-M4-Highspeed",
+      "api": "anthropic-messages",
+      "provider": "minimax",
+      "baseUrl": "https://api.minimax.io/anthropic",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.6,
+        "output": 6.2,
+        "cacheRead": 0.1,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 262144,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "compat": {
+        "forceAdaptiveThinking": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
     }
   ],
   "minimax-cn": [
+    {
+      "id": "DeepSeek-Flash",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "api": "anthropic-messages",
+      "provider": "minimax-cn",
+      "baseUrl": "https://api.minimaxi.com/anthropic",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.1498,
+        "output": 0.5993,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 393216,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "compat": {
+        "forceAdaptiveThinking": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
     {
       "id": "MiniMax-M2.7",
       "name": "MiniMax-M2.7",
@@ -24333,6 +24505,49 @@
         "input": 0.7491,
         "output": 2.9963,
         "cacheRead": 0.0449,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 262144,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "compat": {
+        "forceAdaptiveThinking": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "MiniMax-M4-Highspeed",
+      "name": "MiniMax-M4-Highspeed",
+      "api": "anthropic-messages",
+      "provider": "minimax-cn",
+      "baseUrl": "https://api.minimaxi.com/anthropic",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.4981,
+        "output": 5.9925,
+        "cacheRead": 0.0899,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -30347,7 +30562,7 @@
     },
     {
       "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash 1017",
+      "name": "DeepSeek V4.1 Flash",
       "api": "openai-completions",
       "provider": "opencode",
       "baseUrl": "https://opencode.ai/inference/openai/v1",
@@ -33555,7 +33770,7 @@
     },
     {
       "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash 1017",
+      "name": "DeepSeek V4.1 Flash 1214",
       "api": "openai-completions",
       "provider": "opencode-go",
       "baseUrl": "https://opencode.ai/inference/go/openai/v1",
@@ -34993,13 +35208,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.026,
-        "output": 0.26,
-        "cacheRead": 0.0013,
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 384000,
+      "maxTokens": 393216,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -35116,13 +35331,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.0458,
-        "output": 0.27,
-        "cacheRead": 0.035,
+        "input": 0.06,
+        "output": 0.18,
+        "cacheRead": 0.015,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 384000,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -35293,7 +35508,7 @@
         "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
-      "maxTokens": 65536,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -35810,13 +36025,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.0356,
-        "output": 0.0815,
-        "cacheRead": 0.03,
+        "input": 0.042,
+        "output": 0.184,
+        "cacheRead": 0.041,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -35900,9 +36115,9 @@
         "image"
       ],
       "cost": {
-        "input": 1.2,
-        "output": 4,
-        "cacheRead": 0.22,
+        "input": 1.4,
+        "output": 4.4,
+        "cacheRead": 0.26,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -38496,9 +38711,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.84514,
-        "output": 1.5381,
-        "cacheRead": 0.2,
+        "input": 0.762212,
+        "output": 1.5625,
+        "cacheRead": 0.29,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -38613,13 +38828,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
-        "output": 0.6,
-        "cacheRead": 0.003,
+        "input": 0.026,
+        "output": 0.26,
+        "cacheRead": 0.0013,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 393216,
+      "maxTokens": 384000,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -38712,6 +38927,52 @@
       },
       "contextWindow": 1048576,
       "maxTokens": 943718,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true,
+        "requiresReasoningContentOnAssistantMessages": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1214",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 393216,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -40396,9 +40657,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.09,
-        "output": 0.27,
-        "cacheRead": 0.045,
+        "input": 0.0765,
+        "output": 0.2295,
+        "cacheRead": 0.03825,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -41728,9 +41989,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
-        "output": 0.6,
-        "cacheRead": 0.015,
+        "input": 0.075,
+        "output": 0.3,
+        "cacheRead": 0.0075,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -42543,9 +42804,9 @@
         "image"
       ],
       "cost": {
-        "input": 1.5,
-        "output": 7.5,
-        "cacheRead": 0.15,
+        "input": 0.192,
+        "output": 15.9,
+        "cacheRead": 0.182,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -42901,9 +43162,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.02,
-        "output": 0.09,
-        "cacheRead": 0.005,
+        "input": 0.03,
+        "output": 0.15,
+        "cacheRead": 0.006,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -45057,17 +45318,17 @@
         "image"
       ],
       "cost": {
-        "input": 5.5,
-        "output": 33,
-        "cacheRead": 0.55,
-        "cacheWrite": 6.875,
+        "input": 5,
+        "output": 30,
+        "cacheRead": 0.5,
+        "cacheWrite": 6.25,
         "tiers": [
           {
             "inputTokensAbove": 272000,
-            "input": 11,
-            "output": 49.5,
-            "cacheRead": 1.1,
-            "cacheWrite": 13.75
+            "input": 10,
+            "output": 45,
+            "cacheRead": 1,
+            "cacheWrite": 12.5
           }
         ]
       },
@@ -48338,9 +48599,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.084,
-        "output": 0.124,
-        "cacheRead": 0.076,
+        "input": 0.079,
+        "output": 0.116,
+        "cacheRead": 0.071,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -48572,9 +48833,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.12,
-        "output": 0.9,
-        "cacheRead": 0.108,
+        "input": 0.117,
+        "output": 0.878,
+        "cacheRead": 0.105,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -48899,13 +49160,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.45,
-        "output": 3,
-        "cacheRead": 0.1,
+        "input": 0.035,
+        "output": 1.5,
+        "cacheRead": 0.0175,
         "cacheWrite": 0
       },
-      "contextWindow": 1000000,
-      "maxTokens": 900000,
+      "contextWindow": 262144,
+      "maxTokens": 131072,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51278,13 +51539,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.074,
-        "output": 0.24,
-        "cacheRead": 0.02,
+        "input": 0.042,
+        "output": 0.184,
+        "cacheRead": 0.041,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -54708,6 +54969,28 @@
         "cacheWrite": 0
       },
       "contextWindow": 32768,
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      }
+    },
+    {
+      "type": "classifier",
+      "id": "morph/prism",
+      "name": "Morph: Prism",
+      "api": "typesafe-system-one",
+      "provider": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.042,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 16384,
       "compat": {
         "imageInput": "state-image-urls",
         "sendImageOptInHeader": false
@@ -58202,6 +58485,56 @@
       ],
       "contextWindow": 1000000,
       "maxTokens": 131072,
+      "type": "chat",
+      "lab": "DeepSeek",
+      "cost": {
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "enabled": true,
+      "providers": [
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "credential": "radius",
+          "source": "radius"
+        }
+      ],
+      "api": "pi-messages",
+      "provider": "radius",
+      "baseUrl": "https://radius.pi.dev/v1",
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "contextWindow": 1048576,
+      "maxTokens": 393216,
       "type": "chat",
       "lab": "DeepSeek",
       "cost": {
@@ -64005,6 +64338,40 @@
         "input": 1.2,
         "output": 4.8,
         "cacheRead": 0.024,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "api": "anthropic-messages",
+      "baseUrl": "https://ai-gateway.vercel.sh",
+      "provider": "vercel-ai-gateway",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "compat": {
+        "allowEmptySignature": true
+      },
+      "cost": {
+        "input": 0.1,
+        "output": 0.4,
+        "cacheRead": 0.002,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -72081,6 +72448,24 @@
       "type": "classifier",
       "id": "nace-ai/drex-max-v1.2",
       "name": "Drex Max v1.2",
+      "api": "typesafe-system-one",
+      "provider": "vercel-ai-gateway",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.04,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144
+    },
+    {
+      "type": "classifier",
+      "id": "nace-ai/drex-max-v2",
+      "name": "Drex Max v2",
       "api": "typesafe-system-one",
       "provider": "vercel-ai-gateway",
       "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
