@@ -40,6 +40,10 @@ Pi documentation (read only when the user asks about the harness itself, its SDK
 - Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.
 </docs>
 
+<model>
+You are powered by the model Faux Model (id: faux-1, provider: faux).
+</model>
+
 <cwd>
 <cwd>
 </cwd>

@@ -5,7 +5,8 @@
 // the sign-in; Edit gives the address, the sign-in as shown (no secret), the trusted fingerprints and the setters (a
 // person with Use only gets none of it); a new host needs newly trusted keys; a replaced sign-in leaves the vault and
 // the agent. This machine's own SSH setup is an owner's. Every write is one at a time per host. `SshDraft`'s Test
-// connection is refused to a person who may not make (or edit) the host, and this machine's setup to all but owners.
+// connection is refused to a person who may not make (or edit) the host, and this machine's setup to all but owners;
+// tests asked at once start in the order they came.
 // `SshTargets` admits only a session's agent with Work there; without `ssh-agent` a key can't be prepared, and the
 // error says why. Deleting the host forgets its pins, its key in the agent and its data.
 
@@ -20,7 +21,6 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	isChordError,
 	type P4Principal,
 	type PluginFacet,
@@ -29,15 +29,23 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	pluginFacet,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
-import { type SignInChoice, SshDraft, SshHost, type SshHostId, type SshHostInput, SshTargets } from "../contract.ts";
+import { type SignInChoice, SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
+import { SshDraft, SshTargets } from "../own.ts";
 import { sshPlugin } from "../plugin.ts";
 import sshServer from "../server.ts";
 import { SshStore } from "../store.ts";
@@ -72,8 +80,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
 		runtime,
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
@@ -109,7 +117,7 @@ async function stored(thing: SshHostId) {
 
 /** The machine's owner, as a principal. */
 async function owner(): Promise<Extract<P4Principal, { kind: "person" }>> {
-	const { person, name } = await k.things.machineOwner({}, context);
+	const { person, name } = await machineOwner(k, context);
 	return { kind: "person", person, name };
 }
 
@@ -405,7 +413,7 @@ describe("Test connection's rights", () => {
 		const ann = await k.person("Ann");
 		const bob = await k.person("Bob");
 		await k.role(k.pi, k.pi, { kind: "person", person: bob.person }, "participant");
-		const { person: owned } = await k.things.machineOwner({}, context);
+		const { person: owned } = await machineOwner(k, context);
 		const { link } = await k.things.createInvite(
 			{ workspace: k.pi, role: "viewer", by: { kind: "person", person: owned } },
 			context,
@@ -432,6 +440,28 @@ describe("Test connection's rights", () => {
 		assert.equal(await refusal(test(ann, theirs, undefined)), "noEdit", "a host she doesn't edit");
 		assert.equal(await refusal(test(ann, undefined, { kind: "system" })), "systemOwnerOnly");
 		assert.notEqual(await refusal(test(ann, undefined, undefined)), "noMake", "an Editor tests");
+	});
+
+	it("tests asked at once start in the order they came: the last one asked is the person's run", async () => {
+		const ann = await k.person("Ann");
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const box = await makeAs(ann, { kind: "password", handle });
+		// The first has more to check before it starts (the saved sign-in, the host's own pins) than the second.
+		const slow = { machine: box, address: ADDRESS, hostKeys: [], signIn: { kind: "saved" as const } };
+		const fast = { address: { host: "127.0.0.1", port: 1 }, hostKeys: [HOST_KEY] };
+		const last = await drafting(ann, async (draft, ctx) => {
+			const [, second] = await Promise.all([draft.test(slow, ctx), draft.test(fast, ctx)]);
+			// The run that wasn't ended by a newer one, once it ended.
+			return until(
+				draft.run,
+				(run) =>
+					run !== null &&
+					run.status !== "running" &&
+					!run.steps.some(({ message }) => message?.key === "testTimedOut"),
+				within("the last run's end", ctx),
+			).then((run) => ({ second, run: run?.run }));
+		});
+		assert.equal(last.run, last.second, "the test asked last is the one that ran");
 	});
 
 	it("staged secrets are capped per person", async () => {

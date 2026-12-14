@@ -13,11 +13,14 @@
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
-import { BackupKind, BackupsList, SessionBackup } from "./contract.ts";
+import { serveCommands } from "./commands.ts";
+import { BackupKind } from "./contract.ts";
 import { Deletions, serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
 import { Onboarding, serveOnboarding } from "./onboarding.ts";
+import { BackupsList, SessionBackup } from "./own.ts";
+import { serveRadiusTarget } from "./radius.ts";
 import { ServerBackup, serveServerBackup } from "./server-backup.ts";
 import { BackupStore, serveStore } from "./store.ts";
 import { serveTargets } from "./targets.ts";
@@ -33,12 +36,14 @@ export default defineFacet((host) => {
 	serveDevice(host);
 	serveTargets(host);
 	serveFolderTarget(host);
+	serveRadiusTarget(host);
 	serveStore(host);
 	serveUploads(host);
 	serveCatchUp(host);
 	serveDeletions(host);
 	serveServerBackup(host);
 	serveOnboarding(host);
+	serveCommands(host);
 
 	thingServer(host, BackupKind, {
 		// Manage gives every member: built only for a caller holding it (the owner, and whom the owner gives it).
@@ -49,7 +54,8 @@ export default defineFacet((host) => {
 			return {
 				enabled: () => store.enabled,
 				target: () => store.target,
-				server: () => server.status,
+				// Where the server store stands, without each upload's bookkeeping: followed only while read.
+				server: () => self.derive([server.status], ([status]) => status?.state ?? null),
 				counts: () => store.counts,
 				setEnabled: (on, ctx) => store.setEnabled(on, ctx),
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
@@ -66,8 +72,10 @@ export default defineFacet((host) => {
 
 	host.serve(
 		BackupsList,
-		({ state }, _principal, _admitted, self) => {
-			const list = self.list("sessions", [[self.get(BackupStore, {}).states.inState, { state }]], { first: PAGE });
+		({ target, state }, _principal, _admitted, self) => {
+			const list = self.list("sessions", [[self.get(BackupStore, {}).states.inState, { target, state }]], {
+				first: PAGE,
+			});
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
 		{
@@ -96,7 +104,7 @@ export default defineFacet((host) => {
 				device: device.device,
 				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {
-					await store.report({ session, status }, ctx);
+					await store.report({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
 					await catchUp.reported({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
 					return null;
 				},

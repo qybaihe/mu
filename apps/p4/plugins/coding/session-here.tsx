@@ -2,28 +2,24 @@
 // who have the session open now, from `SessionPresence` (holding it counts the reader in: its `count` and its first
 // four by name, never everyone): on a desktop up to three overlapping initials (`PersonInitial`, of the first ones but
 // the reader) and "+N" for the rest, two and "+N" while the session's frame is narrow (beside other panes: a container
-// query on the frame); on a phone one compact element, a people icon and the count. Named "Anna, Leo, and 1 more are
+// query on the frame; in the window's title bar, while the window is narrow); on a phone one compact element, a
+// people icon and the count. Named "Anna, Leo, and 1 more are
 // here" (its label and tooltip: two names at most); nothing while the reader is the only one here (any number of their
-// own tabs). A press opens the one Share sheet: "Here now" on top (everyone here by name, from `SessionHere`, held only
-// while the sheet shows, a page at a time with More; the reader first, marked "you"), then the session's Share rows
-// (`Share`: people and roles, Add people, Invite link, the open links with Revoke).
+// own tabs). A press opens the one Share sheet: the session's Share (`Share`: its actions on top, then one list of the
+// people with a role), given who is here (`here`) from `SessionHere`, held only while the sheet shows and read to its
+// end a page at a time, so the people here now come first in it with a mark and the reader's row says "(you)".
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
-	SessionHere as Here,
-	type PresentPerson,
+	type PersonId,
 	reportError,
 	type SessionId,
-	SessionPresence,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { SessionHere as Here, type PresentPerson, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
-	ActionRow,
 	GroupIcon,
-	PersonInitial,
-	RowHeading,
-	RowList,
 	Share,
 	SheetFrame,
 	useHeld,
@@ -31,9 +27,9 @@ import {
 	useMessages,
 	useNarrowViewport,
 	useSheet,
-	useWatch,
-	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
+import { useEffect, useMemo } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 
@@ -43,12 +39,15 @@ const SHOWN = 3;
 /** At most this many names in the label; the rest are "N more". */
 const NAMED = 2;
 
+/** What the header reads of the presence. */
+const PRESENCE = ["count", "first"] as const;
+
 /** Who else has session `session` open now (see the file's head). */
 export function SessionHere({ session }: { readonly session: SessionId }) {
 	const { t, locale } = useMessages(messages);
-	const presence = useHeld(SessionPresence, { session });
-	const count = useWatch(presence?.count) ?? 0;
-	const first = useWatch(presence?.first);
+	const presence = useHeld(SessionPresence, { session }, PRESENCE);
+	const count = presence.kind === "ready" ? presence.held.data.count : 0;
+	const first = presence.kind === "ready" ? presence.held.data.first : undefined;
 	const me = useMe();
 	const sheet = useSheet();
 	const narrow = useNarrowViewport();
@@ -87,9 +86,7 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 			</Tooltip.Root>
 			{sheet.isOpen(SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("hereShare")}>
-					<HereNow reader={me?.kind === "person" ? me : undefined} session={session} />
-					{/* A session's id is its workspace's. */}
-					<Share workspace={session as string as WorkspaceId} />
+					<HereShare reader={reader} session={session} />
 				</SheetFrame>
 			) : null}
 		</>
@@ -131,51 +128,29 @@ function Initials({ faces, others }: { readonly faces: readonly PresentPerson[];
 }
 
 /**
- * "Here now": everyone with the session open by name (`SessionHere`, held while it shows), a page at a time (More); the
- * reader first, marked "you".
+ * The session's Share given who is here: everyone with the session open (`SessionHere`, held while it shows, its pages
+ * read to the end: the people here are at most the people let in), and the reader, who holds the presence too.
  */
-function HereNow({
-	session,
-	reader,
-}: {
-	readonly session: SessionId;
-	readonly reader: Pick<PresentPerson, "person" | "name"> | undefined;
-}) {
-	const { t } = useMessages(messages);
-	const held = useHeld(Here, { session });
-	const list = useWatch(held?.list);
-	const rows = [
-		...(reader === undefined ? [] : [reader]),
-		...(list?.rows ?? []).filter((row) => row.person !== reader?.person),
-	];
-	return (
-		<>
-			<RowHeading>{t("hereNow")}</RowHeading>
-			<RowList data={{ "data-coding-here-now": "" }}>
-				{rows.map((row) => (
-					<ValueRow
-						data={{ "data-coding-here-person": row.person }}
-						Icon={() => <PersonInitial name={row.name} />}
-						key={row.person}
-						label={row.name}
-						value={row.person === reader?.person ? t("hereYou") : undefined}
-					/>
-				))}
-				{list?.moreAfter === true && held !== undefined ? (
-					<ActionRow
-						data={{ "data-coding-here-more": "" }}
-						label={t("hereMoreRows")}
-						onChoose={() =>
-							held
-								.more(BACKGROUND_CONTEXT)
-								.catch((error: unknown) => reportError("who is here: more", error, BACKGROUND_CONTEXT))
-						}
-					/>
-				) : null}
-			</RowList>
-		</>
+function HereShare({ session, reader }: { readonly session: SessionId; readonly reader: PersonId | undefined }) {
+	const hold = useHeld(Here, { session }, LIST);
+	const list = hold.kind === "ready" ? hold.held.data.list : undefined;
+	const more = hold.kind === "ready" ? hold.held.plain.more : undefined;
+	// Each page's value that says more follow asks the next one.
+	useEffect(() => {
+		if (list?.moreAfter !== true) return;
+		more?.(BACKGROUND_CONTEXT).catch((error: unknown) => reportError("who is here: more", error, BACKGROUND_CONTEXT));
+	}, [more, list]);
+	const rows = list?.rows;
+	const here = useMemo(
+		() => new Set<PersonId>([...(reader === undefined ? [] : [reader]), ...(rows ?? []).map((row) => row.person)]),
+		[rows, reader],
 	);
+	// A session's id is its workspace's.
+	return <Share here={here} workspace={session as string as WorkspaceId} />;
 }
+
+/** What the Share sheet reads of who is here. */
+const LIST = ["list"] as const;
 
 /** The Share sheet's id (this hook's own). */
 const SHEET = "here";

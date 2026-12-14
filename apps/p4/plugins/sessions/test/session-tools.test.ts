@@ -5,22 +5,22 @@
 // default and the conversation's own choice on the server's agent thing; a model by a model mention's ids with its
 // level; a call naming nothing and a model the providers don't offer are refused; a field whose tick the agents lack
 // refuses the call before any write (Share for `shared`; Configure, taken away, for the model, while a rename still
-// passes). On stand-ins: another top-level conversation writes its own choice, the part left out as it runs now; two
-// edits at once each write the whole choice (the last commit wins); a level alone with no model yet is refused, nothing
-// written.
+// passes). Moving with `location`: the main agent moves the session's default and the main conversation, saying it
+// applies from the next run, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
+// On stand-ins: the main conversation writes the session's choice and its own, the part left out as it runs now; a
+// subagent only its own, and never the session's other settings; two edits at once each write the whole choice (the
+// last commit wins); a level alone with no model yet is refused, nothing written.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	MAIN_CONVERSATION,
 	type P4Principal,
 	type Party,
-	Plain,
 	type Reference,
+	type Role,
 	type SessionId,
 	sessionOf,
 	until,
@@ -28,40 +28,40 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	owner as machineOwner,
+	Place,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import {
-	fauxAssistantMessage,
-	fauxText,
-	fauxToolCall,
-	type SessionObjects,
-	withChordHost,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
-import { SESSION_TOOLS } from "../session-tools.ts";
+import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
+import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
+import { sessionToolsOf } from "../session-tools.ts";
 import { AgentStore } from "../store.ts";
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let agentStore: Reference<typeof AgentStore>;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	agentStore = await t.host.get(AgentStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
@@ -77,11 +77,11 @@ after(async () => {
 /** The session's agents as a party. */
 const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
 
-/** A plain workspace below Pi where the session's agents have `role` (none: no row). */
+/** A workspace below Pi where the session's agents have `role` (none: no row). */
 async function place(name: string, role?: Role): Promise<WorkspaceId> {
 	const workspace = await t.host.root(
 		async (ctx) =>
-			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx)).workspace,
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: pi, name, input: {}, by }, ctx)).workspace,
 		context,
 	);
 	if (role !== undefined) await store.setRole({ workspace, party: agents(), role, source: by, by }, context);
@@ -105,8 +105,8 @@ async function script(code: string): Promise<unknown> {
 
 /** The role of session `session`'s agents' row at `at`, if any. */
 async function rowOf(at: WorkspaceId, session: SessionId): Promise<string | undefined> {
-	const rows = await store.roles.at.page({ at }, 20, context);
-	return rows.items.find(({ party }) => party.kind === "agent" && party.session === session)?.role;
+	const rows = await store.rolesAt(at, context);
+	return rows.find(({ party }) => party.kind === "agent" && party.session === session)?.role;
 }
 
 /** The session's workspace info as the server has it, once `done` holds. */
@@ -123,10 +123,10 @@ async function modelsOnServer(level: string): Promise<{ readonly session: unknow
 	const session = await until(agent.model, (model) => model?.thinking === level, within("the default", context));
 	const settings = await until(
 		agent.settings,
-		(list) => list.rows.some((row) => row.conversation === MAIN_CONVERSATION && row.model?.thinking === level),
+		(list) => list.rows.some((row) => row.conversation === ROOT_CONVERSATION && row.model?.thinking === level),
 		within("the main conversation's own", context),
 	);
-	return { session, main: settings.rows.find((row) => row.conversation === MAIN_CONVERSATION)!.model };
+	return { session, main: settings.rows.find((row) => row.conversation === ROOT_CONVERSATION)!.model };
 }
 
 describe("the session make", () => {
@@ -148,7 +148,7 @@ describe("the session make", () => {
 			[
 				await rowOf(session, sessionOf(h.workspace)),
 				await rowOf(session, sessionOf(session)),
-				(await store.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.private,
+				(await store.workspace(session, context))?.private,
 			],
 			["admin", "editor", true],
 		);
@@ -248,6 +248,48 @@ describe("reading and editing the session", () => {
 	});
 });
 
+describe("moving the session with edit", () => {
+	/** The session's agent thing's row and its main conversation's own choice, as the server stored them. */
+	const stored = async () => {
+		const [row] = (await agentStore.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context)).items;
+		const own = (await agentStore.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 10, context)).items;
+		return {
+			location: row!.location,
+			main: own.find(({ conversation }) => conversation === ROOT_CONVERSATION)?.location,
+		};
+	};
+
+	it("moves the session from the next run: its default and the main conversation, no recent folder", async () => {
+		const before = (await stored()).location;
+		assert.ok(before !== null, "the session works somewhere at first");
+		const moved = (await script(
+			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/moved" } });`,
+		)) as { location: unknown; note: string };
+		assert.equal(moved.note, "You'll work in /srv/moved on This device from your next run (after this answer).");
+		const location = { machine: before.machine, folder: "/srv/moved" };
+		assert.deepEqual(moved.location, location);
+		assert.deepEqual(await stored(), { location, main: location }, "the default and the main conversation");
+		const folders = (
+			await agentStore.recent.ofMachine.page({ person: by.person, machine: before.machine }, 10, context)
+		).items;
+		assert.ok(!folders.includes(ids.folder("/srv/moved")), "an agent's move is no person's recent folder");
+	});
+
+	it("takes a machine by name and refuses one no machine here has", async () => {
+		const named = (await script(
+			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/named", machine: "This device" } });`,
+		)) as { location: { folder: string } };
+		assert.equal(named.location.folder, "/srv/named");
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/x", machine: "nowhere" } });`,
+			),
+			{ error: `Error: sessions: no machine here is named or has the id "nowhere"` },
+			"an unknown machine refused",
+		);
+	});
+});
+
 /** A watchable standing at `value`; its watch ends when its context does. */
 const standing = <T>(value: T) => ({
 	watch: async () => ({ value, closed: new Promise(() => {}), start: () => {}, stop: async () => {} }),
@@ -255,13 +297,15 @@ const standing = <T>(value: T) => ({
 
 /**
  * `edit` on stand-ins: the session's objects as held (its workspace granted `here`, its agent thing granted
- * `configure`, their writes recorded in `written`) and a call from conversation `conversationId` whose agent runs
- * `running` now. Only what the tool reads of them is given.
+ * `configure`, their writes recorded in `written`; the worker's settings naming `main` the main conversation) and a call from conversation
+ * `conversationId` whose agent runs `running` now, a task owning it when `owned` (a subagent's). Only what the tool
+ * reads of them is given.
  */
 function stubbedEdit(
 	conversationId: number,
 	running: { readonly model?: object; readonly thinkingLevel: string },
 	here: readonly string[] = ["rename"],
+	{ owned = conversationId !== 1, main = ROOT_CONVERSATION }: { owned?: boolean; main?: ConversationKey } = {},
 ) {
 	const written: unknown[] = [];
 	const record = (method: string) => async (args: unknown) => {
@@ -284,31 +328,57 @@ function stubbedEdit(
 		moveLocation: record("moveLocation"),
 	};
 	const objects = { here: workspace, agent, given: undefined } as unknown as SessionObjects;
-	const tool = SESSION_TOOLS.tools(objects).find(({ name }) => name === "edit")!;
-	const api = { conversationId, agent: async () => running };
+	// The worker's settings: only their `main` is read, once known.
+	const settings = { value: { known: true, main }, ...standing({ known: true, main }) } as never;
+	const tool = sessionToolsOf(settings)
+		.tools(objects)
+		.find(({ name }) => name === "edit")!;
+	const record_ = { id: conversationId, ...(owned ? { owner: { taskId: 1, conversationId: 1 } } : {}) };
+	const api = {
+		conversationId,
+		agent: async () => running,
+		// The conversation's record, as the tool reads it in a commit that writes nothing.
+		commit: async (fn: (tx: unknown) => unknown) => fn({ conversation: async () => record_ }),
+	};
 	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(context) } as unknown as Host<P4Principal>;
 	const run = (args: object) => tool.execute(args as never, api as never, withChordHost(host, context));
 	return { written, run };
 }
 
-/** The conversation key of Durable's conversation 3: another top-level conversation's. */
+/** The conversation key of Durable's conversation 3: a subagent's, or (not owned) a branch of the session's tree. */
 const THIRD = "3" as ConversationKey;
 
 describe("editing the session on stand-ins", () => {
 	const running = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
 
-	it("writes the calling conversation's own choice and the session's, the part left out as it runs now", async () => {
-		const edit = stubbedEdit(3, running);
+	it("writes the main conversation's own choice and the session's, the part left out as it runs now", async () => {
+		const edit = stubbedEdit(1, running);
 		await edit.run({ thinking: "high" });
 		const choice = { provider: "p1", model: "m1", thinking: "high" };
 		assert.deepEqual(
 			edit.written,
 			[
 				["setModel", { model: choice }],
-				["setModel", { conversation: THIRD, model: choice }],
+				["setModel", { conversation: ROOT_CONVERSATION, model: choice }],
 			],
 			"the session's default and the calling conversation's own, the model it runs on kept",
 		);
+	});
+
+	it("writes a subagent's own choice only, and refuses it the session's other settings", async () => {
+		const edit = stubbedEdit(3, running);
+		await edit.run({ thinking: "high" });
+		assert.deepEqual(
+			edit.written,
+			[["setModel", { conversation: THIRD, model: { provider: "p1", model: "m1", thinking: "high" } }]],
+			"a subagent's own choice, not the session's",
+		);
+		await assert.rejects(
+			edit.run({ name: "x" }),
+			/a subagent changes only its own model and location/,
+			"a subagent is refused the session's name",
+		);
+		assert.equal(edit.written.length, 1, "nothing more written");
 	});
 
 	it("writes the whole choice at each of two edits at once", async () => {
@@ -326,8 +396,32 @@ describe("editing the session on stand-ins", () => {
 		assert.deepEqual(
 			wholes.map((whole) => models.filter((model) => isDeepStrictEqual(model, whole)).length),
 			[2, 2],
-			"each edit wrote the whole choice, twice: the session's and the conversation's",
+			"each edit wrote the whole choice, twice: the session's and the main conversation's",
 		);
+	});
+
+	it("writes the session's choice from the main conversation the agent thing names, a moved one", async () => {
+		const edit = stubbedEdit(3, running, ["rename"], { owned: false, main: THIRD });
+		await edit.run({ thinking: "high", name: "Moved" });
+		const choice = { provider: "p1", model: "m1", thinking: "high" };
+		assert.deepEqual(
+			edit.written,
+			[
+				["setModel", { model: choice }],
+				["setModel", { conversation: THIRD, model: choice }],
+				["setName", { name: "Moved" }],
+			],
+			"the session's choice from the moved main",
+		);
+	});
+
+	it("lets a top-level conversation that is not main rename the session, its model its own", async () => {
+		const edit = stubbedEdit(3, running, ["rename"], { owned: false });
+		await edit.run({ thinking: "high", name: "Branch" });
+		assert.deepEqual(edit.written, [
+			["setModel", { conversation: THIRD, model: { provider: "p1", model: "m1", thinking: "high" } }],
+			["setName", { name: "Branch" }],
+		]);
 	});
 
 	it("refuses a level alone for a conversation with no model yet, and a field without its tick, writing nothing", async () => {

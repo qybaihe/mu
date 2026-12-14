@@ -1,23 +1,43 @@
-// The host bridge's page facet: starts the signed-in page's bridge (`signed-in.ts`) on load, stops it at a reload or a
-// removal, and contributes the host's link base to the base's `LinkBase`. In a browser there is no host and no base.
+// The host bridge's page facet: starts the signed-in bridge at once with the theme this browser saw last, follows the
+// person's preference, stops it at a reload or removal, and contributes the host's link base to the base's LinkBase. A
+// browser tab has no host.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
+import { rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
-import { signedInBridge } from "./signed-in.ts";
+import { SignedInBridge } from "./signed-in.ts";
+import { hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
 	contribute(host, hostBridgePlugin.id("page"), (self) => {
 		const linkBase = self.writable<string | null>(null);
 		self.contribute(LinkBase, linkBase);
-		self.open(
-			async () => signedInBridge((base) => linkBase.set(base)),
+		const transport = hostTransport();
+		if (transport === undefined) return;
+		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
+		// holds its cover until `ready`, and the page draws before its connection is up. The preference follows.
+		const opened = self.open(
+			async () => new SignedInBridge(transport, (base) => linkBase.set(base), rememberedTheme()),
 			(bridge, reason) => {
-				bridge?.stop();
-				// Replaced (`reload`), the properties stay until the next code's `hello`, so the layout does not jump.
+				bridge.stop();
+				// Replaced (reload), the properties stay until the next code's hello, so the layout does not jump.
 				if (reason.kind === "end") removeSafeAreas();
 			},
 		);
+		self.onLive(async (ctx) => {
+			const bridge = opened.value;
+			const mine = await ctx.get(MyPreferences, { key: Theme.name });
+			const watch = await mine.current.watch(ctx);
+			ctx.abortSignal?.throwIfAborted();
+			watch.start(async (call) => {
+				if (call.kind === "value") bridge.setAppearance(readPreferenceValue(Theme, call.value));
+			});
+			bridge.setAppearance(readPreferenceValue(Theme, watch.value));
+			const end = await watch.closed;
+			if (end.kind === "failed" || end.kind === "listener_error") throw end.error;
+		});
 	});
 });

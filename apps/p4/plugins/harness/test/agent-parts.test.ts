@@ -24,19 +24,10 @@ import {
 	createRegistry,
 	defineExtension,
 	defineTask,
-	defineTool,
 	type Extension,
 	fauxProvider,
-	type HarnessPart,
-	type HeldThing,
-	type Holding,
 	hook,
-	type InterfaceHarness,
-	interfaceSlot,
-	type KindPart,
-	type KindToolsEntry,
 	type Registry,
-	type SessionObjects,
 	ToolTask,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
@@ -51,8 +42,13 @@ import {
 	type Plugins,
 	type Tables,
 } from "../agent-parts.ts";
+import type { Holding } from "../contract.worker.ts";
 import { effectsOf } from "../effects.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
+import { defineTool } from "../harness-part.ts";
 import type { Own } from "../installs.ts";
+import { type InterfaceHarness, interfaceSlot, type KindPart } from "../thing-harness.ts";
+import type { KindToolsEntry } from "../thing-tools.ts";
 
 const testNames = plugin("test");
 
@@ -324,6 +320,24 @@ describe("the kinds' extensions", () => {
 		parts.apply(holdingOf({ b: [held("x")] }), tablesOf(table(true), NO_INTERFACES));
 		assert.deepEqual(names(), ["a"]);
 		assert.ok(errors.some((line) => String(line).includes("broken part")));
+	});
+
+	it("reports a part that stays broken once, and again when it breaks after working in between", () => {
+		const parts = agentParts();
+		const table = (fail: boolean) =>
+			partsOf({
+				b: () => {
+					if (fail) throw new Error("broken part");
+					return {};
+				},
+			});
+		const reports = () => errors.filter((line) => String(line).includes("broken part")).length;
+		parts.apply(holdingOf({ b: [held("1")] }), tablesOf(table(true), NO_INTERFACES));
+		parts.apply(holdingOf({ b: [held("2")] }), tablesOf(table(true), NO_INTERFACES));
+		assert.equal(reports(), 1, "broken twice in a row: once");
+		parts.apply(holdingOf({ b: [held("3")] }), tablesOf(table(false), NO_INTERFACES));
+		parts.apply(holdingOf({ b: [held("4")] }), tablesOf(table(true), NO_INTERFACES));
+		assert.equal(reports(), 2, "broken again after working: reported again");
 	});
 
 	it("installs code mode's slot, the always-installed ones, the kinds, and image fitting last", () => {
@@ -1940,5 +1954,181 @@ describe("a pair only loading: what is installed stays, nothing is given anew un
 		state.value = { kind: "live" };
 		parts.apply(holding, tables);
 		assert.equal(ran, 1, "started once the pair is live again");
+	});
+});
+
+describe("reports: once while a failure lasts, again once it worked in between", () => {
+	/** How many reports name `text`. */
+	const reports = (text: string) => errors.filter((line) => String(line).includes(text)).length;
+	/** A function that throws `text`. */
+	const fails = (text: string) => () => {
+		throw new Error(text);
+	};
+	const AT = { machine: ids.thing("m"), folder: ids.folder("/w") };
+
+	it("takes no success of an env a replacement took over as the current one's recovery (Astra r1)", async () => {
+		const parts = agentParts();
+		const old = Promise.withResolvers<undefined>();
+		parts.apply(holdingOf({}), tablesOf(partsOf({ a: () => ({ env: () => old.promise }) }), NO_INTERFACES));
+		const waiting = parts.env(AT, context);
+		parts.apply(holdingOf({}), tablesOf(partsOf({ a: () => ({ env: fails("env broke now") }) }), NO_INTERFACES));
+		await parts.env(AT, context);
+		old.resolve(undefined);
+		await waiting;
+		await parts.env(AT, context);
+		assert.equal(reports("env broke now"), 1);
+	});
+
+	it("takes no success of a readiness that ended as the current one's recovery (Astra r1)", async () => {
+		const parts = agentParts();
+		const old = Promise.withResolvers<void>();
+		parts.apply(holdingOf({}), tablesOf(partsOf({ a: () => ({ ready: () => old.promise }) }), NO_INTERFACES));
+		const waiting = parts.ready(context, () => CHOSEN);
+		parts.apply(holdingOf({}), tablesOf(partsOf({ a: () => ({ ready: fails("ready broke now") }) }), NO_INTERFACES));
+		await waiting;
+		old.resolve();
+		await settled();
+		await parts.ready(context, () => "other settings");
+		assert.equal(reports("ready broke now"), 1);
+	});
+
+	it("reports an env, a ready and an effect again when they fail after working", async () => {
+		const parts = agentParts();
+		let broken = true;
+		const effect: NonNullable<HarnessPart["effect"]> = async () => {
+			if (broken) throw new Error("effect broke now");
+		};
+		for (const [step, now] of [true, false, true].entries()) {
+			broken = now;
+			// A new part function each step (a reload): its effect runs again.
+			const part: KindPart = () => ({
+				env: async () => {
+					if (broken) throw new Error("env broke now");
+					return undefined;
+				},
+				ready: async () => {
+					if (broken) throw new Error("ready broke now");
+				},
+				tasks: [task("test.later")],
+				effect,
+			});
+			parts.apply(holdingOf({}), tablesOf(partsOf({ a: part }), NO_INTERFACES));
+			await parts.ready(context, () => step);
+			await parts.env(AT, context);
+		}
+		assert.deepEqual([reports("env broke now"), reports("ready broke now"), reports("effect broke now")], [2, 2, 2]);
+	});
+
+	it("reports a stop again after a stop that worked, never after a give with no stop (Astra r1)", () => {
+		const parts = agentParts();
+		const stops = [
+			fails("stop broke now"),
+			undefined,
+			fails("stop broke now"),
+			() => {},
+			fails("stop broke now"),
+			() => {},
+		];
+		for (const stop of stops)
+			parts.apply(
+				holdingOf({}),
+				tablesOf(partsOf({ a: () => (stop === undefined ? {} : { again: () => stop }) }), NO_INTERFACES),
+			);
+		// Stopped: the first (broken), the third (broken; the give between had no stop), the fourth (works), the fifth.
+		assert.equal(reports("stop broke now"), 2);
+	});
+
+	it("reports a refused tool name again once it was given right in between; one no longer given is forgotten", () => {
+		const parts = agentParts();
+		// A name of the kind's agent form with a `-` in it: no identifier a script calls as it is.
+		const give = (name: string) =>
+			parts.apply(
+				holdingOf({}),
+				tablesOf(
+					partsOf({ "test.board": () => ({ description: "Boards.", tools: [tool(`test__board__${name}`)] }) }),
+					NO_INTERFACES,
+				),
+			);
+		give("bad-x");
+		give("bad-x");
+		give("good");
+		give("bad-x");
+		assert.equal(reports("test__board__bad-x "), 2, "broken, right, broken: twice");
+		for (let i = 0; i < 32; i++) give(`bad-${i}`);
+		give("good");
+		give("bad-0");
+		assert.equal(reports("test__board__bad-0 "), 2, "not given in between: forgotten, so reported anew");
+	});
+
+	it("reports a refused provider id and a missing namespace again once given right in between", () => {
+		const parts = agentParts();
+		const one = fauxProvider({ provider: "one" }).provider;
+		const two = fauxProvider({ provider: "two" }).provider;
+		const give = (second: typeof one, description: string | undefined) =>
+			parts.apply(
+				holdingOf({}),
+				tablesOf(
+					partsOf({
+						a: () => ({ providers: [one] }),
+						"test.board": () => ({
+							providers: [second],
+							tools: [tool(agentTool("test.board", "list"))],
+							...(description === undefined ? {} : { description }),
+						}),
+					}),
+					NO_INTERFACES,
+				),
+			);
+		give(one, undefined);
+		give(two, "Boards.");
+		give(one, undefined);
+		assert.deepEqual([reports("provider one"), reports("no namespace")], [2, 2]);
+	});
+
+	it("keeps nothing of a kind gone: back, still broken, it is reported anew", () => {
+		const parts = agentParts();
+		const broken = partsOf({ a: fails("part broke now") });
+		parts.apply(holdingOf({}), tablesOf(broken, NO_INTERFACES));
+		parts.apply(holdingOf({}), tablesOf(partsOf({}), NO_INTERFACES));
+		parts.apply(holdingOf({}), tablesOf(partsOf({ a: fails("part broke now") }), NO_INTERFACES));
+		assert.equal(reports("part broke now"), 2);
+	});
+
+	it("reports a kind's tools' declaration again once it worked in between", () => {
+		const parts = agentParts();
+		const entry = (broken: boolean): KindToolsEntry => ({
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: broken ? fails("tools broke now") : () => [tool("read")],
+		});
+		for (const broken of [true, true, false, true])
+			parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(entry(broken)) }));
+		assert.equal(reports("tools broke now"), 2);
+	});
+
+	it("reports an install Durable refused, and a tool withheld, again once installed whole in between", () => {
+		const parts = agentParts();
+		const shared = task("test.shared");
+		const refusing = (clash: boolean) => ({
+			a: () => ({ tasks: [shared] }),
+			b: () => ({ tasks: clash ? [task("test.shared")] : [] }),
+		});
+		for (const [step, clash] of [false, true, true, false, true].entries())
+			parts.apply(holdingOf({ b: [held(String(step))] }), tablesOf(partsOf(refusing(clash)), NO_INTERFACES));
+		assert.equal(reports("session s1: b"), 2, "refused, installed, refused");
+		// Withheld: p owns the tool the kind brings, lets it go, takes it back while the kind goes without it a while.
+		const p = defineExtension({ name: "p", tools: [tool("test__board__read")] });
+		const board = (read: boolean): KindToolsEntry => ({
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => (read ? [tool("read"), tool("list")] : [tool("list")]),
+		});
+		parts.plugins(pluginsOf(p));
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(board(true)) }));
+		parts.plugins(new Map());
+		parts.plugins(pluginsOf(p));
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(board(false)) }));
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(board(true)) }));
+		assert.equal(reports("test__board__read (p)"), 2);
 	});
 });

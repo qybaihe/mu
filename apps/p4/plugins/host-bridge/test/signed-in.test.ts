@@ -5,12 +5,22 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { MyPreferences } from "@earendil-works/p4/v1/preferences";
+import { BROWSER_SKIP, type Browser, DESKTOP, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { Theme } from "@earendil-works/p4/v1/web/chrome";
+import { recordFrames } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
+import type { Appearance } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas, change, expected, READY, show } from "./app-page.ts";
 import { AREAS, ShellPage } from "./shell-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
+
+/**
+ * The chrome's `localStorage` key for the theme a page starts with (its `remembered-theme.ts`, `pi.chrome`'s id
+ * `remembered-theme`), written as the page writes it: a test reaches another plugin only through its contracts.
+ */
+const REMEMBERED_THEME = "pi.chrome.remembered-theme";
 
 describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;
@@ -30,7 +40,62 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 		await pi?.close(context);
 	});
 
+	const saveTheme = async (value: Appearance) => {
+		const principal = await owner(pi.server, context);
+		await pi.server.host.root(
+			async (ctx) => {
+				const theme = await ctx.get(MyPreferences, { key: Theme.name });
+				await theme.set({ version: Theme.version, value }, ctx);
+			},
+			context,
+			{ principal },
+		);
+	};
+
 	describe("in an app", () => {
+		for (const [name, viewport, options] of [
+			["WebView2 desktop", DESKTOP, { webview2: true }],
+			["WebKit phone", PHONE, {}],
+		] as const) {
+			it(`greets with the theme this browser saw last, at once, and follows the person's in ${name}`, async () => {
+				await saveTheme("dark");
+				try {
+					await browser.colorScheme("light");
+					// Nothing remembered: the first page greets with the default, then tells the person's theme.
+					await browser.open(`${pi.origin}/_p4/signed-in`);
+					await browser.evaluate(`localStorage.removeItem(${JSON.stringify(REMEMBERED_THEME)})`);
+					await app.open(areas(viewport.width), viewport, options);
+					await app.ready();
+					assert.deepEqual((await app.sent())[0], { kind: "hello", version: VERSION, appearance: "system" });
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "dark")');
+					await browser.wait('document.documentElement.dataset.colorScheme === "dark"');
+					// The next page greets with it at once and draws it before the preference answers.
+					await app.open(areas(viewport.width), viewport, options);
+					await app.ready();
+					assert.deepEqual((await app.sent())[0], { kind: "hello", version: VERSION, appearance: "dark" });
+					await browser.wait('document.documentElement.dataset.colorScheme === "dark"');
+					await saveTheme("light");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "light")');
+					await browser.wait('document.documentElement.dataset.colorScheme === "light"');
+					await saveTheme("system");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "system")');
+					await browser.wait("document.documentElement.dataset.colorScheme === undefined");
+					await browser.colorScheme("dark");
+					await app.frames(2);
+					assert.deepEqual(
+						(await app.sent()).filter((m) => m.kind === "appearance"),
+						[
+							{ kind: "appearance", version: VERSION, preference: "light" },
+							{ kind: "appearance", version: VERSION, preference: "system" },
+						],
+					);
+				} finally {
+					await saveTheme("system");
+					await browser.colorScheme("light");
+				}
+			});
+		}
+
 		it("leaves a page as it is: no bridge, no properties, no messages", async () => {
 			await app.open(undefined);
 			assert.equal(await app.listeners("pi-host"), 0);
@@ -136,6 +201,42 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			const kinds = (await app.sent()).map((m) => m.kind);
 			assert.ok(kinds.indexOf("pointer") >= 0 && kinds.indexOf("pointer") < kinds.indexOf("ready"), kinds.join());
 		});
+	});
+
+	it("greets with the remembered theme and answers ready while the theme hold is delayed, then follows its value without another hello", async () => {
+		await saveTheme("dark");
+		try {
+			await recordFrames({ browser });
+			await shell.withFrameScript(
+				`localStorage.setItem(${JSON.stringify(REMEMBERED_THEME)}, "light");
+				window.gate.match = ${JSON.stringify(Theme.name)};
+				addEventListener("release-theme", () => {
+					document.documentElement.dataset.heldTheme = String(window.gate.held.length > 0);
+					window.releaseGate();
+				});`,
+				async () => {
+					await shell.openShell();
+					assert.deepEqual((await shell.got())[0]?.message, {
+						kind: "hello",
+						version: VERSION,
+						appearance: "light",
+					});
+					await browser.evaluate("__hello()");
+					await shell.posted('m.kind === "ready"');
+					assert.equal(await shell.inFrame("document.documentElement.dataset.colorScheme"), "light");
+					// DevTools reads the frame from an isolated world; the event reaches its real script.
+					await shell.inFrame('dispatchEvent(new Event("release-theme"))');
+					assert.equal(await shell.inFrame("document.documentElement.dataset.heldTheme"), "true");
+					await shell.posted('m.kind === "appearance" && m.preference === "dark"');
+					await shell.frameWait('document.documentElement.dataset.colorScheme === "dark"');
+					assert.equal((await shell.got()).filter(({ message }) => message.kind === "hello").length, 1);
+					// The frames after this case start with nothing remembered.
+					await shell.inFrame(`localStorage.removeItem(${JSON.stringify(REMEMBERED_THEME)})`);
+				},
+			);
+		} finally {
+			await saveTheme("system");
+		}
 	});
 
 	describe("framed", () => {

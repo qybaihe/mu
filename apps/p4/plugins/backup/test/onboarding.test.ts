@@ -1,28 +1,21 @@
 // Restoring a new Pi from a backup through the backup thing (`onboarding.ts`):
-// - plugin tier, a folder on this device: a Pi is new until it has a session (anywhere, archived too) or a plain
-//   workspace; the backups in a folder are listed by device; a restore on a Pi that is not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
+// - plugin tier, a folder on this device: a Pi is new until it has a session (anywhere, archived too), a workspace
+//   of another kind leaving it new; the backups in a folder are listed by device; a restore on a Pi that is not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
 //   restore after it goes through; a restore writes the restored Pi into the staging folder, marked complete, the
-//   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged;
+//   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged; a
+//   server no supervisor runs is refused before anything is staged (its restart would only stop it);
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
 //   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BackupKind,
-	BACKGROUND_CONTEXT as context,
-	type P4Principal,
-	Plain,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, withTicks } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	FileSyncStateStore,
 	FileSystemSyncRemote,
@@ -33,12 +26,22 @@ import {
 	Things,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	ids,
+	owner as machineOwner,
+	refused,
+	type TestServer,
+	testServer,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { storeWithWriter } from "../../../test/store-with-writer.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
 import type { TargetChoice } from "../contract.ts";
+import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import {
 	archive,
@@ -50,7 +53,6 @@ import {
 	oneOf,
 	withBackup,
 } from "./backup-world.ts";
-import { storeWithWriter } from "./store-with-writer.ts";
 
 /**
  * Backs up a Pi's server store as device `device` into the world's folder: a store of three commits, uploaded as
@@ -76,9 +78,32 @@ async function backedUp(world: BackupWorld, device: string): Promise<void> {
 	}
 }
 
-/** Restores device `device`'s backup from the world's folder, as the owner. */
-const restore = (world: BackupWorld, device: string) =>
-	asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device }, ctx));
+/** Restores device `device`'s backup from the world's folder, as the owner, on a server a supervisor runs. */
+async function restore(world: BackupWorld, device: string): Promise<null> {
+	await supervise(world.t.host);
+	return asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device }, ctx));
+}
+
+/**
+ * Has `host`'s server runtime say a supervisor runs it (`p4 start`): the plugin tier's and the test server's say none.
+ * Undone after each case.
+ */
+async function supervise(host: TestServer["host"]): Promise<void> {
+	// The runtime is a plain object the test servers made; `supervised` is read-only to plugins, not to its maker.
+	const runtime = (await host.registry(ServerRuntime, context)).value as { supervised: boolean };
+	if (runtime.supervised) return;
+	runtime.supervised = true;
+	undo.push(() => {
+		runtime.supervised = false;
+	});
+}
+
+/** What `supervise` undoes after each case. */
+const undo: (() => void)[] = [];
+
+afterEach(() => {
+	for (const each of undo.splice(0)) each();
+});
 
 /** Whether anything is staged in the world's data directory. */
 const staged = (world: BackupWorld) => existsSync(stagedDir(world.dataDir));
@@ -99,13 +124,17 @@ describe("whether a Pi is new", () => {
 		});
 	});
 
-	it("is not new with a plain workspace", async () => {
-		await withBackup(async (world) => {
-			const store = await world.t.host.get(ThingsStore, {}, context);
-			const args = { kind: Plain.name, workspace: world.pi, name: "Family", input: {}, by: BY };
-			await store.makeWorkspace(args, context);
-			assert.equal(await isNew(world), false, "a plain workspace makes it used");
-		});
+	it("is new with a workspace of another kind and no session", async () => {
+		await withBackup(
+			async (world) => {
+				const store = await thingsStore(world.t.host, context);
+				const args = { kind: TestArea.name, workspace: world.pi, name: "Family", input: {}, by: BY };
+				await store.makeWorkspace(args, context);
+				assert.equal(await isNew(world), true, "only a session makes it used");
+			},
+			// The things store's test area: a workspace kind that is no session.
+			[SPACES],
+		);
 	});
 });
 
@@ -113,12 +142,24 @@ describe("whether a Pi is new", () => {
 const isNew = (world: BackupWorld) => asOwner(world, (backup, ctx) => backup.isNew({}, ctx));
 
 describe("the backups in a folder", () => {
-	it("are listed by device", async () => {
+	it("are listed by device, with no name where their store gave none, each with when it last backed up", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			await backedUp(world, "b");
 			const found = await asOwner(world, (backup, ctx) => backup.backupsIn(folderChoice(world), ctx));
-			assert.deepEqual([...found].sort(), ["a", "b"]);
+			assert.deepEqual(
+				[...found]
+					.sort((x, y) => x.device.localeCompare(y.device))
+					.map(({ device, name, sessions }) => ({ device, name, sessions })),
+				[
+					{ device: "a", name: null, sessions: 0 },
+					{ device: "b", name: null, sessions: 0 },
+				],
+			);
+			assert.ok(
+				found.every(({ backedUpAt }) => typeof backedUpAt === "number"),
+				"the time of each one's slot",
+			);
 		});
 	});
 });
@@ -162,6 +203,19 @@ describe("a restore", () => {
 		});
 	});
 
+	it("is refused on a server no supervisor runs, nothing staged: its restart would only stop it", async () => {
+		await withBackup(async (world) => {
+			// Page audit round 2: a foreground `p4 server` staged the restore and stopped, the page waiting for it forever.
+			await backedUp(world, "a");
+			await refused(
+				asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx)),
+				"invalid",
+				"notSupervised",
+			);
+			assert.equal(staged(world), false, "nothing staged");
+		});
+	});
+
 	it("is refused while one is staged: the staging folder is one", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
@@ -179,7 +233,7 @@ const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } 
 
 /** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
 async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {
-	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	const { person, name } = await machineOwner(t, context);
 	const owner: P4Principal = { kind: "person", person, name };
 	const client = await t.client(owner, context);
 	try {
@@ -228,13 +282,26 @@ describe("a new Pi restored and restarted", () => {
 				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
 				(head) => head === store.lastSeq,
 			);
+			// The session's own slot at the target too, which its worker uploads.
+			await eventually(
+				() => readdir(join(folder, session, "slots")).catch(() => [] as string[]),
+				(slots) => slots.length > 0,
+			);
 			await old.close(context);
 
 			fresh = await testServer({ plugins: [PROBE] }, context);
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
-				assert.deepEqual(await backup.backupsIn(target, context), [device], "the folder holds the old Pi's backup");
+				const found = await backup.backupsIn(target, context);
+				assert.deepEqual(
+					found.map(({ device, name }) => ({ device, name })),
+					[{ device, name: hostname().replace(/\.local$/, "") }],
+					"the folder holds the old Pi's backup, named by the machine it ran on",
+				);
+				assert.equal(typeof found[0]?.backedUpAt, "number", "with when it last backed up");
+				assert.equal(found[0]?.sessions, 1, "and its session");
+				await supervise(fresh!.host);
 				await backup.restore({ target, device }, context);
 			});
 			fresh = await fresh.restart(context);

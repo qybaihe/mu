@@ -351,7 +351,7 @@ import {
 } from '@earendil-works/pi-ai/providers/all';
 
 const model = getBuiltinModel('openai', 'gpt-4o-mini'); // typed Model<'openai-responses'>
-const radius = getBuiltinModel('radius', 'balanced');   // typed Model<'pi-messages'>
+const radius = getBuiltinModel('radius', 'deepseek-v4.1-flash');   // typed Model<'pi-messages'>
 const flux = getBuiltinImageModel('openrouter', 'black-forest-labs/flux.2-pro');
 const jev = getBuiltinClassifierModel('typesafe', 'jev-latest');
 const providers = getBuiltinProviders();
@@ -1888,6 +1888,7 @@ Several providers support OAuth authentication instead of static API keys:
 - **OpenAI Codex** (ChatGPT Plus/Pro subscription, access to GPT-5.x Codex models)
 - **GitHub Copilot** (Copilot subscription)
 - **OpenRouter** (OAuth PKCE that mints a user-controlled API key)
+- **Google AI Ultra plan** (needs your app's own Google client, see below)
 
 Each of these providers carries an `OAuthAuth` on `provider.auth.oauth` with three operations: `login(interaction)` uses the provider-neutral `AuthInteraction.prompt()`/`notify()` protocol and returns a credential, `refresh(credential, signal)` refreshes expiring credentials when applicable, and `toAuth(credential)` derives request auth (GitHub Copilot's per-account base URL comes from here). Provider login interactions and refresh calls always carry a concrete abort signal. Refresh is automatic: `models.getAuth(providerId)` and request paths refresh expired tokens under a credential-store lock, so concurrent requests and processes cannot double-refresh. OpenRouter's OAuth flow instead returns a permanent API key, so its refresh operation is a no-op.
 
@@ -1903,6 +1904,7 @@ await models.login('anthropic', 'oauth', {
   prompt: async (p) => {
     // p.type: 'text' | 'secret' | 'select' | 'manual_code'
     // manual_code prompts race a local callback server; p.signal aborts them when the server wins
+    // a select may name a default option (p.default) an app can pick without asking
     return await askUser(p.message);
   },
   notify: (event) => {
@@ -1923,6 +1925,27 @@ await models.complete(model, context);
 
 // Logout
 await models.logout('anthropic');
+```
+
+Browser sign-ins send the browser back to a loopback callback server the flow starts on this machine. An app whose browser cannot reach it, for example a web app serving a remote machine, can catch the redirect itself with the optional `catchRedirect` member of the interaction. The flow calls it with the addresses its provider accepts (`accepts`: `exact`, `loopback` or `any`), the `state` the redirect will carry, and a `signal` that aborts once the flow no longer waits. The app answers the address to send the browser back to and a `wait()` that resolves with the full address the browser reached, or `undefined` when it cannot catch this request; the flow then listens itself. Pasting the redirect URL into the `manual_code` prompt works either way. Radius uses it so far; the other flows listen themselves.
+
+```typescript
+await models.login('radius', 'oauth', {
+  prompt, notify,
+  catchRedirect: async ({ accepts, state, signal }) => {
+    if (accepts.type === 'exact' || !state) return undefined; // this app cannot serve that address
+    const uri = `${myAppOrigin}/oauth/callback`;           // e.g. http://127.0.0.1:8080/oauth/callback
+    return { uri, wait: () => myCallbackRoute.next(state, signal) }; // resolves with the full callback URL
+  },
+});
+```
+
+The Google AI Ultra plan provider is not part of `builtinProviders()`. Google approves each app's OAuth client separately and does not allow apps to share one, so pi-ai ships none. Register a `Desktop app` client in your own Google Cloud project, have Google approve it, and add the provider with it. Google also identifies apps by `User-Agent` (`<app>/<version>`), so set your app's identity (see [Client identity](#client-identity)):
+
+```typescript
+import { googleAiUltraProvider } from '@earendil-works/pi-ai/providers/google-ai-ultra';
+
+models.setProvider(googleAiUltraProvider({ clientId: '<your client id>', clientSecret: '<your client secret>' }));
 ```
 
 ### Vertex AI

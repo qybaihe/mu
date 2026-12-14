@@ -11,24 +11,18 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type MachineId,
 	obj,
 	type P4Principal,
 	type SessionId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
-import {
-	type FileError,
-	FileSystemSyncRemote,
-	MachineConnections,
-	type MachineHost,
-	reachMachine,
-	Things,
-} from "@earendil-works/p4/v1/server";
-import type { DeviceId } from "./contract.ts";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type FileError, FileSystemSyncRemote, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
+import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
@@ -70,6 +64,7 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId
 		settings: FolderSettings,
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
+		complete: async (settings) => settings,
 		// A folder's place is its machine and its path, as written but for a trailing `/`: another path to the same
 		// folder (through a link) is another target.
 		samePlace: (a, b) => {

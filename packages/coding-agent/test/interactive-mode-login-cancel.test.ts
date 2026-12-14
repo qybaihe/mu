@@ -4,7 +4,10 @@ import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 function fakeThis(fail: (dialog: { cancel(): void }) => Promise<never>) {
 	return {
-		session: { model: undefined },
+		session: {
+			model: undefined,
+			modelRuntime: { getProvider: () => undefined, getAvailableSnapshot: () => [] },
+		},
 		ui: { requestRender: vi.fn(), setFocus: vi.fn() },
 		editorContainer: { clear: vi.fn(), addChild: vi.fn() },
 		editor: {},

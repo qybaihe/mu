@@ -4,8 +4,11 @@
 import { formatTime } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
-/** How `since` shows when a session's state began: one options object, so one formatter per reader's language. */
+/** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How the time of day shows, today and yesterday. */
+const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 /** The backup plugin's messages, by key. */
 export const messages = backupPlugin.messages({
@@ -36,6 +39,29 @@ export const messages = backupPlugin.messages({
 		aSession: "A session",
 		noSession: "This session does not exist any more.",
 		folder: "A folder",
+		radius: "Your Radius account",
+		useRadius: "Back up to your Radius account",
+		restoreTitle: "Restore a Pi",
+		restoreWhy: "Bring back one of your Pis from its backup.",
+		restoreFolder: "A folder",
+		restoreWhose: "Whose backup?",
+		restoreNone: "There is no Pi's backup there.",
+		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
+			`${name} · ${
+				at === null
+					? "last backup not known"
+					: days <= 0
+						? `last backed up today ${formatTime(at, CLOCK)}`
+						: days === 1
+							? `last backed up yesterday ${formatTime(at, CLOCK)}`
+							: `last backed up ${formatTime(at, WHEN)}`
+			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
+		restoreUnnamed: "A Pi",
+		restoreBack: "Back",
+		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
+		radiusSignedOut: "This Pi is not signed in to Radius now.",
+		radiusOtherOrganization: "This Pi is signed in to another Radius organization than the one its backups are in.",
 		noTargetType: (type: string) => `There is no backup target of type ${type} here.`,
 		badTargetSettings: (reason: string) => `These settings do not fit the backup target: ${reason}`,
 		machineUnavailable: "The machine of this folder is not reachable now.",
@@ -48,5 +74,29 @@ export const messages = backupPlugin.messages({
 		notNewPi: "This Pi is not new: a restore would replace what is in it.",
 		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
 		restoring: "A restore is already under way.",
+		uploadFailed: "The upload failed.",
+		stoppedDiverged: "Another Pi continued this session first: the backup's history isn't this session's.",
+		stoppedBehind: "This session lost changes its backup already holds.",
+		stoppedRefused: "The backup target refused an upload.",
+		invalidTarget: "The backup target can't be used until you change it.",
+		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
+		notSupervised:
+			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
 	},
 });
+
+/** The message of a stop for `reason`, when the target gave none of its own. */
+export function stoppedMessage(reason: "diverged" | "behind" | "refused" | "invalid_target" | "catch_up_failed") {
+	switch (reason) {
+		case "diverged":
+			return messages.message("stoppedDiverged");
+		case "behind":
+			return messages.message("stoppedBehind");
+		case "refused":
+			return messages.message("stoppedRefused");
+		case "invalid_target":
+			return messages.message("invalidTarget");
+		case "catch_up_failed":
+			return messages.message("catchUpFailed");
+	}
+}

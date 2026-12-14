@@ -1,11 +1,12 @@
 // Restoring a new Pi from a backup, the onboarding's "Restore from a backup": the owner chooses a target (a folder) and
 // whose backup in it, and this Pi becomes that one. Offered at the very start of a Pi's first use, and done only on a new
-// Pi (`isNew`: no session anywhere, archived ones too, and no plain workspace), since a restore replaces the Pi whole.
-// The workspace kinds `/v1` promises are those two: a Coding or a project with no session in it isn't seen.
+// Pi (`isNew`: no session anywhere, archived ones too), since a restore replaces the Pi whole. The session is the
+// workspace kind people make (the sessions plugin's `SessionWorkspace`): a project with no session in it isn't seen.
 // The server cannot replace its own open stores: the restore writes the Pi into the data directory's staging folder
 // (`stagedDir`), marks it complete (`completeStaged`), and restarts the server (`ServerRuntime.restart`), which takes the
 // staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,
 // and the Pi stays the new one it was. One restore at a time, and none once one is staged: the staging folder is one.
+// Only a supervised server restores (`p4 start`): a foreground one (`p4 server`) would only stop at the restart.
 
 import { rm } from "node:fs/promises";
 import {
@@ -17,14 +18,13 @@ import {
 	method,
 	obj,
 	type P4Principal,
-	Plain,
 	type Reference,
-	SessionWorkspace,
 	str,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { completeStaged, NodeExecutionEnv, ServerRuntime, stagedDir, Things } from "@earendil-works/p4/v1/server";
-import { TargetChoice } from "./contract.ts";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { PiBackup, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 import { backupsAt, RestoreRefused, restorePi } from "./restore.ts";
@@ -33,13 +33,13 @@ import { openOwnersTarget } from "./uploads.ts";
 
 /** The onboarding's restore, for the backup thing's members (`server.ts`). */
 export const Onboarding = backupPlugin.local("onboarding", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
-		/** Whether this Pi is new: no session anywhere and no plain workspace (see `USED_BY`). */
+		/** Whether this Pi is new: no session anywhere (see `used`). */
 		isNew: method(obj({}), bool()),
-		/** The Pis' backups in the target `choice`, by device. */
-		backupsIn: method(TargetChoice, arr(str())),
+		/** The Pis' backups in the target `choice`, newest first (`backupsAt`). */
+		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/** Restores device `device`'s Pi from the target `target` into this new Pi, then restarts (see the file's head). */
 		restore: method(obj({ target: TargetChoice, device: str() })),
 	},
@@ -60,6 +60,13 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 			isNew: async (_args, ctx) => !(await used(things, ctx)),
 			backupsIn: (choice, ctx) => withTarget(choice, targets.value, (target) => backupsAt(target.remote, ctx), ctx),
 			restore: async ({ target, device }, ctx) => {
+				// The restore ends in a restart: without a supervisor the server would only stop, and the page wait for a
+				// Pi that never comes back. Refused before anything is staged.
+				if (!runtime.value.supervised) {
+					throw invalid("args", "backup: no supervisor would start the server again", {
+						message: messages.message("notSupervised"),
+					});
+				}
 				if (restoring) {
 					throw invalid("args", "backup: a restore is under way or done", {
 						message: messages.message("restoring"),
@@ -83,13 +90,9 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The workspace kinds one workspace of which makes a Pi used: a session (anywhere), a plain workspace. */
-const USED_BY = [SessionWorkspace, Plain] as const;
-
-/** Whether the Pi has a workspace of a kind in `USED_BY`, live or archived (one indexed read per kind). */
-async function used(things: Reference<typeof Things>, context: Context): Promise<boolean> {
-	for (const Kind of USED_BY) if (await things.hasWorkspaceOfKind({ kind: Kind.name }, context)) return true;
-	return false;
+/** Whether the Pi is used: it has a session anywhere, live or archived (one indexed read). */
+function used(things: Reference<typeof Things>, context: Context): Promise<boolean> {
+	return things.hasWorkspaceOfKind({ kind: SessionWorkspace.name }, context);
 }
 
 /**

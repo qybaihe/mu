@@ -1,8 +1,8 @@
 // An SSH host end to end, over a disposable sshd on this machine: a real p4 server and a session's worker. The owner
 // pastes a private key (staged: only its handle leaves the page), tests the connection (first contact: the host's key
 // waits for Trust; trusted, every step passes), and makes the host with the handle; Files' path reaches it (commands
-// run there, in its home), it shows ready, the machine picker lists it, and the session's worker runs commands on it
-// through its own connection. The sign-in replaced by a passphrase-protected key (its passphrase in the vault, given
+// run there, in its home), it shows ready, the machine picker lists it, and the session's worker runs commands and
+// programs on it through its own connection. The sign-in replaced by a passphrase-protected key (its passphrase in the vault, given
 // to the agent through askpass) still connects; a key the host doesn't know leaves it unavailable with the reason
 // (the methods it offers). Skipped where no sshd or no pi-env daemon for this machine is found.
 
@@ -12,8 +12,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Machines, until } from "@earendil-works/p4/v1";
-import { within } from "../../../test/until.ts";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import { within } from "@earendil-works/p4/v1/testing";
+import { talked } from "../../../test/program.ts";
 import { SshHost } from "../contract.ts";
 import { type E2eWorld, e2eWorld, output } from "./e2e-world.ts";
 import { SSHD_SKIP, type Sshd, startSshd } from "./sshd.ts";
@@ -79,13 +81,18 @@ describe("an SSH host", { skip: SSHD_SKIP }, () => {
 		);
 		assert.deepEqual(
 			rows.find((row) => row.machine === box),
-			{ machine: box, name: "Build box", usable: true, agentsWork: true },
+			{ machine: box, name: "Build box", usable: true, agentsWork: true, status: "ready" },
 			"the picker lists it, usable, the agents working there",
 		);
 
 		// The session's tools: the worker's own connection, at the location's folder.
 		const env = await w.workerEnv(box, sshd.home);
 		assert.equal(await output(env, ["pwd"]), `${sshd.home}\n`, "the worker's command ran there");
+		assert.deepEqual(
+			await talked((options) => w.workerProgram(box, sshd.home, options)),
+			{ output: `${sshd.home}\nhi there\n`, code: 0 },
+			"the worker's program ran there, piped both ways",
+		);
 
 		// A passphrase-protected key replaces it: its passphrase in the vault, given to the agent through askpass.
 		const locked = newKey("open sesame");

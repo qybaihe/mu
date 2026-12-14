@@ -1009,6 +1009,8 @@ export class SessionManager {
 	private persist: boolean;
 	private flushed: boolean = false;
 	private fileEntries: FileEntry[] = [];
+	/** The last getSessionName() answer and the entries it covers, see getSessionName(). */
+	private sessionNameCache?: { entries: FileEntry[]; length: number; name: string | undefined };
 	private byId: Map<string, SessionEntry> = new Map();
 	/** Entry ids handed out by reserveEntryId() and not written yet. */
 	private reservedIds: Set<string> = new Set();
@@ -1397,16 +1399,23 @@ export class SessionManager {
 
 	/** Get the current session name from the latest session_info entry, if any. */
 	getSessionName(): string | undefined {
-		// Walk entries in reverse to find the latest session_info entry.
-		// Empty names explicitly clear the session title. Reads fileEntries directly: the footer
-		// calls this on every frame, and getEntries() copies the whole session.
-		for (let i = this.fileEntries.length - 1; i >= 0; i--) {
-			const entry = this.fileEntries[i];
+		// The footer calls this on every frame, and a session without a name has no session_info entry to stop at, so a
+		// full walk ran over every entry. Entries change only by push or by replacing the array, so the answer is kept
+		// with the array and length it covers and only entries appended since are walked.
+		const entries = this.fileEntries;
+		const cached = this.sessionNameCache;
+		const from = cached?.entries === entries && cached.length <= entries.length ? cached.length : 0;
+		let name = from > 0 ? cached!.name : undefined;
+		// Walk in reverse: the latest session_info entry wins. Empty names explicitly clear the session title.
+		for (let i = entries.length - 1; i >= from; i--) {
+			const entry = entries[i];
 			if (entry.type === "session_info") {
-				return entry.name?.trim() || undefined;
+				name = entry.name?.trim() || undefined;
+				break;
 			}
 		}
-		return undefined;
+		this.sessionNameCache = { entries, length: entries.length, name };
+		return name;
 	}
 
 	/**

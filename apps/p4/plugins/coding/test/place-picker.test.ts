@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { codingWorld } from "./world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 
 /** The places the open list shows, in order. */
 const LISTED = `[...document.querySelectorAll("[data-coding-where-popup] [data-coding-where-place]")].map((row) => row.dataset.codingWherePlace).join(" ")`;
@@ -23,7 +23,7 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
-				await browser.wait(`document.querySelector('[data-coding-where="${w.pi}"]')?.textContent === "Pi"`);
+				await browser.wait(`document.querySelector('[data-coding-where="${w.pi}"]')?.textContent === "Global"`);
 				const before = await browser.history();
 				await browser.click("[data-coding-where]");
 				await browser.wait(

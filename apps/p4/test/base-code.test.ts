@@ -5,19 +5,26 @@
 // before the scan counts; a scan that fails is not compared, reported, and tried again at the next apply, once however
 // many applies ask; a page base that did not build is recorded as never built; the wait ends at its caller's abort and
 // at the server's close; a caller already gone starts nothing, one leaving later ends only its wait; the server's close
-// during the recording reports nothing; a release records nothing.
+// during the recording reports nothing; a scan past its deadline is killed (its base child gone), not compared, and
+// tried again at the next apply, but a recording that failed after its scan answered keeps its error; a page build
+// past its deadline is not compared and reported once, its deadline counted once from the recording's start (also for
+// a build a page request began earlier: no one sees when), the scans recorded behind it, and the page compared once
+// its build ends; a release records nothing. The deadlines pass when a case says (`deadlines`).
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
+import { promisify } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import { createPlugins, type Plugins } from "@earendil-works/chord/plugins";
-import { nodeBaseInputs, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
+import { nodeBaseInputs, type SurfaceBuilt, webSurface } from "@earendil-works/chord/surfaces";
 import { type EpochMs, epochNow, type ServerBase, until } from "@earendil-works/p4/v1";
-import { BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
-import { eventually, within } from "./until.ts";
+import { within } from "@earendil-works/p4/v1/testing";
+import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
+import { deadlines, eventually } from "./until.ts";
 
 /** What a test made: closed after it. */
 const made: (() => Promise<void> | void)[] = [];
@@ -98,6 +105,18 @@ function counting(plugins: Plugins): {
 	};
 }
 
+/** The page's kind, for a case with the real web surface. */
+const WEB_KIND = { web: { platform: "browser", hostPackages: [] } } as const;
+
+/** This process's base children alive now: their pids (`ps` lists this process's children; the test's own only). */
+async function baseChildren(): Promise<string[]> {
+	const { stdout } = await promisify(execFile)("ps", ["-o", "pid=,args=", "--ppid", String(process.pid)]);
+	return stdout
+		.split("\n")
+		.filter((line) => line.includes("base-child"))
+		.map((line) => line.trim().split(" ")[0]!);
+}
+
 /** A context of the server's own: cancelled after the test (its close). */
 function server(): ReturnType<typeof withCancel> {
 	const own = withCancel(context);
@@ -172,6 +191,141 @@ describe("the bases' records", () => {
 		const second = based.compared(context);
 		own.cancel(new Error("the server closed"));
 		await assert.rejects(second, /the server closed/);
+	});
+
+	it("kills a scan past its deadline: the base not compared, its child gone; the next apply scans it again", async (t) => {
+		const armed = deadlines(t);
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		// A pipe nobody writes to: the base child's read of the server's file blocks for good.
+		const part = join(dir, "server", "part.ts");
+		await rm(part);
+		await promisify(execFile)("mkfifo", [part]);
+		const { records: based, reported } = records(dir, counted.plugins, server().context);
+		const comparing = based.compared(context);
+		// The page and the workers recorded; the server's scan waits on the pipe in its base child.
+		await eventually(counted.recorded, (n) => n === 2);
+		await eventually(baseChildren, (pids) => pids.length === 1);
+		for (const deadline of armed) deadline.pass();
+		const late = `the scan took longer than ${BASE_RECORD_MS / 1000} s`;
+		assert.deepEqual(await comparing, { kind: "not_compared", failed: [{ base: "server", error: late }] });
+		assert.deepEqual(
+			reported.map(({ base, error }) => ({ base, error: String(error) })),
+			[{ base: "server", error: `Error: ${late}` }],
+		);
+		await eventually(baseChildren, (pids) => pids.length === 0);
+		await rm(part);
+		await writeFile(part, "export const part = 3;\n");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		await writeFile(part, "export const part = 4;\n");
+		assert.deepEqual(await plugins.changedBase(context), [part]);
+	});
+
+	// Astra, review round 1: a recording that failed after its scan answered was told as a scan too late.
+	it("keeps the error of a recording that failed after its scan answered in time, its deadline passed since", async (t) => {
+		const armed = deadlines(t);
+		const { dir, plugins } = await bases();
+		const [serverEntry, workerEntry] = ["server", "worker"].map((name) => join(dir, name, "entry.ts"));
+		const watched = new Set<string>();
+		const recording = Promise.withResolvers<void>();
+		const watching: BaseRecordsOptions["plugins"] = {
+			watchBase: async (inputs) => {
+				for (const entry of [serverEntry!, workerEntry!]) if (inputs.has(entry)) watched.add(entry);
+				if (inputs.has(serverEntry!)) await recording.promise;
+				return plugins.watchBase(inputs);
+			},
+		};
+		const { records: based } = records(dir, watching, server().context);
+		const comparing = based.compared(context);
+		await eventually(
+			() => watched.size,
+			(n) => n === 2,
+		);
+		for (const deadline of armed) deadline.pass();
+		recording.reject(new Error("recording failed"));
+		assert.deepEqual(await comparing, {
+			kind: "not_compared",
+			failed: [{ base: "server", error: "Error: recording failed" }],
+		});
+	});
+
+	it("stops waiting for a page build past its deadline, once: the page not compared and reported, the scans recorded; compared once it ends", async (t) => {
+		const armed = deadlines(t);
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		const build = Promise.withResolvers<SurfaceBuilt>();
+		let builds = 0;
+		const page = () => {
+			builds++;
+			return build.promise;
+		};
+		const { records: based, reported } = records(dir, counted.plugins, server().context, { page });
+		const comparing = based.compared(context);
+		assert.deepEqual(
+			armed.map(({ ms }) => ms),
+			[BASE_RECORD_MS],
+			"the page's deadline",
+		);
+		armed[0]!.pass();
+		const late = `the page's base build took longer than ${BASE_RECORD_MS / 1000} s`;
+		const hung = { kind: "not_compared", failed: [{ base: "web", error: late }] };
+		assert.deepEqual(await comparing, hung);
+		assert.equal(counted.recorded(), 2, "the scans recorded behind the page's deadline");
+		// Its deadline counted once: the next apply arms none and waits for nothing.
+		assert.deepEqual(await based.compared(context), hung);
+		assert.equal(armed.length, 3, "the page's deadline and the two scans'");
+		assert.equal(based.pageLate(), late);
+		assert.deepEqual(
+			reported.map(({ base, error }) => ({ base, error: String(error) })),
+			[{ base: "web", error: `Error: ${late}` }],
+		);
+		build.resolve({
+			kind: "built",
+			base: "hash",
+			inputs: await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context),
+		});
+		await eventually(
+			() => based.compared(context),
+			(comparison) => comparison.kind === "compared",
+		);
+		assert.equal(based.pageLate(), undefined);
+		assert.equal(builds, 1);
+		await writeFile(join(dir, "page", "part.ts"), "export const part = 2;\n");
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "page", "part.ts")]);
+	});
+
+	// Astra, review round 1: a page request may begin the surface's build before any apply; Chord's web surface tells
+	// no one when, so the page's deadline counts from the recording's start.
+	it("counts the page's deadline from the recording's start, also when a page request began the build earlier", async (t) => {
+		const armed = deadlines(t);
+		const { dir } = await bases();
+		const own = server();
+		// The page's entry reads a pipe nobody writes to: the surface's build waits in its base child.
+		await writeFile(join(dir, "page", "main.ts"), 'import "./held.ts";\n');
+		await promisify(execFile)("mkfifo", [join(dir, "page", "held.ts")]);
+		const plugins = createPlugins(
+			{ roots: [{ path: join(dir, "plugins"), required: false }], kinds: WEB_KIND, onError: () => {} },
+			context,
+		);
+		made.push(() => plugins.close());
+		const web = webSurface({ plugins, entry: join(dir, "page", "main.ts"), routes: false }, own.context);
+		made.push(() => web.close());
+		const requested = web.pageAssets();
+		await eventually(baseChildren, (pids) => pids.length === 1);
+		assert.equal(armed.length, 0, "no deadline before the recording");
+		// The record compares nothing here: the watcher would read the pipe.
+		const { records: based } = records(dir, { watchBase: async () => {} }, own.context, { page: () => web.build() });
+		const comparing = based.compared(context);
+		assert.deepEqual(
+			armed.map(({ ms }) => ms),
+			[BASE_RECORD_MS],
+			"the page's deadline, from the recording's start",
+		);
+		armed[0]!.pass();
+		const late = `the page's base build took longer than ${BASE_RECORD_MS / 1000} s`;
+		assert.deepEqual(await comparing, { kind: "not_compared", failed: [{ base: "web", error: late }] });
+		web.close();
+		assert.equal(await requested, undefined, "the surface's close ended its build");
 	});
 
 	it("scans a failed base once however many applies ask again", async () => {

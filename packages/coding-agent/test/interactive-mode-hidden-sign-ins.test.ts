@@ -9,6 +9,7 @@ vi.mock("../src/config.ts", async (importOriginal) => ({
 }));
 
 const { InteractiveMode } = await import("../src/modes/interactive/interactive-mode.ts");
+const { ModelRuntime } = await import("../src/core/model-runtime.ts");
 
 function provider(id: string, name: string, auth: { oauth?: boolean; apiKey?: boolean }) {
 	return {
@@ -92,5 +93,15 @@ describe("/login under mu's name", () => {
 			authType: string;
 		}>;
 		expect(findMatchingProviders(options, "anthropic").map((option) => option.authType)).toEqual(["api_key"]);
+	});
+
+	test("registers no Google AI Ultra provider with pi's own OAuth client", async () => {
+		const runtime = await ModelRuntime.create({
+			modelsPath: null,
+			refreshOnCreate: false,
+			allowModelNetwork: false,
+		});
+		expect(runtime.getProvider("google-ai-ultra")).toBeUndefined();
+		runtime.dispose();
 	});
 });
