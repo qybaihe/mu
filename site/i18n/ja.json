@@ -307,6 +307,17 @@
     "full_agent": "mu-agent の詳しい変更履歴（英語）",
     "entries": [
       {
+        "version": "v0.3.15",
+        "date": "2026-12-14",
+        "agent": "mu-agent 0.3.15",
+        "items": [
+          "<b>pi 1.10.0 ベースになり（pi 1.9.0–1.10.0 を含む）、ターミナルの長いセッションの描画が約 7 倍速くなりました。</b>5 万行のトランスクリプトの 1 フレームの描画が約 57 ms から約 8 ms に短縮され、メモリ使用量も約 40 MB 減ります。非 ASCII テキストの折り返しと幅計測は約 8 倍高速化し、図を含まないストリーミング応答では Mermaid の字句解析を省略します。Windows では <code>powershell</code> と <code>bash</code> がシェルのパスを保持し、コマンドごとの検索を省きます。PowerShell 7 の起動時テレメトリも無効になります。デスクトップアプリ自体のコードは 0.3.14 から変わらず、mu-agent 0.3.15 を内蔵しています。",
+          "<b>codemode はスクリプトが使う MCP サーバーだけを待ち、システムプロンプトに現在のモデルを明記します。</b>接続中の MCP サーバーは接続中として表示され、そのサーバーを呼ぶスクリプトや <code>api()</code> のルックアップだけが待つようになり（最大 1 分）、起動時にすべてのスクリプトが待たされることはありません。システムプロンプトにはモデル切り替えに追従する <code>model</code> セクションが加わりました。これがないと Qwen4 35B A3B がエージェントターンの約半数で推論を省略していたと上流で計測されています。",
+          "<b>GPT-6.3 Astra が加わり、モデル一覧を 2026-12-14 時点に更新しました。</b>GPT-6.3 Astra は OpenAI と ChatGPT ログインで使え、Azure、GitHub Copilot、Amazon Bedrock、OpenRouter などのカタログにも入ります。Qwen Token Plan Team に Kimi K3.1 Pro、OpenRouter に無料の GLM 5.3 と GLM Latest が加わりました。提供終了した 58 のチャットモデル（OpenAI と Azure の初代 GPT-5 系列と <code>o3</code>、GitHub Copilot と Z.ai の一部の旧モデル、Radius の <code>balanced</code> などの仮想モデル）は一覧から外れます。使っていたモデルが対象の場合、選び直すまで別のモデルが使われます。Radius の既定モデルは DeepSeek V4.1 Flash になりました。<code>/settings</code> の「Show link URLs」（<code>markdown.showLinkUrls</code>）をオンにすると、リンクの横に URL を表示します。",
+          "<b>思考レベル、MCP の終了処理、エクスポートの集計を修正しました。</b>llama.cpp モデルはチャットテンプレートが報告する思考レベル（Qwen3.8 の <code>low</code>、<code>medium</code>、<code>xhigh</code> など）をそのまま表示し、選ぶと思考も有効になります。Qwen Token Plan の思考トグル付きモデル（qwen3.8、DeepSeek V4、Kimi K3.1）で <code>off</code> が <code>low</code> に変わる問題を直しました。ランチャーが終了したあと子プロセスが出力を保持している stdio MCP サーバーは、約 2.5 秒で待つのをやめるため終了や <code>/reload</code> が止まらなくなりました。Windows で <code>npx</code> やバッチ経由で起動した MCP サーバーとその子プロセスも mu の終了時に片付けられます。<code>/export</code>、<code>/share</code>、<code>--export</code> のヘッダーは <code>/session</code> と同じトークン・コストを数えます。<code>@</code> で始まるパスや全角スペースを含むファイル名をそのまま読め、<code>@</code> 補完は <code>@</code> なしのパスを挿入します。セッション切り替え中の終了で進行中の OAuth トークン更新が失われる問題も直りました。mu の判定カーネルと各判定ポイントは 0.3.14 と同じです。"
+        ]
+      },
+      {
         "version": "v0.3.14",
         "date": "2026-12-09",
         "agent": "mu-agent 0.3.14",
