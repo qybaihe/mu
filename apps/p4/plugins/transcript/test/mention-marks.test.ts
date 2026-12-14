@@ -9,7 +9,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { MENTIONS_MAX, type MentionAvailability, type MentionTypeName, PartyMention } from "@earendil-works/p4/v1";
+import {
+	MENTIONS_MAX,
+	type MentionAvailability,
+	type MentionTypeName,
+	PartyMention,
+} from "@earendil-works/p4/v1/mentions";
 import type { Message } from "../chips.tsx";
 import { CHECK_PAUSE_MS, mentionMarks } from "../mention-marks.ts";
 
@@ -76,7 +81,6 @@ describe("the composer's mention marks", () => {
 		asks[0]!.answer(["readable", "unavailable", "readable"]);
 		await settled();
 		assert.deepEqual([...marks.read().unavailable], ["b"]);
-		assert.deepEqual([...marks.read().checked], ["a", "b", "c"], "the chips the answer covered");
 		marks.close();
 	});
 
@@ -132,7 +136,6 @@ describe("the composer's mention marks", () => {
 		asks[1]!.answer(["unavailable"]);
 		await settled();
 		assert.deepEqual([...marks.read().unavailable], ["b", "c", "c2"]);
-		assert.deepEqual([...marks.read().checked], ["a", "b", "c", "c2"]);
 		marks.track([chip("b", false), chip("a")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks.length, 2, "chips with answers ask nothing");
@@ -183,7 +186,6 @@ describe("the composer's mention marks", () => {
 		// Enter sends: the field empties, the composer stays and keeps the focus.
 		marks.track([]);
 		mock.timers.tick(CHECK_PAUSE_MS);
-		assert.equal(marks.read().unavailable.size + marks.read().checked.size, 0, "an empty draft marks nothing");
 		marks.track([{ ...chip("plan"), id: "next-draft" }]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks.length, 3, "a sent draft's subject is asked about again in the next draft");

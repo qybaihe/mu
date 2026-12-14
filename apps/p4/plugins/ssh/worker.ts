@@ -1,20 +1,16 @@
 // The ssh plugin on a session's worker: the SSH host kind's registration and its `MachineEnvs` entry, so the agent's
-// tools run on an SSH host the session works on. Each environment asks the server for the host's target first
-// (`SshTargets`, admitted while the session's agent has Work there; the server prepares the host's trusted keys and its
-// key in Pi's agent), then runs on the worker's own connection to the host (`host-connections.ts`), which the entry's
+// tools and the programs started for it run on an SSH host the session works on. Each environment and program asks the
+// server for the host's target first (`SshTargets`, admitted while the session's agent has Work there; the server
+// prepares the host's trusted keys and its key in Pi's agent), then runs on the worker's own connection to the host (`host-connections.ts`), which the entry's
 // object owns and closes at its end.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import {
-	chord,
-	MachineEnvs,
-	piEnvDaemons,
-	RemoteExecutionEnv,
-	sshConnection,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
-import { SshHost, type SshHostId, SshTargets } from "./contract.ts";
+import { chord, openProcess, piEnvDaemons, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/worker";
+import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
+import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { SshHost, type SshHostId } from "./contract.ts";
 import { HostConnections } from "./host-connections.ts";
+import { SshTargets } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
@@ -28,6 +24,7 @@ export default defineFacet((host, self) => {
 					sshConnection,
 					piEnvDaemons,
 					RemoteExecutionEnv,
+					openProcess,
 				}),
 			(opened) => opened.close(),
 		);
@@ -37,6 +34,8 @@ export default defineFacet((host, self) => {
 				// The machine part asks a kind's entry only for machines of its kind.
 				env: (machine, workspace, location, context) =>
 					connections.value.env(machine as SshHostId, workspace, location, context),
+				process: (machine, workspace, location, options, context) =>
+					connections.value.process(machine as SshHostId, workspace, location, options, context),
 			},
 		]);
 	});

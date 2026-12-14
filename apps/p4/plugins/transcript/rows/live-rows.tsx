@@ -1,51 +1,131 @@
-// The live tail's rows besides the streaming answer: a queued input (a pending message, its note below) and a run that
-// ended without an answer (a notice with its reason, and Pick a model where it ended for want of one), the thinking of a step in an opened activity, and an answer that
-// failed.
+// The live tail's rows besides the streaming answer: a queued input (a pending message, its note below; the reader's
+// own with Edit and Cancel) and a run that ended without an answer (a notice with its reason, and Pick a model where it
+// ended for want of one), and an answer that failed.
 
-import { Notice, Text } from "@earendil-works/elanor-react";
-import { inputAuthor } from "@earendil-works/p4/v1";
-import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
-import { use } from "react";
-import { answerOf, imagesOf, saidOf, textOf } from "../content.ts";
+import { Notice } from "@earendil-works/elanor-react";
+import type { PersonId } from "@earendil-works/p4/v1";
+import { inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
+import {
+	type AssistantMessage,
+	CloseIcon,
+	EditIcon,
+	type EntryRecord,
+	useAction,
+	useMe,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentProps, use } from "react";
+import { saidValue } from "../chips.tsx";
+import { imagesOf, saidOf, textOf } from "../content.ts";
+import { conversationDraft, useDraftStore } from "../draft.ts";
 import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
-import styles from "./rows.module.css";
-import { UserMessage } from "./user-row.tsx";
+import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
  * Queued input `item`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
- * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without his Edit beside the
- * reader's own, moved to ERNDL-981).
+ * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8). The reader's own, with Send,
+ * has Edit and Cancel (`OwnQueued`).
  */
 export function QueuedRow({ item }: { readonly item: number }) {
 	const labels = useMessageLabels();
 	const senders = use(SendersContext);
-	const inputs = useLiveSlice("queued").filter(
-		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
-	);
-	const at = inputs.findIndex((input) => input.id === item);
-	const queued = inputs[at];
+	const { withdraw } = useTranscript();
+	const me = useMe();
+	// Its own input and whether it shares the next one's note, each selected: another input queued or taken back
+	// renders this row only when that changes what it shows.
+	const queued = useLiveSelection("queued", (inputs) => shownInput(inputs, item));
+	const shared = useLiveSelection("queued", (inputs) => sharesNext(inputs, item));
 	if (queued === undefined) return null;
 	const { author, content, mentions } = saidOf(queued.entry, queued.content);
-	const next = inputs[at + 1];
-	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
-	return (
-		<UserMessage
-			// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
-			// plain input, placed as Durable's own `pi.user`.
-			sender={queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders)}
-			text={textOf(content)}
-			mentions={mentions}
-			images={<Images images={imagesOf(content)} />}
-			pending
-			footer={shared ? undefined : labels.queued(queued.mode)}
-		/>
-	);
+	const message = {
+		// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
+		// plain input, placed as Durable's own `pi.user`.
+		sender: queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders),
+		text: textOf(content),
+		mentions,
+		images: <Images images={imagesOf(content)} />,
+		pending: true,
+		footer: shared ? undefined : labels.queued(queued.mode),
+	};
+	if (message.sender.kind !== "reader" || withdraw === undefined || me?.kind !== "person")
+		return <UserMessage {...message} />;
+	return <OwnQueued message={message} item={item} person={me.person} withdraw={withdraw} />;
 }
+
+/** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
+type ShownInput = QueuedInput & { readonly mode: "steer" | "followUp" };
+
+/** Whether `input` is shown queued. */
+function isShown(input: QueuedInput): input is ShownInput {
+	return input.mode !== "write";
+}
+
+/** Queued input `item` among `inputs`, while it is shown: the inbox's own object, kept while unchanged. */
+function shownInput(inputs: readonly QueuedInput[], item: number): ShownInput | undefined {
+	const input = inputs.find((each) => each.id === item);
+	return input !== undefined && isShown(input) ? input : undefined;
+}
+
+/** Whether shown input `item` is followed by one queued the same way by the same sender (which carries the note). */
+function sharesNext(inputs: readonly QueuedInput[], item: number): boolean {
+	const shown = inputs.filter(isShown);
+	const at = shown.findIndex((input) => input.id === item);
+	const queued = shown[at];
+	const next = shown[at + 1];
+	if (queued === undefined || next === undefined || next.mode !== queued.mode) return false;
+	return sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));
+}
+
+/**
+ * The reader's own queued message `item` with Edit and Cancel, each taking it back through the feed's `withdraw`
+ * (only its sender may): Edit puts its words and mentions back into the composer's draft, before what is written
+ * there, and the focus in the field; Cancel drops it. Taken back, it leaves the queue (the view). One the run took
+ * meanwhile, or a Stop withdrew, is `gone`: nothing changes, and the composer says so above the field, as it says why
+ * a withdrawal failed.
+ */
+function OwnQueued(props: {
+	readonly message: Omit<ComponentProps<typeof UserMessage>, "actions">;
+	readonly item: number;
+	readonly person: PersonId;
+	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const { session, conversation } = useTranscript();
+	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
+	const { message, item, withdraw } = props;
+	const takeBack = async (kind: "edit" | "cancel") => {
+		const result = await action.run((ctx) => withdraw(item, ctx));
+		if (result.kind === "failed") draft.failed(result.error);
+		else if (result.value === "gone") draft.failed(t("queuedGone"));
+		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
+	};
+	const taking = action.pending;
+	const actions: readonly MessageAction[] = [
+		{
+			key: "edit",
+			label: t("editQueued"),
+			icon: <EditIcon />,
+			disabled: taking,
+			onPress: () => void takeBack("edit"),
+		},
+		{
+			key: "cancel",
+			label: t("cancelQueued"),
+			icon: <CloseIcon />,
+			disabled: taking,
+			onPress: () => void takeBack("cancel"),
+		},
+	];
+	return <UserMessage {...message} actions={actions} />;
+}
+
+const NO_MENTIONS: readonly SentMention[] = [];
 
 /**
  * The newest run that ended without an answer, with its reason; one that ended for want of a model offers Pick a model
@@ -97,10 +177,4 @@ function FailureNotice({
 			{detail === undefined ? null : <Notice.Detail>{detail}</Notice.Detail>}
 		</Notice.Root>
 	);
-}
-
-/** The thinking of a step that wrote no text. */
-export function ThoughtRow({ entry }: { readonly entry: EntryRecord }) {
-	const { thinking } = answerOf(entry.model![0] as AssistantMessage);
-	return <Text className={styles.thinking}>{thinking}</Text>;
 }

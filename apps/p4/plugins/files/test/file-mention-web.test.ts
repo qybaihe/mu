@@ -1,8 +1,13 @@
 // The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710), in the coding app's session frame on a
-// session working in a folder of the case's own, phone and desktop: `@` lists the folder's files by their paths
-// relative to it; a pick is sent as a chip, which in the transcript opens the Files pane beside the conversation at the
-// file (`OpenAt`'s `side`), and in the session's own view (no side pane) shows as a chip that is no button; a burst of
-// typing runs one search for the query it settles on, not one per keystroke.
+// session working in a folder of the case's own, what the transcript and a real browser need: a pick sent as a chip,
+// which in the transcript opens the File pane beside the conversation at the file (`OpenAt`'s `side`; phone), and in
+// the session's own view (no side pane) shows as a chip that is no button. A path an answer wrote (a code span with a
+// line after it, a link's target, a `file://` address in the text) is a file's chip once the machine has the file, and
+// opens it in the File pane; a path naming nothing stays as written. A folder's chip, sent, opens the Files pane at the
+// folder (phone); on the start screen at Global, a workspace's chip adds the workspace, so its folder's files and the
+// models a new session there gets are listed too. On page stand-ins (`file-mention-web.test.tsx`, ERNDL-1768): one
+// search for a burst of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its
+// folder as a scope.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -10,48 +15,71 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
 	ids,
+	owner as machineOwner,
 	type OpenedPage,
 	openPage,
+	owner,
 	PHONE,
 	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	thingsStore,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { address } from "../../coding/test/area-world.ts";
-import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { at, pathTo } from "../../things/test/test-app-page.ts";
-import { FilesPane } from "../contract.web.ts";
+import { address } from "../../../test/coding-area.ts";
+import { at, pathTo } from "../../../test/page-tools.ts";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { starterOpensWith } from "../../../test/starter-coding.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { FilePane, FilesPane } from "../contract.web.ts";
 
-/** A page on a session working in `dir`, which holds `src/app.ts` and `zqabc.txt`, opened on the session. */
+/** The answer writer: it appends an answer to the session's conversation. */
+const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
+
+/**
+ * A page on a session working in `dir` (a project's folder), which holds `src/app.ts` and `zqabc.txt`, opened on the
+ * session or on the start screen at Global (`field`: its composer's).
+ */
 type MentionWorld = {
 	readonly page: OpenedPage;
 	readonly path: readonly WorkspaceId[];
 	readonly device: MachineId;
 	readonly dir: string;
+	readonly field: string;
 	close(): Promise<void>;
 };
 
-/** The world at `viewport`, its page on the session. */
-async function mentionWorld(viewport: Viewport): Promise<MentionWorld> {
+/** Where a world's page opens: the session, or the start screen at Global (no session there yet). */
+type Opened = "session" | "global";
+
+/** The composers' fields, by where the page opens. */
+const FIELDS: Readonly<Record<Opened, string>> = {
+	session: "[data-coding-session] [data-message]",
+	global: "[data-coding-start-composer] [data-message]",
+};
+
+/** The page's address, by where it opens. */
+function addressOf(opened: Opened, path: readonly WorkspaceId[]): string {
+	switch (opened) {
+		case "session":
+			return address(path);
+		case "global":
+			return `/-/~new/${path[0]}?app=pi.coding.app`;
+	}
+}
+
+/** The world at `viewport`, its page on the session or the start screen at Global. */
+async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Promise<MentionWorld> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
@@ -59,12 +87,12 @@ async function mentionWorld(viewport: Viewport): Promise<MentionWorld> {
 	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
 	const page = await openPage(
 		{
-			plugins: [TEST_MODEL_PROVIDER],
+			plugins: [TEST_MODEL_PROVIDER, ANSWER],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
 					// This device's one thing is a machine.
 					made.device = (await until(
@@ -79,18 +107,20 @@ async function mentionWorld(viewport: Viewport): Promise<MentionWorld> {
 					const location = { machine: made.device, folder: dir };
 					const session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
 					made.path = [pi, project, session];
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),
 		},
 		context,
 	);
-	await page.open(address(made.path));
-	await page.browser.wait(`document.querySelector("[data-coding-session] [data-message]") !== null`);
+	const field = FIELDS[opened];
+	await page.open(addressOf(opened, made.path));
+	await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 	return {
 		page,
 		...made,
 		dir,
+		field,
 		close: async () => {
 			await page.close(context);
 			await rm(dir, { recursive: true, force: true });
@@ -119,40 +149,13 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
-describe("a file mention", { skip: BROWSER_SKIP }, () => {
-	it("runs one search per settled query, not one per keystroke", async () => {
-		const w = await mentionWorld(DESKTOP);
-		try {
-			const { browser } = w.page;
-			// Every frame the page sends naming the burst's letters: a search's call names its query.
-			await browser.evaluate(`(() => {
-				window.searches = 0;
-				const send = WebSocket.prototype.send;
-				WebSocket.prototype.send = function (data) {
-					const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.buffer ?? data);
-					if (new TextDecoder().decode(bytes).includes("zq")) window.searches += 1;
-					return send.call(this, data);
-				};
-			})()`);
-			// The list answers once first, so Files is held and live before the burst: each keystroke could search.
-			await browser.type("[data-coding-session] [data-message]", "@");
-			await browser.wait(
-				`document.querySelector("[data-suggestions]:not([data-stale]) [data-suggestion]") !== null`,
-			);
-			await browser.evaluate("window.searches = 0");
-			for (const letter of ["z", "q", "a", "b", "c"]) await browser.call("Input.insertText", { text: letter });
-			await browser.wait(
-				`document.querySelector('[data-suggestions]:not([data-stale]) [data-suggestion="zqabc.txt"]') !== null`,
-			);
-			assert.equal(await browser.evaluate<number>("window.searches"), 1, "one search for the settled query");
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
+/** The phone's look: the runs whose desktop twin moved to page stand-ins. */
+const PHONE_LOOK = LOOKS[1]!;
 
-	for (const look of LOOKS)
-		it(`is picked from the folder's files, sent as a chip, and opens the file in the Files pane (${look.name})`, async () => {
+describe("a file mention", { skip: BROWSER_SKIP }, () => {
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	for (const look of [PHONE_LOOK])
+		it(`is picked from the folder's files, sent as a chip, and opens the file in the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
 			try {
 				const { browser } = w.page;
@@ -165,7 +168,7 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.text(chip), "@src/app.ts");
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
-				const piece = ["~side", FilesPane.part, w.device, ...file.split("/").filter(Boolean)];
+				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
 				await at(w.page, address(w.path, piece));
 				await browser.wait(
 					`document.querySelector("[data-files-text]")?.textContent.includes("export const app") === true`,
@@ -205,4 +208,109 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+/** Whether suggestion `label` is shown, answering the current query. */
+const shown = (label: string) =>
+	`document.querySelector(${JSON.stringify(`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`)}) !== null`;
+
+/** Types `text` at the field's caret: focused where it is (a press would aim at a box that may still move). */
+async function typeIn(w: MentionWorld, text: string): Promise<void> {
+	await w.page.browser.evaluate(`document.querySelector(${JSON.stringify(w.field)}).focus()`);
+	await w.page.browser.call("Input.insertText", { text });
+}
+
+describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	for (const look of [PHONE_LOOK])
+		it(`sent, opens the Files pane at the folder, not the File pane (${look.name})`, async () => {
+			const w = await mentionWorld(look.viewport);
+			try {
+				const { browser } = w.page;
+				await typeIn(w, "see @src/");
+				await pick(w, "src/");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"]`)})?.textContent === "@src/"`,
+				);
+				await browser.click("[data-composer-send]");
+				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
+				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+				await browser.click(chip);
+				const folder = join(w.dir, "src");
+				const piece = ["~side", FilesPane.part, w.device, ...folder.split("/").filter(Boolean)];
+				await at(w.page, address(w.path, piece));
+				await browser.wait(`document.querySelector(${JSON.stringify(`[data-files-path="${folder}"]`)}) !== null`);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
+describe("a workspace's chip on the start screen", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS)
+		it(`adds the workspace: its files and its models are listed too (${look.name})`, async () => {
+			// At Global, where a new session would work in This device's home: "work in @webshop" makes `@` look in
+			// webshop's folder and at the models a new session there gets (a provider of webshop's own).
+			const w = await mentionWorld(look.viewport, "global");
+			try {
+				const { browser } = w.page;
+				const by = await owner(w.page.server, context);
+				await testModelProvider(w.page.server, { workspace: w.path[1]!, by, name: "Webshop models" }, context);
+				await typeIn(w, "work in @webshop");
+				await pick(w, "webshop");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.mentions.workspace"]`)}) !== null`,
+				);
+				await typeIn(w, " and see @zqabc");
+				await browser.wait(shown(`${w.dir}/zqabc.txt`));
+				await typeIn(w, " with @faux");
+				await browser.wait(shown("faux-1"));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
+describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
+	/** The answer's file chips. */
+	const CHIPS = '[data-transcript-answer="final"] [data-mention-type="pi.files.file"]';
+
+	for (const look of LOOKS)
+		it(`is the file's chip once the machine has it, opening it in the File pane; else as written (${look.name})`, async () => {
+			const w = await mentionWorld(look.viewport);
+			try {
+				const { browser } = w.page;
+				const session = sessionOf(w.path.at(-1)!);
+				const text = `Changed \`src/app.ts:1\`, see [the notes](zqabc.txt) and file://${w.dir}/zqabc.txt, not \`gone.txt\`.`;
+				await w.page.server.host.root(
+					async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text }, ctx),
+					context,
+				);
+				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 3`);
+				assert.deepEqual(
+					await browser.evaluate<string[]>(
+						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.textContent)`,
+					),
+					["@src/app.ts:1", "@the notes", `@${w.dir}/zqabc.txt`],
+				);
+				assert.equal(
+					await browser.text('[data-transcript-answer="final"] code'),
+					"gone.txt",
+					"a path naming nothing stays as written",
+				);
+				const chip = '[data-transcript-answer="final"] [data-mention-open="pi.files.file"]';
+				await browser.click(chip);
+				const file = join(w.dir, "src", "app.ts");
+				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
+				await at(w.page, address(w.path, piece));
+				await browser.wait(
+					`document.querySelector("[data-files-text]")?.textContent.includes("export const app") === true`,
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
 });

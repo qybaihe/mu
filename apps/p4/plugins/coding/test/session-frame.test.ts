@@ -10,21 +10,23 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
-	ReadAt,
+	type P4Principal,
 	type SessionId,
-	type SessionSummary,
-	SessionWorkspace,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { ReadAt, type SessionSummary, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, within } from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { attributeValues, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { eventually, within } from "../../../test/until.ts";
-import { frames } from "../../transcript/test/page-tools.ts";
-import { type CodingWorld, codingWorld } from "./world.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
+import { frames } from "../../../test/transcript-page.ts";
+import { eventually } from "../../../test/until.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
 
@@ -86,11 +88,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
 			// Every plugin's items in plugin order, then the gear at the row's end.
 			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
-			assert.deepEqual(
-				await browser.evaluate(
-					`[...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))`,
-				),
-				["first", "second", "gear"],
+			// The items once the main conversation is known (they get it), which may follow the transcript's first draw.
+			await browser.wait(
+				`JSON.stringify([...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))) === ${JSON.stringify(JSON.stringify(["first", "second", "gear"]))}`,
 			);
 			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
@@ -198,6 +198,40 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`document.body.textContent.includes("A newer answer.")`);
 			await readMarkIs(w, 2_000_000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("draws the main conversation A names, a moved one with never a frame of the root's (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const writer = (ctx: Ctx<P4Principal>) => ctx.get(TranscriptAnswer, { session: w.deployFix });
+			const branch = await w.page.server.host.root(async (ctx) => {
+				const answer = await writer(ctx);
+				await answer.answer({ text: "On the root." }, ctx);
+				const made = await answer.branch({}, ctx);
+				await answer.answer({ text: "On the moved main.", conversation: made }, ctx);
+				return made;
+			}, context);
+			// The branch made main on A, as a switch of the session's tree will.
+			await asAgents(
+				w.page.server.host,
+				w.deployFix,
+				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
+				context,
+			);
+			await recordAttribute(w.page, "data-transcript");
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(`document.body.textContent.includes("On the moved main.")`);
+			assert.deepEqual(
+				await attributeValues(w.page, "data-transcript"),
+				[branch],
+				"the moved main drawn, never the root's transcript",
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

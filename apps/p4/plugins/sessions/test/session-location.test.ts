@@ -13,16 +13,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	MAIN_CONVERSATION,
-	MachineV1,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -33,17 +25,20 @@ import {
 	owner,
 	PHONE,
 	person,
+	ROOT_CONVERSATION,
 	SHOTS,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
+import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
 /** The read-only line under the session's title (a reader without Configure). */
 const LINE = "[data-sessions-where]";
 
 /** The picker's line under the session's title (Configure). */
-const PICKER = "[data-coding-session-header] [data-sessions-location]";
+const PICKER = "[data-title-bar] [data-sessions-location]";
 
 /** A phone's and a desktop's widths for the shots. */
 const NARROW: Viewport = { ...PHONE, width: 400 };
@@ -98,7 +93,7 @@ async function stored(server: OpenedPage["server"], session: WorkspaceId) {
 	return {
 		agentThing: row!.agentThing,
 		location: row!.location?.folder,
-		main: own.find(({ conversation }) => conversation === MAIN_CONVERSATION)?.location?.folder,
+		main: own.find(({ conversation }) => conversation === ROOT_CONVERSATION)?.location?.folder,
 	};
 }
 
@@ -168,7 +163,7 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 			const { agentThing } = await stored(page.server, session);
 			const agents = await page.server.host.get(AgentStore, {}, context);
 			const elsewhere = { machine, folder: ids.folder(join(page.server.home, "elsewhere")) };
-			await agents.moveLocation({ agentThing, conversation: MAIN_CONVERSATION, location: elsewhere }, context);
+			await agents.moveLocation({ agentThing, conversation: ROOT_CONVERSATION, location: elsewhere }, context);
 			await reads(page, PICKER, "~/elsewhere");
 		});
 	});

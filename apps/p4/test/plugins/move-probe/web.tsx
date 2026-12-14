@@ -2,22 +2,22 @@
 // address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
 // when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
 // and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, `w=` itself a drop target above them, with buttons
-// dropping one row on another without a pointer). A move option for `pi.things.plain` workspaces when
+// dropping one row on another without a pointer). A move option for places (the places test plugin's) when
 // `option=on` (`MoveOptions`): its line (`probeStep`), on at first, and its step's runs shown; its texts (its server's
 // stored choices in a report). Test code: plain elements.
 
-import { defineFacet, type KindName, Plain, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	moveOption,
 	PageRoot,
 	useMoveDrop,
 	useRoute,
-	useWatch,
 	useWorkspace,
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { Place } from "../../../src/api/v1/testing/places/contract.ts";
 import { messages } from "./messages.ts";
 import { moveProbePlugin } from "./plugin.ts";
 
@@ -28,7 +28,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MoveProbe);
 	self.contribute(Translations, messages.translations);
 	moveOption(self, {
-		kinds: [Plain.name],
+		kinds: [Place.name],
 		offer: async ({ to }) =>
 			new URLSearchParams(location.search).get("option") === "on"
 				? {
@@ -72,7 +72,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 			{open ? (
 				<MoveDialog
 					moving="workspace"
-					kind={(query.get("kind") ?? "pi.things.plain") as KindName}
+					kind={(query.get("kind") ?? Place.name) as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}
 					parent={w}
@@ -84,11 +84,14 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 	);
 }
 
+/** What the tree reads of its workspace: its info and the level below. */
+const LEVEL = ["info", "children"] as const;
+
 /** The workspaces right below `w` as drag sources and drop targets, and pointer-free drops. */
 function Tree({ w }: { readonly w: WorkspaceId }) {
-	const held = useWorkspace(w);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+	const held = useWorkspace(w, LEVEL);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const children = held.kind === "ready" ? held.held.data.children : undefined;
 	const moves = useMoveDrop();
 	const drag = useWorkspaceDrag((item, target) => {
 		// Told at once, before the drop's reads: a test sees the drop itself.

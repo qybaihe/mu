@@ -18,7 +18,6 @@ import type {
 	ToolExecutionMode,
 } from "@earendil-works/pi-agent-core";
 import type {
-	AnyModel,
 	Api,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
@@ -69,6 +68,7 @@ import type { McpServerConfig, McpServerRegistry, RegisteredMcpServer } from "..
 import type { CustomMessage } from "../messages.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import type { ScopedModel } from "../model-resolver.ts";
+import type { ProviderModelConfig } from "../provider-composer.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,
@@ -105,7 +105,11 @@ import type {
 import type { ModelRoute, ModelRouteRequest, VirtualModelDefinition } from "../virtual-models.ts";
 
 export type { ExecOptions, ExecResult } from "../exec.ts";
-export type { BuildSystemPromptOptions, NormalizedBuildSystemPromptOptions } from "../system-prompt.ts";
+export type {
+	BuildSystemPromptOptions,
+	NormalizedBuildSystemPromptOptions,
+	SystemPromptModel,
+} from "../system-prompt.ts";
 export type { AgentToolResult, AgentToolUpdateCallback, ToolExecutionMode };
 export type { AppKeybinding, KeybindingsManager } from "../keybindings.ts";
 
@@ -577,6 +581,19 @@ export interface ToolNamespace {
 	instructions?: string;
 }
 
+/**
+ * A namespace whose tools are still coming, such as the tools of an MCP server that is still connecting
+ * (see {@link ExtensionAPI.registerPendingNamespace}).
+ */
+export interface PendingNamespace {
+	namespace: ToolNamespace;
+	/**
+	 * Settles when the namespace stops being pending: resolves once its tools are registered, rejects with why they
+	 * will not come (a server that failed to connect).
+	 */
+	ready: Promise<void>;
+}
+
 /** The tools of a session as {@link ToolDefinition.prepareLoadout} sees them. */
 export interface ToolLoadout {
 	/** Tools declared to the model (the active tools), in order, with their original descriptions. */
@@ -646,6 +663,8 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 	 * may name them, where a word refers to a tool or namespace whose name it contains, so words may
 	 * over-match. Extensions that register tools late, such as MCP servers that are still connecting,
 	 * use it from their `tool_call` handler to finish registering those tools before the call runs.
+	 * A tool that waits for pending namespaces ({@link ExtensionAPI.getPendingNamespaces}) itself, as
+	 * `codemode` does, returns `[]`.
 	 */
 	reachesTools?: (input: Record<string, unknown>) => "all" | readonly string[];
 
@@ -1852,6 +1871,18 @@ export interface ExtensionAPI {
 	/** Get all configured tools with parameter schema, prompt guidelines, exposure, and source metadata. */
 	getAllTools(): ToolInfo[];
 
+	/**
+	 * Declare a namespace whose tools are still coming, until `ready` settles, for example the tools of an MCP server
+	 * on its first connect: `ready` resolves once the tools are registered, or rejects with why they will not come. The
+	 * tools must be named `<namespace.name>__<tool>`. The `codemode` section lists the namespace as connecting while
+	 * none of its tools are there, and a codemode script may call its tools before they are registered: the call waits
+	 * for them, a minute at most. Declaring a name again replaces the earlier declaration.
+	 */
+	registerPendingNamespace(namespace: ToolNamespace, ready: Promise<unknown>): void;
+
+	/** The namespaces declared with {@link registerPendingNamespace} that are still pending. */
+	getPendingNamespaces(): PendingNamespace[];
+
 	/** Get a copy of the effective settings (global and project settings merged, with overrides). */
 	getSettings(): Settings;
 
@@ -2070,64 +2101,12 @@ export interface ProviderConfig {
 	};
 }
 
-interface ProviderModelConfigBase {
-	/** Model ID. */
-	id: string;
-	/** Display name. */
-	name: string;
-	/** API type override for this model. */
-	api?: string;
-	/** API endpoint URL override for this model. */
-	baseUrl?: string;
-	/** Supported input types. */
-	input: ("text" | "image")[];
-	/** Provider input limits and cache-safe image preprocessing metadata. */
-	inputLimits?: AnyModel["inputLimits"];
-	/** Per-million-token cost rates and optional request-wide input pricing tiers. */
-	cost: AnyModel["cost"];
-	/** Custom headers for this model. */
-	headers?: Record<string, string>;
-	/** Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0. */
-	rank?: number;
-	/** Short note that model lists show next to the model and search. */
-	label?: string;
-}
-
-/** Chat model configuration. Omitted `type` is normalized to `"chat"`. */
-export interface ProviderChatModelConfig extends ProviderModelConfigBase {
-	type?: "chat";
-	api?: Api;
-	/** Whether the model supports extended thinking. */
-	reasoning: boolean;
-	/** Maps pi thinking levels to provider/model-specific values; null marks a level unsupported. */
-	thinkingLevelMap?: Model<Api>["thinkingLevelMap"];
-	/** Best-effort prompt cache lifetime in seconds per retention tier. Unset disables cache warming. */
-	promptCache?: Model<Api>["promptCache"];
-	/** Maximum context window size in tokens. */
-	contextWindow: number;
-	/** Maximum output tokens. */
-	maxTokens: number;
-	samplingParams?: Record<string, unknown>;
-	/** OpenAI compatibility settings. */
-	compat?: Model<Api>["compat"];
-}
-
-/** Image-generation model configuration. */
-export interface ProviderImageModelConfig extends ProviderModelConfigBase {
-	type: "image";
-	api?: ImageApi;
-	output: ("text" | "image")[];
-}
-
-/** Structured classifier model configuration. */
-export interface ProviderClassifierModelConfig extends ProviderModelConfigBase {
-	type: "classifier";
-	api?: ClassifierApi;
-	contextWindow: number;
-}
-
-/** Configuration for a model within a provider. */
-export type ProviderModelConfig = ProviderChatModelConfig | ProviderImageModelConfig | ProviderClassifierModelConfig;
+export type {
+	ProviderChatModelConfig,
+	ProviderClassifierModelConfig,
+	ProviderImageModelConfig,
+	ProviderModelConfig,
+} from "../provider-composer.ts";
 
 /** Extension factory function type. Supports both sync and async initialization. */
 export type ExtensionFactory = (pi: ExtensionAPI) => void | Promise<void>;
@@ -2276,6 +2255,8 @@ export interface ExtensionRuntimeState {
 	unregisterProvider: (name: string, extensionPath?: string) => void;
 	/** Servers registered with `pi.registerMcpServer()`. */
 	mcpServers: McpServerRegistry;
+	/** Namespaces declared with `pi.registerPendingNamespace()` that are still pending, by name. */
+	pendingNamespaces: Map<string, PendingNamespace>;
 	registerVirtualModel: (definition: VirtualModelDefinition, extensionPath?: string) => void;
 	unregisterVirtualModel: (provider: string, id: string) => void;
 }

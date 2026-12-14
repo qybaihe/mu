@@ -18,7 +18,12 @@ import type { ExecOptions } from "../exec.ts";
 import { execCommand } from "../exec.ts";
 import { type McpServerConfig, McpServerRegistry, validateMcpServerConfig } from "../mcp-servers.ts";
 import { readPiManifest } from "../pi-manifest.ts";
-import { createSyntheticSourceInfo, getSyntheticPathSource, isSyntheticPath } from "../source-info.ts";
+import {
+	createSyntheticSourceInfo,
+	getResourcePathKey,
+	getSyntheticPathSource,
+	isSyntheticPath,
+} from "../source-info.ts";
 import { time } from "../timings.ts";
 import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-models.ts";
 import type {
@@ -33,10 +38,12 @@ import type {
 	MarkdownTransformer,
 	MarkdownTransformerOptions,
 	MessageRenderer,
+	PendingNamespace,
 	ProviderConfig,
 	RegisteredCommand,
 	ToolCallHandlerOptions,
 	ToolDefinition,
+	ToolNamespace,
 	ToolRendererResolver,
 	UsageRecord,
 } from "./types.ts";
@@ -198,6 +205,7 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		pendingProviderRegistrations: [],
 		pendingNativeProviderRegistrations: [],
 		mcpServers: new McpServerRegistry(),
+		pendingNamespaces: new Map(),
 		pendingVirtualModelRegistrations: [],
 		createContext: notInitialized,
 		assertActive,
@@ -448,6 +456,23 @@ function createExtensionAPI(
 			return runtime.getAllTools();
 		},
 
+		registerPendingNamespace(namespace: ToolNamespace, ready: Promise<unknown>) {
+			assertActive();
+			const entry: PendingNamespace = { namespace, ready: ready.then(() => undefined) };
+			runtime.pendingNamespaces.set(namespace.name, entry);
+			// A later declaration of the name replaced this one; its end is the later one's. Readers see a failure.
+			const end = () => {
+				if (runtime.pendingNamespaces.get(namespace.name) === entry)
+					runtime.pendingNamespaces.delete(namespace.name);
+			};
+			entry.ready.then(end, end);
+		},
+
+		getPendingNamespaces() {
+			assertActive();
+			return [...runtime.pendingNamespaces.values()];
+		},
+
 		getSettings() {
 			assertActive();
 			return runtime.getSettings();
@@ -677,7 +702,7 @@ async function loadExtension(
 	runtime: ExtensionRuntime,
 	cacheToken?: ExtensionCacheToken,
 ): Promise<{ extension: Extension | null; error: string | null }> {
-	const resolvedPath = resolvePath(extensionPath, cwd, { normalizeUnicodeSpaces: true });
+	const resolvedPath = resolvePath(extensionPath, cwd);
 
 	try {
 		const factory = await loadExtensionModule(resolvedPath, cacheToken);
@@ -877,9 +902,9 @@ export async function discoverAndLoadExtensions(
 
 	const addPaths = (paths: string[]) => {
 		for (const p of paths) {
-			const resolved = path.resolve(p);
-			if (!seen.has(resolved)) {
-				seen.add(resolved);
+			const pathKey = getResourcePathKey(p);
+			if (!seen.has(pathKey)) {
+				seen.add(pathKey);
 				allPaths.push(p);
 			}
 		}
@@ -895,7 +920,7 @@ export async function discoverAndLoadExtensions(
 
 	// 3. Explicitly configured paths
 	for (const p of configuredPaths) {
-		const resolved = resolvePath(p, resolvedCwd, { normalizeUnicodeSpaces: true });
+		const resolved = resolvePath(p, resolvedCwd);
 		if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
 			// Check for package.json with pi manifest or index.ts
 			const entries = resolveExtensionEntries(resolved);

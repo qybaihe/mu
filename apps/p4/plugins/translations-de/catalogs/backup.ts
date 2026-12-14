@@ -1,0 +1,90 @@
+// German catalog for pi.backup.
+
+import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/backup";
+
+/** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How the time of day shows, heute and gestern. */
+const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+
+export const catalog = {
+	namespace: "pi.backup",
+	locale: "de",
+	messages: {
+		plugin: "Sicherung",
+		kindTitle: "Sicherung",
+		tickManage: "Verwalten",
+		enabled: "Dieses Pi sichern",
+		where: "Speicherort der Sicherungen",
+		newPlace:
+			"Ein anderer Ordner oder Rechner ist eine neue Sicherung: Jede Sitzung wird vollständig dorthin hochgeladen.",
+		chooseTarget: "Auswählen",
+		otherTarget: (type: string) => `Ein Ziel vom Typ ${type}`,
+		clear: "Entfernen",
+		serverStore: "Die Daten dieses Pi",
+		notYet: "Noch nicht gesichert",
+		sessions: "Sitzungen",
+		synced: "Gesichert",
+		retrying: "Erneuter Versuch",
+		paused: "Pausiert",
+		stopped: "Angehalten",
+		uploading: "Wird hochgeladen",
+		retryingWhy: (error: string) => `Erneuter Versuch: ${error}`,
+		pausedOff: "Pausiert: Sicherung ist ausgeschaltet",
+		pausedNoTarget: "Pausiert: Kein Speicherort gewählt",
+		stoppedWhy: (error: string) => `Angehalten: ${error}`,
+		since: (at: number) => `Seit ${formatTime(at, WHEN)}`,
+		more: "Weitere Sitzungen",
+		aSession: "Eine Sitzung",
+		noSession: "Diese Sitzung existiert nicht mehr.",
+		folder: "Ein Ordner",
+		radius: "Dein Radius-Konto",
+		useRadius: "In deinem Radius-Konto sichern",
+		restoreTitle: "Ein Pi wiederherstellen",
+		restoreWhy: "Hol eines deiner Pis aus seiner Sicherung zurück.",
+		restoreFolder: "Ein Ordner",
+		restoreWhose: "Wessen Sicherung?",
+		restoreNone: "Dort liegt keine Sicherung eines Pi.",
+		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
+			`${name} · ${
+				at === null
+					? "letzte Sicherung unbekannt"
+					: days <= 0
+						? `zuletzt gesichert heute ${formatTime(at, CLOCK)}`
+						: days === 1
+							? `zuletzt gesichert gestern ${formatTime(at, CLOCK)}`
+							: `zuletzt gesichert ${formatTime(at, WHEN)}`
+			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
+		restoreUnnamed: "Ein Pi",
+		restoreBack: "Zurück",
+		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
+		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
+		radiusOtherOrganization:
+			"Dieses Pi ist bei einer anderen Radius-Organisation angemeldet als der, in der seine Sicherungen liegen.",
+		noTargetType: (type: string) => `Hier gibt es kein Sicherungsziel vom Typ ${type}.`,
+		badTargetSettings: (reason: string) => `Diese Einstellungen passen nicht zum Sicherungsziel: ${reason}`,
+		machineUnavailable: "Der Rechner dieses Ordners ist momentan nicht erreichbar.",
+		folderMissing: (path: string) =>
+			`Der Ordner ${path} ist derzeit nicht vorhanden (Laufwerk oder Freigabe nicht verbunden?).`,
+		notAFolder: (path: string) => `${path} ist kein Ordner.`,
+		noAccess: (path: string) => `Pi darf nicht in ${path} schreiben.`,
+		notAbsolute: (path: string) => `${path} ist kein vollständiger Pfad: Beginne an der Wurzel des Dateisystems.`,
+		insidePiData: "Eine Sicherung darf nicht in Pis eigenem Datenordner liegen.",
+		noTarget: "Wähle zuerst einen Speicherort für Sicherungen.",
+		notNewPi: "Dieses Pi ist nicht neu: Eine Wiederherstellung würde seine Daten ersetzen.",
+		noBackupThere: (device: string) => `Hier liegt keine Sicherung von ${device}.`,
+		restoring: "Eine Wiederherstellung läuft bereits.",
+		uploadFailed: "Das Hochladen ist fehlgeschlagen.",
+		stoppedDiverged:
+			"Ein anderes Pi hat diese Sitzung zuerst fortgesetzt: Der Verlauf der Sicherung ist nicht der dieser Sitzung.",
+		stoppedBehind: "Dieser Sitzung fehlen Änderungen, die ihre Sicherung schon enthält.",
+		stoppedRefused: "Das Sicherungsziel hat ein Hochladen abgelehnt.",
+		invalidTarget: "Das Sicherungsziel ist nicht nutzbar, bis du es änderst.",
+		catchUpFailed:
+			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
+		notSupervised:
+			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (p4 server). Starte es mit p4 start und stelle dann wieder her.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

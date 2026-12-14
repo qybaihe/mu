@@ -21,13 +21,12 @@ export const CardKind = chromeKindsPlugin.thing("card", {
 	make: { atLeast: "editor" },
 	implements: ShapeV1,
 	version: 1,
-	views: [chromeKindsPlugin.view("front"), chromeKindsPlugin.view("poster")],
 	ticks: {},
 });
 
 /**
  * A tag: a kind with no view of its own and no interface, so it opens in its Settings face; everyone is given Use, so a
- * person is let in and What is here opens it (a bare row would offer only Share).
+ * person is let in and a place's Settings opens it (a bare row would offer only Share).
  */
 export const TagKind = chromeKindsPlugin.thing("tag", {
 	make: { atLeast: "editor" },

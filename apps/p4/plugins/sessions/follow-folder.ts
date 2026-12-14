@@ -13,27 +13,31 @@ import {
 	forbidden,
 	type Host,
 	type KindName,
-	type Location,
-	MAIN_CONVERSATION,
-	Machines,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
 	type ThingId,
 	ThingsList,
+	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
 	kinds: [SessionWorkspace.name],
 	offer: async ({ workspace, to, host }: MoveOfferArgs, context: Context) => {
-		const defaults = await nearest(host, to, SessionDefaultsKind.name, context);
-		const agent = await nearest(host, workspace, AgentKind.name, context);
+		// Independent lookups, side by side: one round trip, not two in a row.
+		const [defaults, agent] = await Promise.all([
+			nearest(host, to, SessionDefaultsKind.name, context),
+			nearest(host, workspace, AgentKind.name, context),
+		]);
 		if (defaults === undefined || agent === undefined) return undefined;
 		const location = await held(
 			host,
@@ -55,7 +59,9 @@ export const followFolder: MoveOption = {
 				const own = ref.location.value;
 				// A's own choices are sent only while followed: one look, then let go.
 				const listed = await ref.settings.watch(context);
-				const main = listed.value.rows.find(({ conversation }) => conversation === MAIN_CONVERSATION);
+				// A's answer of its main conversation (it has one once its row is read).
+				const key = await until(ref.main, (value) => value !== null, context);
+				const main = listed.value.rows.find(({ conversation }) => conversation === key);
 				await listed.stop();
 				return [own, main?.location ?? own];
 			},
@@ -85,8 +91,9 @@ export const followFolder: MoveOption = {
 								message: messages.message("mayNotConfigure"),
 							});
 						}
-						await configured.moveLocation({ location }, ctx);
-						await configured.moveLocation({ conversation: MAIN_CONVERSATION, location }, ctx);
+						// A's answer of its main conversation (it has one once its row is read).
+						const main = (await until(configured.main, (key) => key !== null, ctx))!;
+						await moveWork(configured, main, location, ctx);
 					},
 					ctx,
 				),

@@ -19,9 +19,8 @@
 import {
 	agentKind,
 	agentTool,
-	BACKGROUND_CONTEXT,
 	type Context,
-	reportError,
+	type Provider,
 	type SessionId,
 	type TableItem,
 	withCancel,
@@ -30,27 +29,26 @@ import {
 	createModels,
 	type ExecutionEnv,
 	type Extension,
-	type HarnessEffects,
-	type HarnessLocation,
-	type HarnessPart,
-	type HarnessTool,
-	type HeldThing,
-	type Holding,
-	type InterfaceHarness,
-	interfaceSlot,
-	type KindPart,
-	type KindToolsEntry,
 	type Models,
 	type PromptSection,
-	type Provider,
 	type Registry,
-	type SessionObjects,
-	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
+import type { Holding } from "./contract.worker.ts";
 import { GivenWaits } from "./given-waits.ts";
+import type {
+	HarnessEffects,
+	HarnessLocation,
+	HarnessPart,
+	HarnessTool,
+	HeldThing,
+	SessionObjects,
+} from "./harness-part.ts";
 import { installedTool } from "./installed-tool.ts";
-import { Installs, type Own } from "./installs.ts";
+import { Installs, type Own, type Source } from "./installs.ts";
 import { pairState } from "./pair.ts";
+import { NO_REFUSALS, Reports } from "./reports.ts";
+import { type InterfaceHarness, interfaceSlot, type KindPart, type ThingHarness } from "./thing-harness.ts";
+import type { KindToolsEntry } from "./thing-tools.ts";
 import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 
@@ -130,6 +128,7 @@ type Given = {
 /** What a slot's extension is built from. */
 type Built = {
 	readonly namespace: Extension["namespace"];
+	readonly namespaces: Extension["namespaces"];
 	readonly tools: readonly HarnessTool[];
 	readonly hooks: Extension["hooks"];
 	readonly tasks: HarnessPart["tasks"];
@@ -189,7 +188,6 @@ const NO_TOOLS: readonly HarnessTool[] = Object.freeze([]);
 /** The agent's registry, models and environments over what it holds and the kinds' tools. */
 export class AgentParts {
 	readonly #installs: Installs;
-	readonly #session: SessionId;
 	readonly #effects: HarnessEffects;
 	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
@@ -228,8 +226,8 @@ export class AgentParts {
 	#providers: readonly (readonly [string, readonly Provider[]])[] = [];
 	/** The tools waiting for a thing to be given (`SessionObjects.given`). */
 	readonly #waits: GivenWaits;
-	/** What was reported already (`<key>:<why>`), so a kind that stays broken is reported once. */
-	readonly #reported = new Set<string>();
+	/** What was reported per slot and has not worked since (`reports.ts`). */
+	readonly #reports: Reports;
 
 	/**
 	 * The agent's parts for the session, kept in `options.registry` (the one Durable opened with), with its own and its
@@ -237,14 +235,15 @@ export class AgentParts {
 	 */
 	constructor(options: AgentPartsOptions, context: Context) {
 		const { registry, own, plugins } = options;
-		this.#session = options.session;
+		this.#reports = new Reports(options.session);
 		this.#effects = options.effects;
 		this.#composed = options.composed;
 		this.#waits = new GivenWaits(options.readyMs);
 		this.#context = context;
-		this.#installs = new Installs(registry, own, (source, name, why, error) =>
-			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
-		);
+		this.#installs = new Installs(registry, own, {
+			failed: (source, name, why, error) => this.#reports.failed(slotKey(source, name), why, error),
+			worked: (source, name, why) => this.#reports.worked(slotKey(source, name), why),
+		});
 		this.#installs.change("own", new Map(own.before.map((extension) => [extension.name, extension])));
 		this.plugins(plugins);
 		this.#installs.change("own", new Map(own.after.map((extension) => [extension.name, extension])));
@@ -277,10 +276,13 @@ export class AgentParts {
 				continue;
 			try {
 				const env = await given.result.env(location, context);
-				if (env !== undefined && current()) return env;
+				// A give replaced meanwhile answers for nothing: its success clears no failure of the current one.
+				if (!current()) continue;
+				this.#reports.worked(kind, "env");
+				if (env !== undefined) return env;
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
-				if (current()) this.#report(kind, "env", error);
+				if (current()) this.#reports.failed(kind, "env", error);
 			}
 		}
 		return undefined;
@@ -292,7 +294,11 @@ export class AgentParts {
 	 */
 	plugins(plugins: Plugins): void {
 		const changes = new Map<string, Extension | undefined>();
-		for (const name of this.#plugins.keys()) if (!plugins.has(name)) changes.set(name, undefined);
+		for (const name of this.#plugins.keys()) {
+			if (plugins.has(name)) continue;
+			changes.set(name, undefined);
+			this.#reports.gone(slotKey("plugin", name));
+		}
 		for (const [name, { value }] of plugins) changes.set(name, this.#installedPlugin(value));
 		this.#plugins = plugins;
 		this.#installs.change("plugin", changes);
@@ -306,11 +312,12 @@ export class AgentParts {
 	#installedPlugin(extension: Extension): Extension {
 		let installed = this.#installedPlugins.get(extension);
 		if (installed === undefined) {
-			const key = `plugin ${extension.name}`;
+			const refused = new Map<string, unknown>();
 			installed =
 				extension.tools === undefined
 					? extension
-					: { ...extension, tools: this.#named(key, extension.tools, { kind: "free" }).map(installedTool) };
+					: { ...extension, tools: this.#named(extension.tools, { kind: "free" }, refused).map(installedTool) };
+			this.#reports.refused(slotKey("plugin", extension.name), "tools", refused);
 			this.#installedPlugins.set(extension, installed);
 		}
 		return installed;
@@ -445,6 +452,7 @@ export class AgentParts {
 			if (next.has(kind)) continue;
 			changes.set(kind, undefined);
 			this.#end(kind);
+			this.#reports.gone(kind);
 		}
 		for (const [kind, given] of next) {
 			if (before.get(kind) === given && !rebuilt.has(kind)) continue;
@@ -516,14 +524,17 @@ export class AgentParts {
 			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
 			given.stop = result.again?.(() => this.#refresh(kind, given));
 			given.result = result;
+			this.#reports.worked(kind, "part");
 		} catch (error) {
 			// A kind's part is another plugin's code: its failure gives that slot nothing of it, the others keep theirs.
-			this.#report(kind, "part", error);
+			this.#reports.failed(kind, "part", error);
 			given.failed = true;
 			return given;
 		}
 		const { result } = given;
-		given.partTools = this.#named(kind, result.tools ?? NO_TOOLS, { kind: "under", name });
+		const refused = new Map<string, unknown>();
+		given.partTools = this.#named(result.tools ?? NO_TOOLS, { kind: "under", name }, refused);
+		this.#reports.refused(kind, "tools", refused);
 		const effect = this.#running.get(kind);
 		const fresh = effect?.part !== part || effect.objects !== objects;
 		const waits = result.effect !== undefined && (fresh || !effect.ran);
@@ -561,7 +572,12 @@ export class AgentParts {
 		// Reported once the namespace's source is known (a kind's slot, or an interface slot whose owner is).
 		const settled = wanted.slot.kind === "kind" || wanted.slot.owner !== undefined;
 		if (settled && namespace === undefined && built.codeMode)
-			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
+			this.#reports.failed(
+				kind,
+				"namespace",
+				new Error("tools behind code mode with no namespace (no description)"),
+			);
+		else if (settled) this.#reports.worked(kind, "namespace");
 		const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);
 		if (!kept) {
 			given.built = built;
@@ -583,50 +599,55 @@ export class AgentParts {
 		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
-		const codeMode = tools.some((tool) => tool.direct !== true);
-		return { namespace, tools, hooks, tasks: given.tasks, result, codeMode };
+		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
+		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
+		return { namespace, namespaces: result.namespaces, tools, hooks, tasks: given.tasks, result, codeMode };
 	}
 
 	/**
 	 * `entry`'s tools for `objects`, built once per declaration and objects: each verb checked and installed under
-	 * `kind`'s agent form; a `tools` that throws gives the kind no tools of its own, reported once.
+	 * `kind`'s agent form (the refused ones reported, `Reports.refused`); a `tools` that throws gives the kind no tools
+	 * of its own, reported.
 	 */
 	#kindToolsOf(kind: string, entry: KindToolsEntry, objects: SessionObjects): readonly HarnessTool[] {
 		const built = this.#kindTools.get(entry);
 		if (built?.objects === objects) return built.tools;
 		let tools: readonly HarnessTool[] = NO_TOOLS;
 		try {
+			const refused = new Map<string, unknown>();
 			const verbs = entry.tools(objects).filter((tool) => {
 				const refusal = verbRefusal(kind, tool.name);
-				if (refusal !== undefined) this.#report(kind, `tool:${tool.name}`, new Error(refusal));
+				if (refusal !== undefined) refused.set(tool.name, new Error(refusal));
 				return refusal === undefined;
 			});
 			tools = this.#named(
-				kind,
 				verbs.map((tool) => ({ ...tool, name: agentTool(kind, tool.name) })),
 				{ kind: "free" },
+				refused,
 			);
+			this.#reports.worked(kind, "kind tools");
+			this.#reports.refused(kind, "kind tools", refused);
 		} catch (error) {
-			this.#report(kind, "tools", error);
+			this.#reports.failed(kind, "kind tools", error);
 		}
 		this.#kindTools.set(entry, { objects, tools });
 		return tools;
 	}
 
-	/** `tools` less those whose names fail `naming` (`tool-names.ts`), each reported once for `key`. */
+	/** `tools` less those whose names fail `naming` (`tool-names.ts`), each one's refusal put in `refused` by its name. */
 	#named<T extends { readonly name: string; readonly direct?: true }>(
-		key: string,
 		tools: readonly T[],
 		naming: ToolNaming,
+		refused: Map<string, unknown>,
 	): readonly T[] {
 		let kept: T[] | undefined;
 		tools.forEach((tool, i) => {
-			const refusal = toolNameRefusal(tool.name, tool.direct === true ? { kind: "free" } : naming);
+			const refusal = toolNameRefusal(tool, tool.direct === true ? { kind: "free" } : naming);
 			if (refusal === undefined) {
 				kept?.push(tool);
 				return;
 			}
-			this.#report(key, `tool:${tool.name}`, new Error(refusal));
+			refused.set(tool.name, new Error(refusal));
 			kept ??= tools.slice(0, i);
 		});
 		return kept ?? tools;
@@ -671,6 +692,7 @@ export class AgentParts {
 				() => {
 					if (this.#running.get(kind) !== effect) return;
 					effect.ran = true;
+					this.#reports.worked(kind, "effect");
 					// The slot is live with this part and objects: a gone slot or a new part or pair ended the effect.
 					const live = this.#given.get(kind);
 					if (live?.full === undefined) return;
@@ -686,7 +708,7 @@ export class AgentParts {
 					// Its new tasks stay out until the part's next call runs the effect again; what it held goes with it.
 					this.#running.delete(kind);
 					effect.cancel();
-					this.#report(kind, "effect", error);
+					this.#reports.failed(kind, "effect", error);
 				},
 			)
 			.finally(() => effect.done.complete());
@@ -729,10 +751,14 @@ export class AgentParts {
 		given.readiness = { done, cancel, settings };
 		// Called inside the async function, so a synchronous throw is a rejection like any other; only gives with a
 		// `ready` are waited for.
+		// A readiness ended meanwhile (another give, other settings) answers for nothing, either way.
 		(async () => given.result.ready!(context))().then(
-			() => done.complete(),
+			() => {
+				if (context.abortSignal?.aborted !== true) this.#reports.worked(kind, "ready");
+				done.complete();
+			},
 			(error: unknown) => {
-				if (context.abortSignal?.aborted !== true) this.#report(kind, "ready", error);
+				if (context.abortSignal?.aborted !== true) this.#reports.failed(kind, "ready", error);
 				done.complete();
 			},
 		);
@@ -744,46 +770,48 @@ export class AgentParts {
 	 * so no caller waits for a give that no longer counts.
 	 */
 	#leave(kind: string, given: Given): void {
-		try {
-			given.stop?.();
-		} catch (error) {
-			this.#report(kind, "stop", error);
-		}
+		if (given.stop !== undefined)
+			try {
+				given.stop();
+				this.#reports.worked(kind, "stop");
+			} catch (error) {
+				this.#reports.failed(kind, "stop", error);
+			}
 		given.readiness?.cancel();
 		given.readiness?.done.complete();
 	}
 
-	/** A new `Models` with `composed`'s providers in order; a provider id given twice: the first wins, reported. */
+	/**
+	 * A new `Models` with `composed`'s providers in order; a provider id given twice: the first wins, the later ones
+	 * refused (`Reports.refused`, for every slot that gave providers before or gives some now).
+	 */
 	#compose(composed: readonly (readonly [string, readonly Provider[]])[]): void {
 		const models = createModels();
 		const taken = new Map<string, string>();
+		const refused = new Map<string, Map<string, unknown>>();
 		for (const [kind, providers] of composed) {
 			for (const provider of providers) {
 				const first = taken.get(provider.id);
 				if (first !== undefined) {
-					this.#report(
-						kind,
-						`provider:${provider.id}`,
-						new Error(`provider ${provider.id} is ${first}'s already`),
-					);
+					const ofKind = refused.get(kind) ?? new Map<string, unknown>();
+					refused.set(kind, ofKind.set(provider.id, new Error(`provider ${provider.id} is ${first}'s already`)));
 					continue;
 				}
 				taken.set(provider.id, kind);
 				models.setProvider(provider);
 			}
 		}
+		for (const [kind] of [...this.#providers, ...composed])
+			this.#reports.refused(kind, "providers", refused.get(kind) ?? NO_REFUSALS);
 		this.#providers = composed;
 		this.#models = models;
 		this.#composed();
 	}
+}
 
-	/** Reports `error` about `key` once per `why`. */
-	#report(key: string, why: string, error: unknown): void {
-		const reported = `${key}:${why}`;
-		if (this.#reported.has(reported)) return;
-		this.#reported.add(reported);
-		reportError(`p4 harness: session ${this.#session}: ${key}`, error, BACKGROUND_CONTEXT);
-	}
+/** A slot's key in the reports: a kind's name, else its source and name (`plugin <name>`, `own <name>`). */
+function slotKey(source: Source, name: string): string {
+	return source === "kind" ? name : `${source} ${name}`;
 }
 
 /**
@@ -852,6 +880,7 @@ function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): E
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
+		...(built.namespaces === undefined ? {} : { namespaces: built.namespaces }),
 		...(built.tools.length === 0 ? {} : { tools: built.tools.map(installedTool) }),
 		...(sections === undefined ? {} : { sections }),
 		...(built.hooks === undefined ? {} : { hooks: built.hooks }),
@@ -859,16 +888,31 @@ function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): E
 	};
 }
 
-/** Whether two builds give the same extension: the same namespace, tools, hooks, tasks and sections. */
+/** Whether two builds give the same extension: the same namespaces, tools, hooks, tasks and sections. */
 function sameBuilt(a: Built, b: Built): boolean {
+	const namespaces = a.namespaces ?? NO_NAMESPACES;
+	const others = b.namespaces ?? NO_NAMESPACES;
 	return (
-		a.namespace?.name === b.namespace?.name &&
-		a.namespace?.description === b.namespace?.description &&
-		a.namespace?.instructions === b.namespace?.instructions &&
+		sameNamespace(a.namespace, b.namespace) &&
+		namespaces.length === others.length &&
+		namespaces.every((namespace, i) => sameNamespace(namespace, others[i])) &&
 		sameList(a.tools, b.tools) &&
 		sameList(a.hooks, b.hooks) &&
 		sameList(a.tasks, b.tasks) &&
 		samePrompt(a.result.prompt, b.result.prompt)
+	);
+}
+
+/** No namespaces declared besides the tools'. */
+const NO_NAMESPACES: NonNullable<Extension["namespaces"]> = [];
+
+/** Whether `a` and `b` declare the same namespace, field by field (a part makes its namespaces anew at each call). */
+function sameNamespace(a: Extension["namespace"], b: Extension["namespace"]): boolean {
+	return (
+		a?.name === b?.name &&
+		a?.description === b?.description &&
+		a?.instructions === b?.instructions &&
+		a?.pending === b?.pending
 	);
 }
 

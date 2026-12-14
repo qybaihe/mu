@@ -5,32 +5,30 @@
 // worker's and a page's do. Sides, each in a process of its own, alternated over 20 rounds (10 in a quick run):
 // - `p4`: p4's things layer (`admitThing` over `Gives` and the index);
 // - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a
-//   derive over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every
-//   hold's grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over
-//   Chord's own" is measured against.
-// Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted work
-// (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
-// things plugin is reloaded, so the holds start cold. Measured: the heap per held thing; the holds' start and the
-// index's reads for them; one worker's holds starting (its first question cold); a change at the root reaching the last
-// of its agent holders (one of Pi's boards hidden at the Org, and shown again), and one at a leaf (a session's agents'
-// row on its board lowered to Viewer, and removed); a plain workspace made by server code; a removal's first commit; a source's
-// cleanup with 50 persons it made; a rename reaching 1,000 holders (reads and time); the picker of a person in Pi
-// holding Share there (an Admin) and the owner's (its list held and read to its end:
-// the offer computed whole), a leaf commit while that person holds 15 groups (their views asked by it), and a leaf
-// commit asking 30 group views that all look at it; a kind implementing an interface (ERNDL-1346): the heap
-// per holder of a remote device (1,000 session agents holding one) beside the same holds of a plain kind with the
-// device's merged members and ticks (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled
-// with 100 holders of a remote device and 100 of the local one (another kind of the interface): the time to the last
-// holder, the re-admissions (100 and none each way), and the heap over 100 such rounds (after 100 to warm up) beside
-// 100 pairs of plain reloads of the plugin (installed throughout); and the workspace kinds' rows (ERNDL-1246,
-// ERNDL-1346, ERNDL-1249): a new session with its fixed board and one without fixed things, each to its commit, a team
-// with 400 sessions below archived and restored with 100 `Workspace` holders below, `Things.archivedOf` over the 2,000
-// sessions, the own answer per call at each depth, a workspace kind installed and removed with those 100 holders
-// offered it.
-// Every number is recorded in the result format (`support/result.ts`, performance.md):
-// a run's samples (a measure repeated within a run) and each run's single readings make a metric's samples; counted
-// work comes from the one recorded run. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):
-//   node --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
+// derive over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every
+// hold's grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over
+// Chord's own" is measured against. Heap and times run with no-op telemetry (the in-memory recorder keeps a record per
+// add, a false leak); counted work (reads, the write's wait, commit and adopt) runs once more per side with the
+// recorder, apart. After the seed the things plugin is reloaded, so the holds start cold. Measured: the heap per held
+// thing; the holds' start and the index's reads for them; one worker's holds starting (its first question cold); a
+// change at the root reaching the last of its agent holders (one of Pi's boards hidden at the Org, and shown again),
+// and one at a leaf (a session's agents' row on its board lowered to Viewer, and removed); a workspace made by server
+// code; a removal's first commit; a source's cleanup with 50 persons it made; a rename reaching 1,000 holders (reads
+// and time); the picker of a person in Pi holding Share there (an Admin) and the owner's (its list held and read to its
+// end: the offer computed whole), a leaf commit while that person holds 15 groups (their views asked by it), and a leaf
+// commit asking 30 group views that all look at it; a kind implementing an interface (ERNDL-1346): the heap per holder
+// of a remote device (1,000 session agents holding one) beside the same holds of a plain kind with the device's merged
+// members and ticks (`bench.device-twin`), and the remote device's plugin uninstalled and reinstalled with 100 holders
+// of a remote device and 100 of the local one (another kind of the interface): the time to the last holder, the
+// re-admissions (100 and none each way), and the heap over 100 such rounds (after 100 to warm up) beside 100 pairs of
+// plain reloads of the plugin (installed throughout); and the workspace kinds' rows (ERNDL-1246, ERNDL-1346,
+// ERNDL-1249): a new session with its fixed board and one without fixed things, each to its commit, a team with 400
+// sessions below archived and restored with 100 `Workspace` holders below, `Things.archivedOf` over the 2,000 sessions,
+// the own answer per call at each depth, a workspace kind installed and removed with those 100 holders offered it.
+// Every number is recorded in the result format (`support/result.ts`, performance.md): a run's samples (a measure
+// repeated within a run) and each run's single readings make a metric's samples; counted work comes from the one
+// recorded run. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`): node --conditions=source
+// --disable-warning=ExperimentalWarning bench/things.ts
 
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
@@ -39,12 +37,17 @@ import {
 	allow,
 	type CallerKey,
 	type Contract,
+	callerKeyOf,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	editor,
+	Group,
 	type GroupId,
 	type Host,
+	type ManagedBy,
+	mayMake,
 	memoryLinkPair,
 	method,
 	obj,
@@ -52,30 +55,34 @@ import {
 	openStore,
 	type P4Principal,
 	type ParamsOf,
+	type Party,
 	type PersonId,
-	PickerList,
 	type PluginName,
+	participant,
 	plugin,
 	type Reference,
+	type Role,
 	Server,
 	type SessionId,
+	type Source,
+	sessionOf,
 	sqliteBackend,
 	str,
 	ThingId,
 	until,
+	viewer,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { callerKey, Gives, OneThing, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
-import { Gives, OneThing, Things, ThingsStore } from "../plugins/things/contract.server.ts";
-import type { CleanupSource, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
-import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
-import { Group } from "../plugins/things/group.ts";
-import { mayMake } from "../plugins/things/makes.ts";
-import { thingsPlugin } from "../plugins/things/plugin.ts";
-import type { Role } from "../plugins/things/rungs.ts";
-import thingsServer from "../plugins/things/server.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import type { CleanupSource } from "../src/things/contract.ts";
+import { PickerList } from "../src/things/lists.ts";
+import { thingsPlugin } from "../src/things/plugin.ts";
+import thingsServer from "../src/things/server.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
 import {
 	Address,
 	DEVICE_BUILDS,
@@ -85,11 +92,9 @@ import {
 	REMOTE,
 	Remote,
 	RemoteStore,
-} from "../plugins/things/test/devices.ts";
-import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
-import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
-import { thingServer, workspaceServer } from "../plugins/things/thing-server.ts";
-import { Workspace } from "../plugins/things/workspace.ts";
+} from "../test/things/devices.ts";
+import { BOARD, BOARD_PLUGIN, Board, SPACES, TestArea } from "../test/things/kinds.ts";
+import { personsRemovedStub, RUNTIME } from "../test/things/world.ts";
 import { benchResults, type Threshold } from "./support/result.ts";
 
 const benchPlugin = plugin("bench");
@@ -195,7 +200,7 @@ const METRICS: readonly MetricOf[] = [
 	{ key: "leafAdoptMs", name: "a leaf change: the index's adopt (recorded)", unit: "ms", recorded: true },
 	{ key: "workerQuestionMs", name: "a worker's first question, cold", unit: "ms" },
 	{ key: "workerHoldsMs", name: "a worker's holds starting", unit: "ms" },
-	{ key: "madeWorkspaceMs", name: "a plain workspace made by server code", unit: "ms" },
+	{ key: "madeWorkspaceMs", name: "a workspace made by server code", unit: "ms" },
 	{ key: "removalCutMs", name: "a removal's first commit", unit: "ms" },
 	{ key: "cleanup50Ms", name: "a source's cleanup with the persons it made", unit: "ms" },
 	{ key: "renameWriteMs", name: "a rename: its write", unit: "ms" },
@@ -322,10 +327,13 @@ async function drive(): Promise<void> {
 
 /** One run of `side` in a process of its own (with `--expose-gc`, for the heap readings), its samples. */
 function runOf(side: SideName, telemetry: "none" | "recorded"): Samples {
+	// Not as a test's child: the side imports the tests' helpers (`node:test`'s mock), whose runner would then write
+	// its own report to stdout in place of the samples (a quick run under `bench/test/things.test.ts`).
+	const { NODE_TEST_CONTEXT: _, ...env } = process.env;
 	const child = spawnSync(
 		process.execPath,
 		[...process.execArgv, "--expose-gc", import.meta.filename, "--side", side, "--telemetry", telemetry],
-		{ encoding: "utf8", timeout: 900_000 },
+		{ encoding: "utf8", timeout: 900_000, env },
 	);
 	if (child.status !== 0) throw new Error(`${side}: ${child.stderr}`);
 	return JSON.parse(child.stdout.trim().split("\n").at(-1)!) as Samples;
@@ -357,13 +365,35 @@ const Bare = benchPlugin.thing("bare", {
 const Shared = benchPlugin.local("shared", { version: 1, params: { thing: ThingId }, members: { title: str() } });
 
 /**
- * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default ticks; each side asserts
- * it before measuring), so both sides hold the same granted members.
+ * The ticks each hold of S2 is granted, by the roles (target §11) on the test board (`test/things/kinds.ts`: Read at
+ * Viewer, Write at Participant, Draw at Editor, Bash for agents at Participant, Look for people at Viewer): a session's
+ * agents are Editor of their session, the persons Editor of their team (through its groups); a board living where
+ * the holder's role is, or below it, gives the rung's ticks (agents: Read, Write, Draw, Bash; persons: Read, Write,
+ * Draw, Look); one from above gives at most Participant's (agents: Read, Write, Bash; persons: Read, Write, Look).
+ * Each side asserts every hold's grant against it before measuring, and the baseline admits each hold with it, so both
+ * sides hold the same granted members.
  */
-const READ = allow({ granted: ["read"], caller: { kind: "server" }, name: "" });
+function ticksOf(holder: Holder, thing: ThingId): readonly BoardTick[] {
+	const own: BoardTick = holder.principal.kind === "worker" ? "bash" : "look";
+	const ticks: BoardTick[] = [own, "read", "write"];
+	if (holder.here.has(thing)) ticks.push("draw");
+	return ticks.sort();
+}
 
-/** What every hold of the seed is granted, on each side: Read and the member it gives (compared like with like). */
-const GRANTED = ["doRead", "read"];
+/** The board's ticks S2's holders get (`ticksOf`). */
+type BoardTick = "read" | "write" | "draw" | "bash" | "look";
+
+/** What `ticks` grant on the board: the ticks and the method each gives (Chord's closure), sorted. */
+function grantedOf(ticks: readonly BoardTick[]): string {
+	const methods = ticks.map((tick) => `do${tick[0]!.toUpperCase()}${tick.slice(1)}`);
+	return [...ticks, ...methods].sort().join();
+}
+
+/** The baseline's grant of each hold (`ticksOf`), by holder and thing: set before the holds, read by its admission. */
+const BASELINE_TICKS = new Map<string, readonly BoardTick[]>();
+
+/** A hold's key in `BASELINE_TICKS`. */
+const holdKey = (principal: P4Principal, thing: ThingId) => `${callerKey(principal)} ${thing}`;
 
 const bareFacet = defineFacet((host) => {
 	host.serve(Shared, ({ thing }) => ({ title: constant(thing) }));
@@ -380,7 +410,16 @@ const bareFacet = defineFacet((host) => {
 			doBash: async () => null,
 			doLook: async () => null,
 		}),
-		{ admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => READ) },
+		{
+			admit: ({ thing }, principal, self) =>
+				self.derive([self.get(Shared, { thing }).title], () =>
+					allow({
+						granted: [...BASELINE_TICKS.get(holdKey(principal, thing))!],
+						caller: { kind: "server" },
+						name: "",
+					}),
+				),
+		},
 	);
 });
 
@@ -392,10 +431,11 @@ const DeviceTwin = benchPlugin.thing("device-twin", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable"), address: str() },
 	methods: { setAddress: method(Address), doUse: method(undefined, str()) },
+	// The remote device's rungs (its interface's Use and Work, its own Edit: `test/things/devices.ts`).
 	ticks: {
-		use: { label: LABEL, for: "people", gives: ["doUse"] },
-		work: { label: LABEL, for: "agents" },
-		edit: { label: LABEL, for: "people", gives: ["address", "setAddress"] },
+		use: { label: LABEL, for: "people", gives: ["doUse"], atLeast: participant },
+		work: { label: LABEL, for: "agents", atLeast: viewer },
+		edit: { label: LABEL, for: "people", gives: ["address", "setAddress"], atLeast: editor },
 	},
 });
 
@@ -476,7 +516,9 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		things,
 		RUNTIME,
 		BOARD,
-		signOutsStub().plugin,
+		// The tests' area: the workspace kind its spaces are.
+		SPACES,
+		personsRemovedStub().plugin,
 		{ name: "bench", facet: bareFacet },
 		{ name: "bench-sessions", facet: sessionFacet },
 	];
@@ -490,7 +532,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		boardPlugin: BOARD_PLUGIN,
 		pi,
 		space: (name, parent, by) =>
-			s.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by }, context),
+			s.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by }, context),
 		board: (workspace, by) => s.make({ kind: Board.name, name: "t", workspace, input: {}, by }, context),
 		person: (name, madeBy) => s.createPerson({ name, madeBy }, context),
 		group: (name, managedBy) => s.makeGroup({ name, managedBy }, context),
@@ -547,8 +589,13 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 	};
 }
 
-/** A holder of S2: its principal, where it holds, what. */
-type Holder = { readonly principal: P4Principal; readonly workspace: WorkspaceId; readonly things: ThingId[] };
+/** A holder of S2: its principal, where it holds, what, and which of those live there (the rest come from above). */
+type Holder = {
+	readonly principal: P4Principal;
+	readonly workspace: WorkspaceId;
+	readonly things: ThingId[];
+	readonly here: ReadonlySet<ThingId>;
+};
 
 /** S2 written through the side's store; who holds what. */
 async function seed(side: BenchSide) {
@@ -590,6 +637,7 @@ async function seed(side: BenchSide) {
 			principal: { kind: "worker", session: session.id },
 			workspace: session.id,
 			things: await side.boards(session.id, callerKeyOf({ kind: "agent", session: session.id })),
+			here: new Set(session.things),
 		});
 	}
 	for (let i = 0; i < 30; i++) {
@@ -599,6 +647,7 @@ async function seed(side: BenchSide) {
 			principal: { kind: "person", person: person, name: "p" },
 			workspace: session.id,
 			things: [...piThings.slice(0, 12), ...session.things],
+			here: new Set(session.things),
 		});
 	}
 	return { holders, piThings, sessions, persons, groups };
@@ -661,13 +710,22 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	const before = await heap();
 	const reads = counted("pi.things.access.reads");
 	const t0 = performance.now();
-	const held: { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[] = [];
-	for (const [i, { principal, workspace, things }] of holders.entries()) {
+	for (const holder of holders)
+		for (const thing of holder.things) BASELINE_TICKS.set(holdKey(holder.principal, thing), ticksOf(holder, thing));
+	const held: {
+		principal: P4Principal;
+		thing: ThingId;
+		ref: Reference<typeof Board.contract>;
+		expected: string;
+	}[] = [];
+	for (const [i, holder] of holders.entries()) {
+		const { principal, workspace, things } = holder;
 		for (const thing of things) {
 			held.push({
 				principal,
 				thing,
 				ref: clients[i]!.hold(contract, { workspace, thing } as never, context) as never,
+				expected: grantedOf(ticksOf(holder, thing)),
 			});
 		}
 	}
@@ -676,9 +734,9 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	result.holds = held.length;
 	result.perHoldKiB = ((await heap()) - before) / held.length;
 	// Every compared hold has the same grant on every side, or the heap per hold compares different members.
-	for (const { ref } of held) {
-		const granted = [...ref.granted].sort();
-		if (granted.join() !== GRANTED.join()) throw new Error(`a hold granted ${granted.join()}, not ${GRANTED.join()}`);
+	for (const { ref, expected } of held) {
+		const granted = [...ref.granted].sort().join();
+		if (granted !== expected) throw new Error(`a hold granted ${granted}, not ${expected}`);
 	}
 	if (recorder !== undefined) result.coldReads = counted("pi.things.access.reads") - reads;
 	if (which !== "p4-baseline")

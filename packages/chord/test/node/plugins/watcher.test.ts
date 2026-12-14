@@ -292,6 +292,7 @@ describe("the watcher's marks", () => {
 		expect(watcher.value).toMatchObject({ base: [] });
 		// A real event on the file: its directory is watched.
 		await writeFile(join(elsewhere, "entry.ts"), "export {};");
+		await settleFileEvents();
 		await waitFor(() => expect(watcher.value).toMatchObject({ base: [join(elsewhere, "entry.ts")] }));
 		expect(base).not.toBe(elsewhere);
 		watcher.close();
@@ -305,6 +306,7 @@ describe("the watcher's marks", () => {
 			"stats/server.ts": "",
 		});
 		await writeFiles(join(root, "nested"), { "src/server.ts": "", "src/own.ts": "" });
+		await settleFileEvents();
 		const watcher = new PluginWatcher(
 			{ roots: [root], base: [], kinds: KINDS, failed: () => {}, compareFailed: () => {} },
 			new Batch(() => {}, undefined),
@@ -635,8 +637,11 @@ describe("the watcher, fix round 1", () => {
 		const { root, watcher } = await watched();
 		await writeFiles(join(root, "a", "lib"), { "first.ts": "" });
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
+		// Its watch starts at that event: a write before macOS FSEvents runs it is never reported.
+		await settleFileEvents();
 		watcher.applied(["a"], watcher.snapshot(["a"]));
 		await writeFile(join(root, "a", "lib", "second.ts"), "export {};");
+		await settleFileEvents();
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		watcher.close();
 	});
@@ -646,6 +651,7 @@ describe("the watcher and links", () => {
 	it("survives a link loop created under a root (its stat never escapes the callback) and still marks it (Sol)", async () => {
 		const { root, watcher } = await watched();
 		await symlink("loop", join(root, "a", "loop"));
+		await settleFileEvents();
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		watcher.close();
 	});
@@ -957,6 +963,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 		await settleFileEvents();
 		const file = join(dir, "new.ts");
 		await writeFile(file, "hi");
+		await settleFileEvents();
 		await waitFor(() => expect(watcher.value).toMatchObject({ base: [file] }));
 		await watcher.recordBase(new Map([[file, hashOf("hi")]]));
 		expect(watcher.value).toMatchObject({ base: [file] });

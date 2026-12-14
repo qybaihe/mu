@@ -4,8 +4,9 @@
 import { spawn } from "node:child_process";
 import { constants, type NodeGCPerformanceDetail, type PerformanceEntry, PerformanceObserver } from "node:perf_hooks";
 import { constant, contribute, defineFacet, type Writable } from "@earendil-works/p4/v1";
-import { CodemodeSandbox, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { CodemodeSandbox, createModels, loadProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { Probe } from "./contract.ts";
+import { bedrockPayload, oauthAsks } from "./late-loads.ts";
 import { probePlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
@@ -25,6 +26,11 @@ export default defineFacet((host) => {
 			},
 			crash: async () => {
 				setImmediate(() => process.exit(1));
+				return null;
+			},
+			unlink: async () => {
+				// After this call returned: its answer may or may not reach the server before the channel closes.
+				setImmediate(() => process.disconnect());
 				return null;
 			},
 			vanish: async () => {
@@ -60,6 +66,10 @@ export default defineFacet((host) => {
 				const result = await sandbox.execute(code, { timeoutMs: 30_000 });
 				return result.ok ? { ok: true, text: String(result.value) } : { ok: false, text: result.error.message };
 			},
+			lateLoads: async () => ({
+				oauth: await oauthAsks(await loadProvider("anthropic")),
+				bedrock: await bedrockPayload(await loadProvider("amazon-bedrock"), createModels()),
+			}),
 		};
 	});
 });

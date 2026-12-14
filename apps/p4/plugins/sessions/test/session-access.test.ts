@@ -1,7 +1,7 @@
 // `SessionAccess` served (target §9, "Reaching the worker"; ERNDL-1250 test 3): the asking rule (a person only about
 // themselves, a session's worker only about its own session, the server about anyone); the answer is the caller's on
 // the session's own agent thing with every tick its ticks give, from the caller's rung there, following a row change
-// live; a plain workspace, a missing agent thing, an archived session and a private session's outsider answer `null`.
+// live; a workspace, a missing agent thing, an archived session and a private session's outsider answer `null`.
 // ERNDL-1503's own case: a group's Editor row on a project gives its members every Editor tick in the sessions below
 // (Send, Stop and Configure on the agent; make, move and rename in the session); a lower row of theirs in the session
 // lowers them there; a private session keeps them out unless an Admin row from above passes.
@@ -12,33 +12,51 @@ import {
 	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	editor,
 	type P4Principal,
 	type Party,
-	Plain,
+	type PluginFacet,
+	plugin,
 	type Reference,
 	type SessionId,
 	sessionOf,
 	until,
+	viewer,
 	type Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { collected, within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
-import {
-	onWorkspace as holding,
-	NO_PRESET,
-	type SessionsServer,
-	sessionsServer,
-	workspaceMethods,
-} from "./sessions.ts";
+import { callerKey, SessionAccess, thingServer } from "@earendil-works/p4/v1/server";
+import { ids, Place, within } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
+import { BOARD, Board } from "../../../test/things/kinds.ts";
+import { collected } from "../../../test/until.ts";
+import { SessionWorkspace } from "../contract.ts";
+import { onWorkspace as holding, type SessionsServer, sessionsServer, workspaceMethods } from "./sessions.ts";
+
+/**
+ * An `override` kind (one per place), made by Editors: the only kind a session offers them in "a make that takes the
+ * maker's last Make".
+ */
+const One = plugin("test").thing("one", {
+	version: 1,
+	make: { atLeast: editor },
+	override: true,
+	ticks: { read: { label: { namespace: "test", key: "read", params: [] }, atLeast: viewer } },
+});
+
+/** The plugin serving `One`. */
+const ONE_FACET: PluginFacet<P4Principal> = {
+	name: "test-one",
+	facet: defineFacet((host) => thingServer(host, One, { implement: () => ({}) })),
+};
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context);
+	// The board kind beside: a session offers its Editors something to make (session defaults never: they shape only
+	// sessions made below their place).
+	s = await sessionsServer(context, [BOARD]);
 });
 
 afterEach(() => s.close());
@@ -81,25 +99,25 @@ describe("the answer", () => {
 		const party = { kind: "person", person: ann.person } as const;
 		await asking({ kind: "server" }, session, callerKey(ann), async (answer, ctx) => {
 			// An Editor from above: every tick of hers.
-			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["configure", "read", "send", "stop"] });
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] });
 			await s.n.role(session, agent, party, "viewer");
 			await until(answer, (value) => value?.ticks.join() === "read", within("a Viewer", ctx));
 			await s.n.role(session, agent, party, "none");
 			await until(answer, (value) => value === null, within("her None row", ctx));
-			// A Participant: Read comes with Send and Stop.
+			// A Participant: Read comes with Send, Stop and Archive.
 			await s.n.role(session, agent, party, "participant");
-			await until(answer, (value) => value?.ticks.join() === "read,send,stop", within("a Participant", ctx));
+			await until(answer, (value) => value?.ticks.join() === "archive,read,send,stop", within("a Participant", ctx));
 		});
 	});
 
-	it("is null for a plain workspace, an archived session and a private session's outsider", async () => {
+	it("is null for a workspace, an archived session and a private session's outsider", async () => {
 		const ann = await s.n.person("Ann");
-		const plain = await s.n.things.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: s.n.pi, name: "Plain", input: {}, by: BY },
+		const area = await s.n.things.makeWorkspace(
+			{ kind: Place.name, workspace: s.n.pi, name: "Area", input: {}, by: BY },
 			context,
 		);
 		// Asked about a workspace that is no session.
-		await asking({ kind: "server" }, ids.session(plain), callerKey(ann), async (answer) =>
+		await asking({ kind: "server" }, ids.session(area), callerKey(ann), async (answer) =>
 			assert.equal(answer.value, null),
 		);
 		const secret = await s.session("Secret", { shared: false });
@@ -121,7 +139,7 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 	it("gives Kim, in the group, every Editor tick in a session another made below: the agent's and the place's", async () => {
 		const things = s.n.things;
 		const p = await things.makeWorkspace(
-			{ kind: Plain.name, workspace: s.n.pi, name: "P", input: {}, by: BY },
+			{ kind: Place.name, workspace: s.n.pi, name: "P", input: {}, by: BY },
 			context,
 		);
 		const person = await things.createPerson({ name: "Kim", madeBy: BY }, context);
@@ -154,17 +172,22 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 		await asking({ kind: "server" }, session, callerKey(kim), async (answer) =>
 			assert.deepEqual(
 				answer.value,
-				{ agentThing: agent, ticks: ["configure", "read", "send", "stop"] },
+				{ agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] },
 				"Kim's ticks on S's agent through G's Editor row on P",
 			),
 		);
 		assert.deepEqual(await s.n.granted(kim, session, agent), [
+			"addAgent",
+			"archive",
+			"archiveAgent",
 			"configure",
 			"moveLocation",
 			"read",
 			"send",
 			"setCompaction",
+			"setMain",
 			"setModel",
+			"setTools",
 			"stop",
 		]);
 		// Makes, moves, removes and renames in S (and hides there); Share stays with Admins.
@@ -177,11 +200,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 				"renameThing",
 				"hideThing",
 			]);
-			const { thing } = await ref.makeThing!(
-				{ kind: SessionDefaultsKind.name, name: "Kim's", input: NO_PRESET },
-				ctx,
-			);
-			await ref.renameThing!({ thing, name: "Kim's defaults" }, ctx);
+			const { thing } = await ref.makeThing!({ kind: Board.name, name: "Kim's", input: {} }, ctx);
+			await ref.renameThing!({ thing, name: "Kim's board" }, ctx);
 			await ref.setName!({ name: "S renamed" }, ctx);
 			await onWorkspace(kim, other, (to, inner) => to.moveThing!({ thing, from: session }, inner));
 			await onWorkspace(kim, other, (to, inner) => to.removeThing!({ thing }, inner));
@@ -204,9 +224,39 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 		// An Admin row from above passes Private: everything, Share too.
 		await s.n.role(p, p, g, "admin");
 		await asking({ kind: "server" }, session, callerKey(kim), async (answer) =>
-			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["configure", "read", "send", "stop"] }),
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["archive", "configure", "read", "send", "stop"] }),
 		);
 		await onWorkspace(kim, session, async (ref) => assert.ok(workspaceMethods(ref).includes("setRole")));
+	});
+});
+
+describe("a make that takes the maker's last Make", () => {
+	it("answers with its thing; the next call meets the workspace without Make", async () => {
+		// Only an `override` kind beside: a session offers its Editors that alone (never Session defaults).
+		const t = await sessionsServer(context, [ONE_FACET]);
+		try {
+			const session = await t.session("S");
+			const kim = await t.n.person("Kim", session);
+			await holding(
+				t,
+				kim,
+				session,
+				async (ref, ctx) => {
+					assert.ok(workspaceMethods(ref).includes("makeThing"));
+					// Her make commits and takes her Make: the call answers with its thing all the same.
+					const { thing } = await ref.makeThing!({ kind: One.name, name: "Kim's", input: {} }, ctx);
+					assert.ok(thing);
+					await until(
+						ref.state,
+						(state) => state.kind === "live" && ref.makeThing === undefined,
+						within("no Make", ctx),
+					);
+				},
+				context,
+			);
+		} finally {
+			await t.close();
+		}
 	});
 });
 

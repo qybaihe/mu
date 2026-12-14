@@ -295,8 +295,9 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **Files**
   - `packages/coding-agent/src/modes/interactive/interactive-mode.ts`
-- **Why**: When `APP_NAME` is not `"pi"`, `/login` offers no Claude subscription sign-in, which Anthropic's terms do not let other apps offer, and no `openai-codex` login, since ChatGPT signs in through the `openai` provider; a stored sign-in still works until `/logout`. The first menu leaves out the Sign in with Radius shortcut, pi's own service, and a sign-in passes `agentName: APP_NAME`, so OpenAI shows mu as its own app.
-- **In a merge**: Keep `HIDDEN_SIGN_INS` and its check in `getLoginProviderOptions()`, the `APP_NAME !== "pi"` condition on `radiusOption` in `showLoginAuthTypeSelector()`, and the `agentName` in the login options. Under the name pi, all three change nothing.
+  - `packages/coding-agent/src/core/model-runtime.ts`
+- **Why**: When `APP_NAME` is not `"pi"`, `/login` offers no Claude subscription sign-in, which Anthropic's terms do not let other apps offer, and no `openai-codex` login, since ChatGPT signs in through the `openai` provider; a stored sign-in still works until `/logout`. Nor does `ModelRuntime` register upstream's `google-ai-ultra` provider with `PI_GOOGLE_AI_ULTRA_CLIENT`, whose Google OAuth client Google approved for pi only; an app with its own approved client can still register `google-ai-ultra` itself. The first menu leaves out the Sign in with Radius shortcut, pi's own service, and a sign-in passes `agentName: APP_NAME`, so OpenAI shows mu as its own app.
+- **In a merge**: Keep `HIDDEN_SIGN_INS` and its check in `getLoginProviderOptions()`, the `APP_NAME === "pi"` condition on `googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT)` in `ModelRuntime.create()`, the `APP_NAME !== "pi"` condition on `radiusOption` in `showLoginAuthTypeSelector()`, and the `agentName` in the login options. Under the name pi, all four change nothing.
 - **Tests**
   - `packages/coding-agent/test/interactive-mode-hidden-sign-ins.test.ts`
   - `packages/kyrn-judge/test/auth.test.ts`
@@ -443,9 +444,12 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Files**
   - `.github/workflows/build-binaries.yml`
   - `.github/workflows/nix.yml`
-  - `.github/workflows/p2-cloud-bundle.yml`
   - `.github/workflows/p2-mac-nightly.yml`
   - `.github/workflows/p4-mac.yml`
+  - `.github/workflows/p4-mac-build.yml`
+  - `.github/workflows/p4-mac-ci.yml`
+  - `.github/workflows/p4-mac-release.yml`
+  - `.github/workflows/p4-release.yml`
   - `.github/workflows/preview-packages.yml`
   - `.github/workflows/publish-model-catalog.yml`
 - **Why**: They build and publish pi's releases: its binaries, Nix package, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
@@ -572,6 +576,13 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `packages/chord/package.json`
 - **Why**: `ws` before 8.23.0 has GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded automatic pong responses), which `scripts/npm-audit.mjs` fails on. Upstream 1.8.0 raised `cross-spawn` and `minimatch` but still pins `ws` at 8.21.0 in p2 and p4. The root `overrides` pin `ws` at 8.23.1 (which also covers transitive pins such as `miniflare`'s), and the workspace manifests that pin `ws` exactly name 8.23.1 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it.
 - **In a merge**: Take whichever side has the newer `ws` version, keeping the root override and the workspace pins in agreement. Once upstream pins `ws` at 8.23.1 or newer everywhere, drop the override and retire this entry.
+
+### M54 The root vitest run includes mu's judgment layer
+
+- **Files**
+  - `vitest.config.ts`
+- **Why**: Upstream replaced `npm test` (`npm run test --workspace packages --if-present`) with `scripts/test-all.mjs`, which runs the projects listed in `vitest.config.ts`. Without `packages/kyrn-judge` there, `npm test`, `./test.sh` and CI's `harness` job would skip mu's judgment-layer tests. `scripts/test-suite.sh other` picks up every project outside coding-agent, durable and chord, so it runs `@kyrn/judge` too once listed.
+- **In a merge**: Keep `"packages/kyrn-judge"` in `projects`.
 
 ## Retired
 

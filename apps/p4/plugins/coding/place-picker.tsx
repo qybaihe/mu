@@ -1,25 +1,26 @@
 // Where a new session is made (the start screen's Where): its trigger in the model picker's ghost look (the place's
 // kind icon, its name, ▾), opening one searchable list of the places at and below the rail's root where the person may
 // make a session (`useRolePlaces` with the session kind's make rule over their role there, inherited too), each a row
-// with its kind's icon, its name and its path above it, the chosen one ✓; in the one picker frame (`PickerShell`: a
+// with its kind's icon, its name and its path above it (the root, Global, named but left out of the paths: every path
+// starts there), the chosen one ✓; in the one picker frame (`PickerShell`: a
 // popover on a desktop, a sheet on a phone, Back closing it first). A pick hands the place on and closes the list. The
 // trigger reads only the chosen place (its hold's info); the list is held only while it shows, so the places below the
 // root and their changes reach the page only then.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, matchesWords, Pi, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
 	KeyboardArrowDownIcon,
-	matchesWords,
 	PickerShell,
 	SearchField,
 	useKindIcon,
 	useMessages,
+	useNames,
 	useRolePlaces,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
@@ -38,6 +39,9 @@ type Place = {
 	readonly text: string;
 };
 
+/** What the trigger reads of the chosen place. */
+const INFO = ["info"] as const;
+
 /** The picker (see the file's head): `value` the chosen place, `root` the top of the list. */
 export function PlacePicker({
 	root,
@@ -49,8 +53,9 @@ export function PlacePicker({
 	readonly onChange: (place: WorkspaceId) => void;
 }) {
 	const { t } = useMessages(messages);
-	const held = useWorkspace(value);
-	const chosen = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const names = useNames();
+	const held = useWorkspace(value, INFO);
+	const chosen = held.kind === "ready" ? held.held.data.info : undefined;
 	const iconOf = useKindIcon();
 	const Icon = chosen === undefined ? undefined : iconOf(chosen.kind);
 	return (
@@ -66,7 +71,9 @@ export function PlacePicker({
 					iconEnd={<KeyboardArrowDownIcon />}
 					iconStart={Icon === undefined ? undefined : <Icon />}
 				>
-					<span className={styles.whereName}>{chosen?.name ?? ""}</span>
+					<span className={styles.whereName}>
+						{chosen === undefined ? "" : names.place(chosen.kind, chosen.name)}
+					</span>
 				</Button>
 			}
 		>
@@ -86,22 +93,32 @@ export function PlacePicker({
 
 /**
  * The places at and below `root` where the person may make a session (`useRolePlaces` with the session kind's make
- * rule over their role there), by path and name.
+ * rule over their role there): the root first, the rest by path and name.
  */
 function usePlaces(root: WorkspaceId): readonly Place[] {
 	const held = useRolePlaces(root, { makes: SessionWorkspace });
 	const rows = held.kind === "ready" ? held.rows : undefined;
+	const names = useNames();
 	return useMemo(() => {
 		const places = (rows ?? []).map((row): Place => {
-			// The path from Pi down to the place, itself last.
+			// The path from Pi down to the place, itself last: shown without Pi, where every path starts.
 			const path = row.path
-				.slice(0, -1)
+				.slice(1, -1)
 				.map((step) => step.name)
 				.join(" › ");
-			return { workspace: row.workspace, kind: row.kind, name: row.name, path, text: `${path} › ${row.name}` };
+			const name = names.place(row.kind, row.name);
+			return {
+				workspace: row.workspace,
+				kind: row.kind,
+				name,
+				path,
+				text: path === "" ? name : `${path} › ${name}`,
+			};
 		});
-		return places.sort((a, b) => a.text.localeCompare(b.text));
-	}, [rows]);
+		// The root first, the rest by path and name.
+		const top = (place: Place) => (place.kind === Pi.name ? 0 : 1);
+		return places.sort((a, b) => top(a) - top(b) || a.text.localeCompare(b.text));
+	}, [rows, names]);
 }
 
 /**

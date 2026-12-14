@@ -1,7 +1,7 @@
 // The chrome's thing fixtures on the page (test code, plain elements with `data-` hooks): the card's two views (its
 // front beside the navigation, its poster the whole page), the shape's interface view (its outline), the tag's title
 // and icon with no view (it opens in its Settings face), and a second view of a person and of a group (beside the test
-// app's one each), so their View menus have two choices.
+// app's one each), so their view choices are two.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, groupView, interfaceViews, personView, thingPage } from "@earendil-works/p4/v1/web";
@@ -26,43 +26,43 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	thingPage(self, CardKind, {
 		title: label("card"),
-		Icon: DescriptionIcon,
+		icon: DescriptionIcon,
 		views: [
 			{
-				view: chromeKindsPlugin.view("front"),
+				id: chromeKindsPlugin.view("front"),
 				title: label("front"),
 				area: "main",
 				route: {
 					parse: (piece: readonly string[]) => ({ value: piece[0] ?? "", inner: piece.slice(1) }),
 					format: (value: string) => (value === "" ? [] : [value]),
 				},
-				View: () => <p data-card="front" />,
+				component: () => <p data-card="front" />,
 			},
 			{
-				view: chromeKindsPlugin.view("poster"),
+				id: chromeKindsPlugin.view("poster"),
 				title: label("poster"),
 				area: "page",
-				View: () => <p data-card="poster" />,
+				component: () => <p data-card="poster" />,
 			},
 		],
 	});
-	thingPage(self, TagKind, { title: label("tag"), Icon: DescriptionIcon, views: [] });
+	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [], configuration: true });
 	interfaceViews(self, ShapeV1, [
 		{
-			view: chromeKindsPlugin.view("outline"),
+			id: chromeKindsPlugin.view("outline"),
 			title: label("outline"),
 			area: "main",
-			View: () => <p data-card="outline" />,
+			component: () => <p data-card="outline" />,
 		},
 	]);
 	personView(self, {
-		view: chromeKindsPlugin.view("badge"),
+		id: chromeKindsPlugin.view("badge"),
 		title: label("badge"),
-		View: ({ person }) => <p data-badge={person} />,
+		component: ({ person }) => <p data-badge={person} />,
 	});
 	groupView(self, {
-		view: chromeKindsPlugin.view("badge"),
+		id: chromeKindsPlugin.view("badge"),
 		title: label("badge"),
-		View: ({ group }) => <p data-badge={group} />,
+		component: ({ group }) => <p data-badge={group} />,
 	});
 });
