@@ -1,19 +1,17 @@
-// A kind's own parts embedded where another view shows them (target §18): `ThingPart`, a thing's Settings part or one
-// of its kind's views, and `KindMake`, a thing kind's or a workspace kind's make form. Plain components, not
-// replaceable tokens: each renders what the kind's own plugin registered on the page (`thingPage`, `workspacePage`),
-// so there is nothing to replace. `ThingPart` finds the thing's kind from where it sits (`useLocate`: one keyed live
-// read), never from the caller; a part the kind's page doesn't register renders nothing. An embedded view isn't
-// hosted by the address: it keeps its piece in the part's own state (its navigation is no Back step). The part is
-// keyed by the thing (and a view by its id too): another thing is another mount, its piece starting anew. Base bundle
-// (through `/v1/web`): no JSX here.
+// A kind's own parts embedded where another view shows them (target §18): `ThingPart` and `KindMake`.
+// Plain components, not replaceable tokens: each renders what the kind's own plugin registered, so there is nothing to
+// replace. `ThingPart` finds the thing's kind from where it sits, never from the caller. An embedded view keeps its
+// piece in the part's own state, not the address (its navigation is no Back step). The part is keyed by the thing:
+// another thing is another mount, its piece starting anew. Base bundle: no JSX here.
 
-import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { checkValue, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
-import { createElement, type ReactNode, useState } from "react";
+import { createElement, type ReactNode, useMemo, useState } from "react";
 import type { MakeProps } from "./hooks.ts";
 import { useHostedRoute } from "./hosted-route.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
+import { partialMakeInput } from "./request-thing-input.ts";
 import { targetKey } from "./target-key.ts";
 import { type HostedThingProps, ThingPages, WorkspacePages } from "./thing-page.ts";
 import type { HostedEntry } from "./views.ts";
@@ -29,12 +27,13 @@ export type ThingPartProps = {
 };
 
 /**
- * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`):
+ * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`, and
+ * who keeps the thing from which config file, `kept`, from its located row):
  * nothing while it loads, for a thing not let in (a bare row) or not available here, and for a part the kind doesn't
  * have.
  */
 export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps): ReactNode {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const row = locatedThing(located);
 	if (row === undefined || !row.letIn) return null;
@@ -49,6 +48,7 @@ export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps):
 					workspace,
 					thing,
 					readOnly: readOnly === true,
+					kept: row.kept,
 				});
 	}
 	const view = entry?.views.find((candidate) => candidate.id === part);
@@ -82,9 +82,15 @@ function EmbeddedView({
 export type KindMakeProps = MakeProps<unknown> & { readonly kind: KindName };
 
 /** The make form of `kind` as its plugin registered it; nothing for a kind without one (it asks only a name). */
-export function KindMake({ kind, ...props }: KindMakeProps): ReactNode {
+export function KindMake({ kind, prefill, ...props }: KindMakeProps): ReactNode {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
-	const Make = things?.get(kind)?.value.make ?? workspaces?.get(kind)?.value.make;
-	return Make === undefined ? null : createElement(Make, props);
+	const thing = things?.get(kind)?.value;
+	const Make = thing?.make ?? workspaces?.get(kind)?.value.make;
+	// A stored suggestion can outlive the version of the plugin that accepted it.
+	const initial = useMemo(() => {
+		if (prefill === undefined || thing === undefined) return undefined;
+		return checkValue(partialMakeInput(thing.info.input), prefill) === undefined ? prefill : undefined;
+	}, [thing, prefill]);
+	return Make === undefined ? null : createElement(Make, { ...props, prefill: initial });
 }

@@ -1,23 +1,17 @@
-// The backup plugin on the server: its store (`store.ts`) and the doors to it, and the backup target types. The owner
-// turns the Pi's backup on or off and sets where backups go through the backup thing, the one of its kind in Pi
-// (`BackupKind`); each session's worker sees that and reports its state (`SessionBackup`). The owner sees how many
-// sessions are in each state (the thing's `counts`) and the sessions in one state (`BackupsList`). The target types are
-// a registry (`BackupTargets`, `targets.ts`), the folder its first entry (`folder.ts`). A worker streams its store's
-// slots through `SessionBackup` to the target (`uploads.ts`). Sessions nobody opens are caught up: their workers
-// started a few at a time until each is uploaded once (`catch-up.ts`). The server's own store, the session index, is
-// backed up too, and goes before each session's slot (`server-backup.ts`). A session deleted here has its backup
-// deleted at the target too, and leaves the counts, the lists and the catch-up (the kind's `workspaceGone`,
-// `deletions.ts`). A new Pi is restored from a backup through the thing too: staged, then the server restarts into it
-// (`onboarding.ts`).
+// The backup plugin on the server: its store and the doors to it (the backup thing and its remotes), and target types.
+// A restore carries what the new Pi's first start set up over on top of the restored Pi (`carry-over.ts`).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
-import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";
+import { callerOfPrincipal, effectsOpen, givesTo, thingServer } from "@earendil-works/p4/v1/server";
+import { applyBackup, BACKUP_FIELDS, convertBackup, readBackup } from "./backup-policy.ts";
+import { serveCarryOvers } from "./carry-over.ts";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
 import { serveCommands } from "./commands.ts";
 import { BackupKind } from "./contract.ts";
 import { Deletions, serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
+import { messages } from "./messages.ts";
 import { Onboarding, serveOnboarding } from "./onboarding.ts";
 import { BackupsList, SessionBackup } from "./own.ts";
 import { serveRadiusTarget } from "./radius.ts";
@@ -43,6 +37,7 @@ export default defineFacet((host) => {
 	serveDeletions(host);
 	serveServerBackup(host);
 	serveOnboarding(host);
+	serveCarryOvers(host);
 	serveCommands(host);
 
 	thingServer(host, BackupKind, {
@@ -61,8 +56,22 @@ export default defineFacet((host) => {
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
 				isNew: (args, ctx) => onboarding.isNew(args, ctx),
 				backupsIn: (choice, ctx) => onboarding.backupsIn(choice, ctx),
+				restoring: () => onboarding.restoring,
 				restore: (args, ctx) => onboarding.restore(args, ctx),
+				cancelRestore: (args, ctx) => onboarding.cancelRestore(args, ctx),
 			};
+		},
+		// The Pi's backup from the config files (`backup-policy.ts`): a lock fixes the fields it names, no tick withheld.
+		policy: {
+			value: {
+				fields: BACKUP_FIELDS,
+				convert: (_backup, inputs, ctx) => convertBackup(inputs, ctx),
+				read: async (_backup, ctx) => readBackup(await ctx.get(BackupStore, {}), ctx),
+				apply: async (_backup, values, ctx) => applyBackup(await ctx.get(BackupStore, {}), values, ctx),
+				// Its reasons (a target left out, a target that didn't open) in English in pi.json's report.
+				messages,
+			},
+			lock: { withholds: [] },
 		},
 		// A gone workspace that is a session this Pi backed up: its backup at the target, then its rows (`deletions.ts`).
 		workspaceGone: async (workspace, ctx) => {
@@ -99,8 +108,10 @@ export default defineFacet((host) => {
 			const catchUp = self.get(CatchUp, {});
 			const server = self.get(ServerBackup, {});
 			// The session is the worker's own (its admission's), never an argument: a worker uploads only its own store.
+			// The worker uploads only while backup is on and a lock on it isn't being applied (`effectsOpen`).
+			const open = effectsOpen(self, BackupKind.name);
 			return {
-				enabled: store.enabled,
+				enabled: self.derive([store.enabled, open], ([on, effects]) => on && effects),
 				device: device.device,
 				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {

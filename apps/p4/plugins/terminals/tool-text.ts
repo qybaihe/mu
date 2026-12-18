@@ -1,6 +1,5 @@
-// What the agents' terminal tools tell the model: each answer as short text, the window and its state first, then the
-// output (scripts get the same answer as a value). As the tools eval read them: `window 1 · running npm`, what was
-// left out, the output, and on a timeout what still runs.
+// What the agents' terminal tools tell the model: each answer as short text (scripts get the same answer as a value),
+// in the form the tools eval reads.
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { ToolRead, ToolWindow } from "./own.ts";
@@ -47,6 +46,11 @@ export function closeText(window: number): string {
 
 /** A window's state: the job in front of its shell, at the prompt, or ended with its exit code. */
 function stateText(window: ToolWindow): string {
-	if (window.running) return window.foreground === undefined ? "at the prompt" : `running ${window.foreground}`;
+	if (window.running) {
+		if (window.foreground !== undefined) return `running ${window.foreground}`;
+		return window.foregroundUnknown
+			? "running (this machine can't tell whether a program is in front)"
+			: "at the prompt";
+	}
 	return window.exitCode === undefined ? "ended" : `ended with exit code ${window.exitCode}`;
 }

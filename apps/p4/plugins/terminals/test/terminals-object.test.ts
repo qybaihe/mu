@@ -2,15 +2,20 @@
 // this machine's pi-env daemon. Pins: admission is presence in the session (an outsider is denied); every call naming a
 // machine checks the machine rule for the caller there (no Use: refused with the rule's message); the attach address
 // signs in once, for its terminal only; opening at a place takes its folder or the machine's home, by the machine rule; Use withdrawn while attached closes the socket (`CLOSE_FORBIDDEN`); closing a
-// terminal with a job in front of its shell answers busy until forced, then kills it and removes its row; a rename
-// shows in the list.
+// terminal with a job in front of its shell answers busy until forced, then kills it and removes its row, and one on a
+// machine that can't tell what is in front (Windows) answers busy with no program, telling the agents so; a rename
+// shows in the list. Its declaration changes only with its version.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { RemoteTerminal, TerminalOptions } from "@earendil-works/p4/v1/server";
+import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, person, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
+import { Terminals } from "../own.ts";
 import { CLOSE_FORBIDDEN } from "../socket-protocol.ts";
 import { keptOf } from "./kept-terminals.ts";
 import { as, asAgents, attachTo, done, here, signedIn, someone, use, type World, world } from "./server-world.ts";
@@ -110,6 +115,29 @@ describe("closing", () => {
 		);
 	});
 
+	it("answers busy with no program where the machine can't tell what is in front of the shell", async (t) => {
+		const keep = (await w.server.host.registry(MachineConnections, context)).value;
+		const machine = await keep.reach(w.device, ThisDevice.name, context);
+		assert.ok(machine?.terminals);
+		// The daemon as a Windows machine's answers, for this terminal: Windows has no process groups.
+		const start = machine.terminals.open;
+		t.mock.method(machine.terminals, "open", async (options: TerminalOptions) => {
+			const remote: RemoteTerminal = await start(options);
+			t.mock.method(remote, "foreground", async () => ({ kind: "unknown" }));
+			return remote;
+		});
+		const terminal = await open();
+		const { windows } = await asAgents(w, (tools, ctx) => tools.list({}, ctx));
+		assert.deepEqual([windows[0]?.foreground, windows[0]?.foregroundUnknown], [undefined, true]);
+		assert.deepEqual(await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal }, ctx)), {
+			kind: "busy",
+			program: "",
+		});
+		assert.deepEqual(await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal, force: true }, ctx)), {
+			kind: "closed",
+		});
+	});
+
 	it("closes a shell at its prompt at once", async () => {
 		const terminal = await open();
 		assert.deepEqual(await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal }, ctx)), {
@@ -156,5 +184,13 @@ describe("renaming", () => {
 			await terminals.rename({ terminal, name: "server" }, ctx);
 			await until(terminals.terminals, (list) => list?.rows[0]?.name === "server", within("the name", ctx));
 		});
+	});
+});
+
+describe("the declaration", () => {
+	it("changes only with its version: 3 took a location of either system's spelling", () => {
+		// Astra A, round 1: the fingerprint changed with the Windows locations, its version not (2 is main's own list).
+		const { name, version, fingerprint } = Terminals;
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 3, "c594cf2686859565"]);
 	});
 });

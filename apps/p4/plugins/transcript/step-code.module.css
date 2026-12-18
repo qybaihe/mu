@@ -1,8 +1,8 @@
 /*
  * A labelled block of code in a step or a call's card: the label's row with the copy button at its end, the code's
- * lines whole (a long one scrolls sideways in Elanor's snippet), cut to its first 12 lines with its end faded out until
- * opened; a failure's error with its label in the negative colour and its code on the negative fill, as Elanor's
- * negative notice. Elanor's tokens only.
+ * lines wrapped where they are too long, at every width (a sideways scroll hides their ends, on a phone most of them),
+ * cut to its first 12 lines with its end faded out until opened; a failure's error with its
+ * label in the negative colour and its code on the negative fill, as Elanor's negative notice. Elanor's tokens only.
  */
 
 .section {
@@ -46,4 +46,10 @@
 
 .toggle {
 	align-self: flex-start;
+}
+
+/* Elanor's snippet keeps each line whole (`white-space: pre` on its `code`): wrapped here instead. */
+.snippet code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }

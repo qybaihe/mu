@@ -1,31 +1,22 @@
-// The data directory's sockets: `server.sock` and `supervisor.sock` are each a lock and the command's channel (one JSON
-// line each way), what the command asks over them, and how one is taken.
+// The data directory's sockets (`server.sock`, `supervisor.sock`): each a lock and the command's channel, and how one
+// is taken.
 //
-// The trust boundary is the OS user: the directory is 0700 (`files.ts`), so only the owner's user can make a socket
-// file in it or connect to one; whoever answers is a process of the owner's, and every process of that user may ask.
-// No token travels. On Windows a channel is a named pipe instead, its holder proving itself before a client asks
-// (`local-pipe.ts`); the rest of this header is the socket files' of POSIX.
+// The trust boundary is the OS user: the directory is 0700, so only the owner's user can make or connect to a socket in
+// it; every process of that user may ask, and no token travels. The start checks the directory and its immediate parent
+// only, not every ancestor. On Windows a channel is a named pipe instead (`local-pipe.ts`); the rest is POSIX's.
 //
-// Taking a socket file (D8): the taker listens on a temporary name in the same directory, then, under a short guard
-// (Chord's `processLock`), renames it into place unless a live holder answers at the path: two takers of a killed
-// holder's file cannot both win, and there is no moment without a socket at the path. A release removes the file only
-// while it is still its own (same inode). On Linux and Android the guard is an abstract socket, which any local user
-// can hold: the wait for it has a deadline and says so, never takes the socket (the file stays in the private
-// directory). Elsewhere it is a flock in a per-user directory (ERNDL-1059). A taker killed between its listen and its
-// rename leaves its temporary file (a dot-file with a random name) in the data directory: inert (nobody listens on
-// it, nobody takes it, it grants nothing) and left there, never swept by name: another starter's live temporary file
-// looks the same.
+// Taking a socket file: listen on a temporary name, then rename it into place under a short guard (Chord's
+// `processLock`) unless a live holder answers: two takers of a killed holder's file cannot both win, and the path is
+// never without a socket. A release removes the file only while it is still its own (same inode). On Linux and Android
+// the guard is an abstract socket any local user can hold, so its wait has a deadline and never takes the socket (the
+// file stays in the private directory); elsewhere a flock in a per-user directory. A taker killed before its rename
+// leaves an inert temporary file, never swept by name: another starter's live one looks the same.
 //
-// The data directory being private is what makes its sockets the owner's: the start checks the directory and its
-// immediate parent only (`files.ts`), not every ancestor (ERNDL-1059).
-//
-// A socket's path is short (`MAX_SOCKET_PATH_BYTES`), and a Pi's data directory on macOS is long
-// (`~/Library/Application Support/Pi/Pis/<name>`). A socket path longer than that is bound and connected through a
-// short link (`shortLink`): a symbolic link to the data directory in a folder private to the user (pi-env's
-// `docs/paths.md`). The socket file stays in the data directory and stays the lock; the link holds no state, and every
-// process of the user makes it again when it is missing or points elsewhere. The link's folder is trusted only in a
-// parent of the user's that no one else may change: anyone who could swap the link could have the command trust a
-// socket outside the data directory.
+// A socket's path is short (`MAX_SOCKET_PATH_BYTES`) and a data directory on macOS is long, so a longer path goes
+// through a symbolic link to the data directory in a folder private to the user (pi-env's `docs/paths.md`). The link
+// holds no state (the socket file stays the lock) and is made again when missing or wrong. Its folder is trusted only
+// in a parent no one else may change: whoever could swap the link could have the command trust a socket outside the
+// data directory.
 
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -38,6 +29,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
+import { type FailedStart, isFailedStarts } from "./files.ts";
 import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
@@ -56,10 +48,16 @@ export type ServerRequest =
 
 /**
  * What the server answers its `status`: still starting (no port yet), or running. `workers`: the pids of its session
- * workers' processes, each the leader of a process group of its own (`p4 stop`'s kill ends them too).
+ * workers' processes, each the leader of a process group of its own (`pi-roam stop`'s kill ends them too).
  */
 export type ServerStatus =
-	| { readonly kind: "starting"; readonly pid: number; readonly workers: readonly number[] }
+	| {
+			readonly kind: "starting";
+			readonly pid: number;
+			readonly workers: readonly number[];
+			/** What the start does now, value-free ("loading the plugins"): `pi-roam start` prints each new one. */
+			readonly step?: string;
+	  }
 	| {
 			readonly kind: "running";
 			readonly pid: number;
@@ -70,6 +68,10 @@ export type ServerStatus =
 			readonly startedAt: EpochMs;
 			/** What an apply in flight waits on, and since when; `null` with none. */
 			readonly applying: { readonly on: string; readonly since: EpochMs } | null;
+			/** The starts that died before this one served (`ServerRuntime.failedStarts`). */
+			readonly failedStarts: readonly FailedStart[];
+			/** The plugins failing now on the server and in the page, by manifest name (a folder without one by its path). */
+			readonly failing: readonly string[];
 	  };
 
 /** What the server answers a `command`, or a request it does not know. */
@@ -193,10 +195,29 @@ export const GUARD_MS = 10_000;
 /** How long a holder gets to answer by default. */
 export const ASK_MS = 5000;
 
-/** Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. */
-export function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
-	return known(serverSocket(dataDir), request, ms, isServerAnswer);
+/**
+ * Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. A running server of an earlier build
+ * answers its status without the fields added since (`applying`, `failedStarts`, `failing`): it runs all the same, read
+ * as waiting on no apply, with no failed start and nothing failing.
+ */
+export async function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
+	const reply = await known(serverSocket(dataDir), request, ms, isServerAnswer);
+	if (reply.kind !== "answered") return reply;
+	const { answer } = reply;
+	if (answer.kind !== "running") return { kind: "answered", answer };
+	const { applying = null, failedStarts = [], failing = [] } = answer;
+	return { kind: "answered", answer: { ...answer, applying, failedStarts, failing } };
 }
+
+/** A running server's status as servers of earlier builds answer it too: without the fields added since. */
+type AnsweredRunning = Omit<Running, "applying" | "failedStarts" | "failing"> &
+	Partial<Pick<Running, "applying" | "failedStarts" | "failing">>;
+
+/** A running server's status. */
+type Running = Extract<ServerStatus, { readonly kind: "running" }>;
+
+/** What a server answers, a running one's status perhaps an earlier build's (`AnsweredRunning`). */
+type AnsweredServer = Exclude<ServerAnswer, Running> | AnsweredRunning;
 
 /** Asks the supervisor on `dataDir`; an answer of a shape p4 does not know rejects. */
 export function askSupervisor(
@@ -243,7 +264,7 @@ export async function checkSocketPaths(dataDir: string): Promise<void> {
 			? "and XDG_RUNTIME_DIR names no folder for a short link to it"
 			: `and so is its short link ${linked}`;
 	throw new Error(
-		`p4: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, ${why}; use a data directory with a shorter path`,
+		`pi-roam: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, ${why}; use a data directory with a shorter path`,
 	);
 }
 
@@ -262,7 +283,8 @@ export async function socketAddress(path: string): Promise<string> {
  */
 export async function shortLink(dir: string): Promise<string> {
 	const folder = await linkFolder();
-	if (folder === undefined) throw new Error(`p4: no folder for a short link to ${dir}: XDG_RUNTIME_DIR is not set`);
+	if (folder === undefined)
+		throw new Error(`pi-roam: no folder for a short link to ${dir}: XDG_RUNTIME_DIR is not set`);
 	await checkPrivate(dirname(folder));
 	await mkdir(folder, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
 		// Something else there by that name: refused below.
@@ -271,7 +293,7 @@ export async function shortLink(dir: string): Promise<string> {
 	// Its parent is the user's alone: a folder there that is no directory of the user's was not made by p4.
 	const found = await lstat(folder);
 	if (!found.isDirectory() || found.uid !== process.getuid!()) {
-		throw new Error(`p4: ${folder} is not a directory of this user's; remove it`);
+		throw new Error(`pi-roam: ${folder} is not a directory of this user's; remove it`);
 	}
 	await chmod(folder, 0o700);
 	const link = linkIn(folder, dir);
@@ -296,7 +318,7 @@ async function checkPrivate(dir: string): Promise<void> {
 	const { uid, mode } = await stat(dir);
 	if (uid === process.getuid!() && (mode & 0o077) === 0) return;
 	throw new Error(
-		`p4: ${dir} is not private to this user (mode ${(mode & 0o777).toString(8)}); it can hold no short link`,
+		`pi-roam: ${dir} is not private to this user (mode ${(mode & 0o777).toString(8)}); it can hold no short link`,
 	);
 }
 
@@ -326,7 +348,7 @@ function darwinUserTemp(): Promise<string> {
 		({ stdout }) => {
 			const said = stdout.trim();
 			// A trust boundary: another program's output.
-			if (!said.startsWith("/")) throw new Error(`p4: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
+			if (!said.startsWith("/")) throw new Error(`pi-roam: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
 			return said;
 		},
 	);
@@ -390,7 +412,7 @@ function answered(line: string, path: string): Turn {
 	try {
 		return { kind: "reply", reply: { kind: "answered", answer: JSON.parse(line) } };
 	} catch {
-		throw new Error(`p4: ${path} answered no JSON`);
+		throw new Error(`pi-roam: ${path} answered no JSON`);
 	}
 }
 
@@ -470,7 +492,7 @@ async function known<A>(
 	const reply = await exchange(path, request, ms);
 	if (reply.kind !== "answered") return reply;
 	if (is(reply.answer)) return { kind: "answered", answer: reply.answer };
-	throw new Error(`p4: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
+	throw new Error(`pi-roam: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
 }
 
 /**
@@ -516,7 +538,7 @@ async function guardOf(path: string, context: Context) {
 	} catch (error) {
 		if (!deadline.aborted || context.abortSignal?.aborted === true) throw error;
 		throw new Error(
-			`p4: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
+			`pi-roam: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
 		);
 	}
 }
@@ -528,7 +550,7 @@ async function heldAt(path: string): Promise<boolean> {
 		throw error;
 	});
 	if (found === undefined) return false;
-	if (!found.isSocket()) throw new Error(`p4: ${path} is not a socket; remove it if no p4 runs there`);
+	if (!found.isSocket()) throw new Error(`pi-roam: ${path} is not a socket; remove it if no Pi runs there`);
 	const address = await socketAddress(path);
 	return new Promise<boolean>((resolve, reject) => {
 		const socket = connect(address);
@@ -536,7 +558,7 @@ async function heldAt(path: string): Promise<boolean> {
 			socket.destroy();
 			resolve(true);
 		});
-		// On macOS and the BSDs a holder whose accept queue is full refuses too (ERNDL-1059); Linux says `EAGAIN`.
+		// On macOS and the BSDs a holder whose accept queue is full refuses too; Linux says `EAGAIN`.
 		socket.once("error", (error: NodeJS.ErrnoException) => {
 			if (error.code === "ECONNREFUSED" || error.code === "ENOENT") resolve(false);
 			else reject(error);
@@ -642,13 +664,20 @@ function listen(server: Server, address: string): Promise<void> {
 	});
 }
 
-/** Whether `value` is one of the server's answers, its pids and port numbers ones that can be. */
-function isServerAnswer(value: unknown): value is ServerAnswer {
+/**
+ * Whether `value` is one of the server's answers, its pids and port numbers ones that can be; a running one's `failing`
+ * a list of names where it is there (an earlier build's has none).
+ */
+function isServerAnswer(value: unknown): value is AnsweredServer {
 	const answer = value as Record<string, unknown> | null;
 	if (typeof answer !== "object" || answer === null) return false;
 	switch (answer.kind) {
 		case "starting":
-			return isPid(answer.pid) && isPids(answer.workers);
+			return (
+				isPid(answer.pid) &&
+				isPids(answer.workers) &&
+				(answer.step === undefined || typeof answer.step === "string")
+			);
 		case "running":
 			return (
 				isPid(answer.pid) &&
@@ -657,7 +686,10 @@ function isServerAnswer(value: unknown): value is ServerAnswer {
 				(answer.port as number) > 0 &&
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
-				typeof answer.startedAt === "number"
+				typeof answer.startedAt === "number" &&
+				(answer.failedStarts === undefined || isFailedStarts(answer.failedStarts)) &&
+				(answer.failing === undefined ||
+					(Array.isArray(answer.failing) && answer.failing.every((name: unknown) => typeof name === "string")))
 			);
 		case "answer":
 			return Object.hasOwn(answer, "value");
@@ -700,5 +732,5 @@ export function applyNotDone(dataDir: string, waited: number, status: ServerStat
 		waiting === null
 			? "the server does not say what it waits on"
 			: `it waits on ${waiting.on} since ${new Date(waiting.since).toISOString()}`;
-	return `p4: the apply on ${dataDir} did not finish within ${waited / 60_000} min; ${what}`;
+	return `pi-roam: the apply on ${dataDir} did not finish within ${waited / 60_000} min; ${what}`;
 }

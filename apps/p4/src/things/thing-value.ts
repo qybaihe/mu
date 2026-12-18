@@ -1,11 +1,8 @@
-// A thing value (target §4, "A value per thing"): one stored value per thing of a kind, for a kind that needs no store
-// of its own (a counter's count). `<plugin>Plugin.thingValue` declares it; `thingServer(host, Kind, { values })` serves
-// its owner, a host-lifetime `local` named after the value that keeps one persisted keyed document per thing (the key
-// its id) and checks no caller (the kind's ticks decide who reaches `update`); and the kind's `deleted` retires the
-// thing's key, so a kind writes no hook for it. A kind's object reads and writes it through `Value.at(self, thing)` in
-// its factory. `update`'s function runs in the owner's own transaction, on its line: a function is no argument a
-// contract can carry, so the owner hands its writer to the kind's objects through `ThingValueWriters`, this module's
-// registry, which no plugin sees.
+// A thing value (target §4, "A value per thing"): one stored value per thing, for a kind needing no store of its own.
+// Its owner checks no caller: the kind's ticks decide who reaches `update`. The kind's `deleted` retires the thing's
+// key, so a kind writes no hook for it. `update`'s function runs in the owner's own
+// transaction, but a function is no argument a contract can carry, so the owner hands its writer to the kind's objects
+// through `ThingValueWriters`, a registry no plugin sees.
 
 import {
 	ChordError,
@@ -31,7 +28,7 @@ import type { IdOf, ThingKind } from "./kind.ts";
 import type { Deleted } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** What `<plugin>Plugin.thingValue` takes: the value's version, schema, its value before the first write, `migrate`. */
+/** What `<plugin>Plugin.thingValue` takes. */
 export type ThingValueOptions<T extends JsonValue> = {
 	/** The stored value's version: a schema change is a higher one with `migrate` (data.md). */
 	readonly version: number;
@@ -63,6 +60,12 @@ export type ThingValue<K extends ThingKind, T extends JsonValue> = {
 	readonly name: string;
 	/** In a factory only: thing `thing`'s value, pinned (loaded before the object goes live) while the object lives. */
 	at(self: Self<P4Principal>, thing: IdOf<K>): ThingValueAt<T>;
+	/**
+	 * Writes thing `thing`'s first value, `value`, in one transaction of the value's owner: what a kind's `making` gives
+	 * a thing from its input, before the commit that makes it (a make that fails after it leaves a value its thing never
+	 * reads, retired with nothing). Server code only.
+	 */
+	start(thing: IdOf<K>, value: T, ctx: Ctx<P4Principal>): Promise<null>;
 	/** Its owner's contract and document, for `thingServer` (`serveThingValue`). */
 	readonly "~owner": ThingValueOwner;
 };
@@ -125,10 +128,11 @@ export function defineThingValue<K extends ThingKind, T extends JsonValue>(
 ): ThingValue<K, T> {
 	const stored = obj({ value: schema as Schema<JsonValue> });
 	const Values = makeValues(name, version, stored, empty, migrate, definers.document);
-	const Store = makeStore(name, version, stored, definers.local);
+	const Store = makeStore(name, version, stored, schema as Schema<JsonValue>, definers.local);
 	return {
 		name,
 		"~owner": { name, kind: Kind.name, Store, Values },
+		start: async (thing, value, ctx) => (await ctx.get(Store, {})).start({ thing, value }, ctx),
 		at: (self, thing) => {
 			const pinned = self.get(Store, {}).values.at(thing);
 			const writers = self.registry(ThingValueWriters);
@@ -173,6 +177,12 @@ export function serveThingValue(host: FacetHost<P4Principal>, { name, Store, Val
 		});
 		return {
 			values,
+			start: ({ thing, value }, ctx) =>
+				self.tx(async (tx) => {
+					const stored = await tx.draft(values, thing);
+					stored.value = value;
+					return null;
+				}, ctx),
 			retire: async ({ thing }, ctx) => {
 				await values.retire(thing, ctx);
 				return null;
@@ -212,13 +222,15 @@ function makeValues(
 	});
 }
 
-function makeStore(name: string, version: number, schema: Schema<Stored>, local: Local) {
+function makeStore(name: string, version: number, schema: Schema<Stored>, value: Schema<JsonValue>, local: Local) {
 	return local(name, {
 		version,
 		params: {},
 		members: {
 			/** Thing `key`'s value. */
 			values: keyed(schema),
+			/** Writes thing `thing`'s first value (`ThingValue.start`). */
+			start: method(obj({ thing: ThingId, value })),
 			/** Retires thing `thing`'s value; safe to repeat. */
 			retire: method(obj({ thing: ThingId })),
 		},

@@ -1,22 +1,22 @@
 // The `Workspace` object (`workspace-object.ts`, target §8, §11, §14): everyone present (a rung there, target §11's who
 // wins) is let in and sees `info` (its name, workspace kind, parent's id, Opens with, Private, its default for things
-// from above and its row's facts), `makes` and `children` (the level whole and live, followed only while watched; Pi's
-// for `""`); one on a path to where they are present is held inert (`info` without facts but its Opens with, children
-// toward their presence, no `makes`, no method), denied in the commit that takes that path away; anyone else is denied
-// as for a missing workspace. Its ticks follow the caller's rung, from rows here or above, live: Move (Editor:
-// `removeThing`, `moveThing`, the workspaces right below), Rename (Editor: `setName`, `setOpensWith` on itself,
-// `renameThing`/`setView` on things living here), Hide (people at Editor, agents at Admin: `hideThing`,
-// `setShowsThings`), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`).
-// `removeThing` deletes a thing living here; `hideThing` hides only what comes from above and never an override thing
-// (showing one is allowed); `moveThing` is one commit checked at both ends (Move here and at `from`, let in at `from`,
-// not hidden on the way down, not fixed, one override thing per place); the people calls refuse a party the pickers
-// don't offer, the owner's row at Pi and a workspace-managed group outside its subtree, need Admin on a thing they
-// name, and a row for a session's agents outside it makes that session Private; `archiveWorkspace` (Move here)
-// archives a workspace right below or restores one through the nearest live workspace above, races and repeats
-// included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders denied, let
-// in again); `Things.archivedOf` by key; `makes` is computed again only when its basis (the caller's rung, the
-// override things here, the catalog) changed, and a member's registration asks the views only when it changes what
-// they read.
+// from above), `makes`, `children` (the level whole and live, followed only while watched; Pi's for `""`) and
+// `activity` (its row's facts, live, apart from `info`); one on a path to where they are present is held inert (the
+// inert `info`, its Opens with included, children toward their presence, no `makes`, no `activity`, no method), denied
+// in the commit that takes that path away; anyone else is denied as for a missing workspace. Its ticks follow the
+// caller's rung, from rows here or above, live: Move (Editor: `removeThing`, `moveThing`, the workspaces right below),
+// Rename (Editor: `setName`, `setOpensWith` on itself, `renameThing`/`setView` on things living here), Hide (people at
+// Editor, agents at Admin: `hideThing`, `setShowsThings`), Share (Admin: `setRole`, `unsetRole`, `setPrivate`,
+// `invite`, `revokeInvite`, `makeGroup`). `removeThing` deletes a thing living here; `hideThing` hides only what comes
+// from above and never an override thing (showing one is allowed); `moveThing` is one commit checked at both ends (Move
+// here and at `from`, let in at `from`, not hidden on the way down, not fixed, one override thing per place); the
+// people calls refuse a party the pickers don't offer, the owner's row at Pi and a workspace-managed group outside its
+// subtree, need Admin on a thing they name, and a row for a session's agents outside it makes that session Private;
+// `archiveWorkspace` (Move here) archives a workspace right below or restores one through the nearest live workspace
+// above, races and repeats included, waits for a make's `made`, and makes it and what is below unreadable until
+// restored (holders denied, let in again); `Things.archivedOf` by key; `makes` is computed again only when its basis
+// (the caller's rung, the override things here, the catalog) changed, and a member's registration asks the views only
+// when it changes what they read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -146,7 +146,7 @@ function holding<T>(
 	});
 }
 
-/** A present holder's info (its facts, defaults and app): an inert one fails the test. */
+/** A present holder's info (its defaults and app): an inert one fails the test. */
 function shown(info: WorkspaceInfo): Extract<WorkspaceInfo, { readonly present: true }> {
 	assert.ok(info.present, "a present holder's info");
 	return info;
@@ -158,12 +158,11 @@ describe("who is let in", () => {
 		const ada = await person("Ada", team, "viewer");
 		const leo = await person("Leo", pi);
 		await holding(ada.principal, team, async (ref) => {
-			// `present` and the member it gives, `makes`: a Viewer has no workspace tick and may make nothing here.
-			assert.deepEqual([...ref.granted].sort(), ["makes", "present"]);
+			// `present` and the members it gives, `makes` and `activity`: a Viewer has no workspace tick and may make
+			// nothing here.
+			assert.deepEqual([...ref.granted].sort(), ["activity", "makes", "present"]);
 			// Ada is present in Team only: Pi, above her (inert for her), named by its id.
-			const { touchedAt, ...info } = shown(ref.info.value);
-			assert.ok(touchedAt > 0);
-			assert.deepEqual(info, {
+			assert.deepEqual(shown(ref.info.value), {
 				present: true,
 				workspace: team,
 				name: "Team",
@@ -172,8 +171,6 @@ describe("who is let in", () => {
 				opensWith: null,
 				private: false,
 				showsThings: true,
-				attention: "none",
-				summary: null,
 			});
 			assert.equal(ref.moveThing, undefined);
 		});
@@ -1045,6 +1042,40 @@ describe("a workspace's children", () => {
 		});
 	});
 
+	// Page audit round 2 (base-things M5): the move dialog read the page's catalog to tell a leaf; the row says it now.
+	it("says which children hold no workspaces, by the server's catalog, live as a workspace kind goes and comes back", async () => {
+		await w.close(context);
+		w = await world(context, [{ name: EXTRA_PLUGIN, facet: extraFacetOf(true) }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		await level(team, "Area");
+		await level(team, "Leaf", TestLeaf.name);
+		await level(team, "Extra", Extra.name);
+		const leaves = (held: ExpandedHold) =>
+			held
+				.children()
+				.map(({ name, leaf }) => `${name}:${leaf}`)
+				.sort()
+				.join();
+		await expanded(ann.principal, team, async (held, ctx) => {
+			assert.equal(leaves(held), "Area:false,Extra:false,Leaf:true", "the leaf kind's child holds none");
+			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
+			await until(
+				held.ref.children,
+				() => leaves(held) === "Area:false,Extra:true,Leaf:true",
+				within("Extra's kind gone: it holds none", ctx),
+			);
+			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
+			await until(
+				held.ref.children,
+				() => leaves(held) === "Area:false,Extra:false,Leaf:true",
+				within("Extra's kind back", ctx),
+			);
+		});
+	});
+
 	it("follows a child's facts and marks no list but a watched one: unwatched, nothing is attached", async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", team);
@@ -1081,12 +1112,18 @@ describe("a workspace's children", () => {
 		);
 	});
 
-	it("tells the holder its own info: present with its row's facts, its parent an id, Pi's null", async () => {
+	it("tells the holder its own info, its parent an id, Pi's null; its row's facts only to `activity`, live", async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", pi);
 		await expanded(ann.principal, team, async (held, ctx) => {
 			const info = held.info();
 			assert.equal(info.present && info.parent, pi);
+			// Followed while watched, as a page reading it follows it.
+			const activity = held.ref.activity!;
+			(await activity.watch(ctx)).start(async () => {});
+			const first = await until(activity, (now) => now !== undefined, within("the first facts", ctx));
+			assert.ok(first.touchedAt > 0);
+			assert.deepEqual([first.attention, first.summary], ["none", null]);
 			await store.setFacts(
 				{
 					row: team,
@@ -1096,9 +1133,10 @@ describe("a workspace's children", () => {
 				},
 				context,
 			);
-			await until(held.ref.info, (now) => now.present && now.touchedAt === 77, within("the facts", ctx));
-			const now = held.info();
-			assert.equal(now.present ? now.attention : undefined, "needs-you");
+			await until(activity, (now) => now.touchedAt === 77, within("the facts", ctx));
+			assert.equal(activity.value.attention, "needs-you");
+			// `info` shows none of it: the same object as before the facts changed.
+			assert.ok(held.info() === info);
 		});
 		await expanded(ann.principal, pi, async (held) => assert.equal(held.info().parent, null));
 	});
@@ -1141,7 +1179,10 @@ describe("a workspace's children", () => {
 			engine.attachList({ list: "share", workspace: team, asker, thing: "" }, observer),
 			engine.attachList({ list: "picker", workspace: team, asker, purpose: "people" }, observer),
 		]);
-		const { detach: archived } = (await engine.attachArchived({ workspace: team, caller: viewer }, observer))!;
+		const { detach: archived } = (await engine.attachArchived(
+			{ kind: "below", workspace: team, caller: viewer },
+			observer,
+		))!;
 		const { detach: selection } = (await engine.attachView(
 			{ selection: "test.none", viewer: { kind: "person", person: ann.id }, workspace: team },
 			observer,
@@ -1149,6 +1190,48 @@ describe("a workspace's children", () => {
 		const detaches = [children, onPath, line, archived, selection, ...lists.map((list) => list!.detach)];
 		for (const detach of detaches) detach();
 		assert.deepEqual([engine.views.held().views, engine.held().paths, engine.held().views], [0, 0, 0]);
+	});
+
+	it("says each present child's own access: Private, and how many it gives a role itself, live for every viewer", async () => {
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		const kid = await level(team, "Kid");
+		const other = await level(team, "Other");
+		const secret = await level(team, "Secret");
+		await store.setPrivate({ workspace: secret, private: true }, context);
+		// Counted at Kid: Kim and Crew. Not: Ann (the viewer), Lou's None, the owner, Bob's row above it.
+		const kim = await person("Kim", kid);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await role(kid, { kind: "group", group: crew }, "viewer");
+		await role(kid, ann.party, "admin");
+		await person("Lou", kid, "none");
+		await role(kid, { kind: "person", person: (await owner()).person }, "editor");
+		await person("Bob", team);
+		// Ann present at Secret by her own row there: Private, nobody else in it.
+		await role(secret, ann.party, "editor");
+		const accessOf = (held: ExpandedHold) =>
+			held
+				.children()
+				.map(({ name, presence }) =>
+					presence.kind === "present" ? `${name}:${presence.access.private}:${presence.access.count}` : name,
+				)
+				.sort()
+				.join();
+		await expanded(ann.principal, team, async (held, ctx) => {
+			const shows = (expected: string, why: string) =>
+				until(held.ref.children, () => accessOf(held) === expected, within(why, ctx));
+			assert.equal(accessOf(held), "Kid:false:2,Other:false:0,Secret:true:0");
+			// A row at Other names someone else: Ann's row there is told all the same.
+			const zed = await person("Zed", other);
+			await shows("Kid:false:2,Other:false:1,Secret:true:0", "a row given at Other");
+			await role(kid, kim.party, "none");
+			await shows("Kid:false:1,Other:false:1,Secret:true:0", "Kim's row at Kid turned None");
+			// Zed made an owner: owners reach every place, so his row counts no more.
+			await store.setOwner({ person: zed.person, owner: true }, context);
+			await shows("Kid:false:1,Other:false:0,Secret:true:0", "Zed an owner");
+			await store.setPrivate({ workspace: kid, private: true }, context);
+			await shows("Kid:true:1,Other:false:0,Secret:true:0", "Kid made Private");
+		});
 	});
 });
 
@@ -1180,6 +1263,7 @@ describe("inert ancestors", () => {
 			// Quiet is on no path of hers: not listed.
 			assert.deepEqual(stands(held.children()), ["Coding:inert", "Family:inert"]);
 			assert.equal(held.ref.makes, undefined);
+			assert.equal(held.ref.activity, undefined);
 			assert.equal(withTicks(held.ref, "make"), undefined);
 			assert.equal(held.ref.makeWorkspace, undefined);
 		});

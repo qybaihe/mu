@@ -3,7 +3,9 @@
 // ended; restored: admitted again), what its agents follow (the agent thing's desired values, live, and each
 // conversation's own choices, a whole list), and its reports: the fence decided with the caller's own incarnation, the
 // session's facts published once a report changed them; the naming from the first message: a session with its
-// stand-in name is renamed, one renamed meanwhile keeps its name, and the stand-in goes either way (ERNDL-1593).
+// stand-in name is renamed, one renamed meanwhile keeps its name, and the stand-in goes either way (ERNDL-1593); the
+// archive of the session as its agents' own act: made where their role in it gives Move (Editor, as made), refused
+// where it doesn't (Viewer), nothing archived.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,7 +19,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { Things } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import { RowFacts } from "../../../test/things/faults.ts";
@@ -43,6 +45,7 @@ const whole = (seq: number, busy = 0): Report => ({
 	lastMessageAt: ids.epochMs(0),
 	answeredAt: ids.epochMs(0),
 	wakeAt: null,
+	active: false,
 });
 
 /** Whether `state` is a denial. */
@@ -94,7 +97,7 @@ describe("the settings", () => {
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
 			assert.deepEqual(own.settings.value, { main: ROOT_CONVERSATION, model: null, location: null });
 			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+			const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
 			// The main conversation moved: its own choice; the move dropped: no choice of its own left.
@@ -245,6 +248,38 @@ describe("naming from the first message (ERNDL-1593)", () => {
 			await own.name({ name: "Second" }, ctx);
 		});
 		assert.equal(await nameOf(session), "Session", "a second naming finds no stand-in");
+	});
+});
+
+describe("archiving the session as its agents", () => {
+	/** Whether session `session` is archived now. */
+	async function archived(session: SessionId): Promise<boolean | undefined> {
+		const things = await s.n.host.get(Things, {}, context);
+		return (await things.archivedOf({ workspaces: [session] }, context))[0]?.archived;
+	}
+
+	it("archives the session where its agents' role gives Move: Editor, as made", async () => {
+		const session = await s.session("Robot");
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.archive({}, ctx);
+			await until(own.state, denied, within("the worker denied", ctx));
+		});
+		assert.equal(await archived(session), true);
+	});
+
+	it("refuses where their role gives no Move: Viewer, nothing archived", async () => {
+		const session = await s.session("Robot");
+		const by = { kind: "plugin", plugin: ids.plugin("test.roles") } as const;
+		const agents = { kind: "agent", session } as const;
+		await s.n.things.setRole({ workspace: session, party: agents, role: "viewer", source: by, by }, context);
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await assert.rejects(
+				own.archive({}, ctx),
+				/your role in this session gives no Move: you may not archive it/,
+				"refused without Move in the session",
+			);
+		});
+		assert.equal(await archived(session), false);
 	});
 });
 

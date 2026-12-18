@@ -5,35 +5,52 @@
 // with the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an
 // owner adds it back, under the same id; an enrollment syncs at once; a sign-in to another organization deletes none of
 // the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
-// survives a reload of the plugin.
+// survives a reload of the plugin. Unwoken, the next pass comes once the interval the sync was built with passed, not
+// sooner, making a machine added at Radius meanwhile (the server's is `PASS_MS`; the case hands in a short one).
+// The switch's store-only write (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits
+// for it. While a lock on the account can't be applied (held closed) Pi follows no listing; once it is in force the sync
+// makes what is listed; a pass under way when the effects close (or the sync turns off) stops before its next change,
+// after any wait (a removal's entry put back while it still says its going: a hand deletion told meanwhile stands), and
+// never resumes.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type P4Principal,
 	sourceKey,
 	type ThingId,
 	until,
 	Workspace,
+	withAbortSignal,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
+import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { RadiusAccess } from "../contract.server.ts";
-import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
-import { RadiusMachines } from "../own.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
+import { type Listing, RadiusAccount, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
+import { Queue } from "../queue.ts";
+import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
-import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
+import { machinesIn, RADIUS_BUILT_INS, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
+// Each case changes the Pi's single Radius account or its sync. Keep only the plugins they use, also on reload.
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RadiusWorld;
 
 /** A server and the stand-in per case; the case's own errors (not closing's) must be none. */
 function eachCase(): void {
 	beforeEach(async () => {
-		w = await radiusWorld();
+		w = await radiusWorld({ leaveOut });
 	});
 	afterEach(async () => {
 		const errors = [...(w?.t.errors ?? [])];
@@ -207,13 +224,44 @@ describe("the sync of the owner's machines into Pi", () => {
 		);
 	});
 
+	it("writes its switch without waiting for the pass it wakes (writeSwitch); setOn waits for it", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		const sync = await w.t.host.get(RadiusSync, {}, context);
+		await sync.writeSwitch({ on: false }, context);
+		assert.equal(sync.on.value, false);
+		const next = w.radius.add("New box");
+		// The pass the switch wakes hangs on its listing: the write answers all the same.
+		const release = w.radius.holdListing();
+		const asked = w.radius.listings();
+		await sync.writeSwitch({ on: true }, context);
+		assert.equal(sync.on.value, true, "written");
+		await eventually(async () => assert.equal(w.radius.listings(), asked + 1, "the woken pass asked"));
+		let answered = false;
+		const waited = sync.setOn({ on: true }, context).then(() => {
+			answered = true;
+		});
+		// Another store-only write answers while setOn still waits behind the held pass.
+		await sync.writeSwitch({ on: true }, context);
+		assert.equal(answered, false, "setOn waits for a pass");
+		release();
+		await waited;
+		assert.deepEqual(
+			await names(),
+			[
+				["Build box", box],
+				["New box", next],
+			],
+			"both passes ran",
+		);
+	});
+
 	it("syncs right after an enrollment", async () => {
 		await w.signIn();
 		await w.sync();
 		const box = w.radius.add("Enrolled box");
-		await w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
-			principal: w.owner,
-		});
+		await w.managing((account, ctx) => account.enroll({}, ctx));
 		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
 	});
 
@@ -270,10 +318,260 @@ describe("the sync of the owner's machines into Pi", () => {
 	});
 });
 
+describe("a lock on the Radius account", () => {
+	let admin: string;
+	beforeEach(async () => {
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		w = await radiusWorld({ leaveOut, admin: { folder: admin } });
+	});
+	afterEach(async () => {
+		await w?.close();
+		await rm(admin, { recursive: true, force: true });
+	});
+
+	it("keeps Pi from following the listing while it can't be applied; once in force, the sync makes what is listed", async () => {
+		await w.signIn();
+		await w.sync();
+		const lock = (value: object) =>
+			writeFile(join(admin, "pi.json"), JSON.stringify({ kinds: { [RadiusAccount.name]: { value, lock: true } } }), {
+				mode: 0o600,
+			});
+		await lock({ sync: "yes" });
+		await heldClosedOn(w.t.host, RadiusAccount.name, "held closed");
+		const box = w.radius.add("New box");
+		await w.sync();
+		assert.deepEqual(await names(), [], "nothing synced while the lock is held closed");
+		await lock({ sync: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await eventually(names, (now) => now.length === 1);
+		assert.deepEqual(await names(), [["New box", box]]);
+	});
+});
+
+describe("a pass a lock closes the effects of", () => {
+	// Where a case holds the pass: a read before the second make, the removal's going, the first make's check.
+	for (const pause of [
+		"the second make's owner",
+		"the removal's going",
+		"the first make's check, reopened off",
+	] as const) {
+		it(`stops at ${pause}: no change after the effects closed, none resumed once they open with the sync off`, async () => {
+			const open = { value: true };
+			const changed: string[] = [];
+			const arrived = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const ended = new AbortController();
+			const old = "00000000-0000-4000-8000-000000000003";
+			const removing = pause === "the removal's going";
+			const existing = {
+				organization: "org-1",
+				name: "Old",
+				place: { kind: "made" as const, thing: ids.thing("old", RadiusMachine) },
+			};
+			const value: { on: boolean; machines: Record<string, typeof existing | { place: { kind: string } }> } = {
+				on: true,
+				machines: removing ? { [old]: existing } : {},
+			};
+			const hold = async () => {
+				arrived.resolve();
+				await release.promise;
+			};
+			let owners = 0;
+			// Stand-ins for just the members a pass uses.
+			const parts = {
+				open,
+				passMs: 60_000,
+				access: { value: { organization: "org-1" } },
+				api: {
+					list: async () =>
+						(removing ? ["First"] : ["First", "Second"]).map((name, i) => ({
+							name,
+							server: `00000000-0000-4000-8000-00000000000${i + 1}`,
+							status: "online",
+							lastSeenAt: "",
+						})),
+				},
+				listing: { set() {} },
+				synced: {
+					value,
+					change: async (change: (draft: typeof value) => void) => {
+						change(value);
+						if (removing && value.machines[old]?.place.kind === "going") await hold();
+					},
+				},
+				things: {
+					pi: async () => ids.workspace("pi"),
+					owner: async () => {
+						if (pause === "the second make's owner" && ++owners === 2) await hold();
+						return ids.person("owner");
+					},
+					make: async ({ name }: { name: string }) => {
+						changed.push(`make ${name}`);
+						return { thing: ids.thing(name, RadiusMachine) };
+					},
+					remove: async () => void changed.push("remove Old"),
+					nameOf: async () => {
+						if (pause === "the first make's check, reopened off") await hold();
+						return "machine";
+					},
+				},
+			} as unknown as SyncParts;
+			const sync = new MachineSync(parts);
+			// The sync reads only the context's abort signal and hands it to its parts.
+			const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+			try {
+				await arrived.promise;
+				open.value = false;
+				if (pause === "the first make's check, reopened off") {
+					value.on = false;
+					open.value = true;
+				}
+				const done = sync.wake();
+				release.resolve();
+				await done;
+				assert.deepEqual(changed, ["make First"], "nothing changed after the effects closed");
+				if (removing) assert.equal(value.machines[old]?.place.kind, "made", "the removal's entry put back");
+			} finally {
+				release.resolve();
+				ended.abort();
+				await running.catch(() => {});
+			}
+		});
+	}
+});
+
+describe("a removal a lock stops", () => {
+	it("puts back only its own going: a hand deletion told while the going was written stands", async () => {
+		const open = { value: true };
+		const arrived = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const ended = new AbortController();
+		const server = "00000000-0000-4000-8000-000000000003";
+		const thing = ids.thing("old", RadiusMachine);
+		const value: { on: boolean; machines: Record<string, { organization: string; name: string; place: object }> } = {
+			on: true,
+			machines: { [server]: { organization: "org-1", name: "Old", place: { kind: "made", thing } } },
+		};
+		// The document's writes one after another, each held until the case lets them go.
+		const writes = new Queue();
+		const kinds: string[] = [];
+		// Stand-ins for just the members a pass uses: the machine is gone from Radius's listing.
+		const parts = {
+			open,
+			passMs: 60_000,
+			access: { value: { organization: "org-1" } },
+			api: { list: async () => [] },
+			listing: { set() {} },
+			synced: {
+				value,
+				change: (change: (draft: typeof value) => void) =>
+					writes.run(async () => {
+						arrived.resolve();
+						await release.promise;
+						change(value);
+						kinds.push((value.machines[server]?.place as { kind?: string } | undefined)?.kind ?? "none");
+					}),
+			},
+			things: { remove: async () => void kinds.push("removed by the sync") },
+		} as unknown as SyncParts;
+		const sync = new MachineSync(parts);
+		// The sync reads only the context's abort signal and hands it to its parts.
+		const ctx = withAbortSignal(ended.signal, context) as Ctx<P4Principal>;
+		const running = sync.run(ctx);
+		try {
+			await arrived.promise;
+			// Deleted by hand meanwhile: its kind's `deleted` tells the sync outside the pass.
+			const deleted = sync.gone(thing, server, ctx);
+			open.value = false;
+			const done = sync.wake();
+			release.resolve();
+			await Promise.all([deleted, done]);
+			assert.equal(
+				(value.machines[server]?.place as { kind?: string } | undefined)?.kind,
+				"deleted",
+				"the hand deletion stands",
+			);
+			assert.ok(!kinds.includes("removed by the sync"), "nothing removed after the effects closed");
+		} finally {
+			release.resolve();
+			ended.abort();
+			await running.catch(() => {});
+		}
+	});
+});
+
+describe("the wait between passes", () => {
+	const SHORT_PASS_MS = 50;
+
+	it("passes again once its interval passed, unwoken, not sooner", async () => {
+		const account: RadiusAccessValue = {
+			gateway: "https://radius.test",
+			principal: "owner",
+			organization: "org-1",
+			token: async () => "token",
+		};
+		const server = "00000000-0000-4000-8000-000000000001";
+		const name = "Build box";
+		const pi = ids.workspace("pi");
+		const owner = ids.person("owner");
+		const thing = ids.thing("box", RadiusMachine);
+		const value = { on: true, machines: {} };
+		const lists: number[] = [];
+		const makes: unknown[] = [];
+		const written = Promise.withResolvers<void>();
+		const ended = new AbortController();
+		// Stand-ins for just the members a pass uses. The real sync follows the list, makes the thing and keeps it.
+		const parts = {
+			passMs: SHORT_PASS_MS,
+			access: { value: account },
+			open: { value: true },
+			api: {
+				list: async () => {
+					lists.push(performance.now());
+					return lists.length === 1 ? [] : [{ server, name, status: "online", lastSeenAt: "" }];
+				},
+			},
+			listing: { set() {} },
+			synced: {
+				value,
+				change: async (change: (draft: typeof value) => void) => {
+					change(value);
+					written.resolve();
+				},
+			},
+			things: {
+				pi: async () => pi,
+				owner: async () => owner,
+				make: async (args: unknown) => {
+					makes.push(args);
+					return { thing };
+				},
+				nameOf: async () => name,
+			},
+		} as unknown as SyncParts;
+		// The sync reads only the context's abort signal and hands it to its parts.
+		const running = new MachineSync(parts).run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+		try {
+			await written.promise;
+		} finally {
+			ended.abort();
+			await running.catch(() => {});
+		}
+		assert.equal(lists.length, 2, "made by the second pass");
+		const input = { server, name, organization: account.organization };
+		const by = { kind: "person", person: owner };
+		assert.deepEqual(makes, [{ kind: RadiusMachine.name, key: server, workspace: pi, name, input, by }]);
+		assert.deepEqual(value.machines, {
+			[server]: { organization: account.organization, name, place: { kind: "made", thing } },
+		});
+		assert.ok(lists[1] - lists[0] >= SHORT_PASS_MS - 1, `the second pass ${lists[1] - lists[0]} ms after the first`);
+	});
+});
+
 describe("who may change the machines in Pi", () => {
 	eachCase();
 
-	it("is an owner: an Admin who is no owner is refused the switch and adding back", async () => {
+	it("is an owner: an Admin who is no owner is refused the switch, adding back and enrolling", async () => {
 		const box = w.radius.add("Build box");
 		await w.signIn();
 		await w.machineOf(box);
@@ -290,13 +588,12 @@ describe("who may change the machines in Pi", () => {
 			refused,
 			"adding back is an owner's",
 		);
-		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
 		await assert.rejects(
-			w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
-				principal: admin,
-			}),
-			"the owner's machines at Radius are an owner's",
+			w.managing((account, ctx) => account.enroll({}, ctx), admin),
+			refused,
+			"enrolling a machine at Radius is an owner's",
 		);
+		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
 	});
 
 	it("shows the machines to Manage only: an Editor and a session's agents are denied, an Admin's taken away while held", async () => {
@@ -327,16 +624,16 @@ describe("a reload of the Radius plugin", () => {
 
 	beforeEach(async () => {
 		radius = await startRadius();
-		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+		process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	});
 
 	afterEach(async () => {
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 	});
 
 	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
 		try {
 			radius.add("Build box");
 			await signInRadius(e.t.host, context);

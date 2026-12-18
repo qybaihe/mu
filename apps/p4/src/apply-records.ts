@@ -1,7 +1,7 @@
-// The last apply's record (`ControlPlugins`' `lastApply`), kept in the data directory (`server/last-apply.json`) so it
-// outlives whoever asked for the apply and a restart: read once at the start (the next apply's number continues from
-// it), written after each apply to a temporary file renamed over it, one write after another in the order of the
-// records' numbers, so a record is never replaced by an older one.
+// The last apply's record (`ControlPlugins`' `lastApply`), kept in the data directory (`server/last-apply.json`).
+// Kept so it outlives whoever asked and a restart: read once at the start (the next apply's number continues from it),
+// written after each apply to a temporary file renamed over it, one write after another in the order of the records'
+// numbers, so a record is never replaced by an older one.
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -84,7 +84,7 @@ async function readRecord(file: string, report: (error: unknown) => void): Promi
 		const value: unknown = JSON.parse(text);
 		const wrong = checkValue(ApplyRecordSchema, value);
 		if (wrong === undefined) return value as ApplyRecord;
-		report(new Error(`p4: ${file} is no apply record: ${wrong}`));
+		report(new Error(`pi-roam: ${file} is no apply record: ${wrong}`));
 	} catch (error) {
 		report(error);
 	}

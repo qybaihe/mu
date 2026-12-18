@@ -1,7 +1,7 @@
-// A kind's seeded thing (its `seed`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
-// fixed there: no caller removes, moves or links it elsewhere), at the store's start and when the kinds change, for a
-// kind registered while none of its plugin's exists; and `OneThing` for server code of any plugin, live: the thing its
-// plugin made of the kind, as the store's named query by maker finds it; that object only follows what is on disk.
+// A kind's seeded thing (its `seed`, target §3, §8): the store's making of it, and `OneThing` for server code.
+// It is made in Pi through the make path, fixed there (no caller removes, moves or links it elsewhere), at the store's
+// start and when the kinds change, for a kind registered while none of its plugin's exists. `OneThing` only follows
+// what is on disk.
 
 import {
 	type Ctx,
@@ -18,13 +18,18 @@ import { OneThing, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { pluginOfName, type Source, sourceKey } from "./contract.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeStore, make } from "./make.ts";
+import { isRestoreRefusal } from "./restores.ts";
 import type { Made } from "./tree.ts";
 
-/** What `OneSeeding` works with: the kinds registered now, a read transaction, and the store's make path. */
+/**
+ * What `OneSeeding` works with: the kinds registered now, a read transaction, the store's make path, and whom to tell
+ * a kind's seeded thing once found or made (the seeded kinds' pushers wait on it).
+ */
 export type SeedingStore = {
 	kinds(): ReadonlyMap<KindName, TableItem<KindInfo>>;
 	read<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	readonly make: MakeStore;
+	seeded(kind: KindName, thing: ThingId): void;
 };
 
 /**
@@ -37,6 +42,11 @@ export class OneSeeding {
 	readonly #seeding = new Map<string, Promise<string>>();
 	/** The kinds' registrations (`#registration`) whose seeded thing failed and was reported. */
 	readonly #failed = new WeakSet<object>();
+	/**
+	 * The kinds' registrations whose last attempt a restore refused (not reported: expected), each tried once more when
+	 * the restore ends (`afterRestore`).
+	 */
+	readonly #refused = new WeakSet<object>();
 
 	constructor(store: SeedingStore) {
 		this.#store = store;
@@ -70,6 +80,21 @@ export class OneSeeding {
 	}
 
 	/**
+	 * The seeded things a restore refused, once it ended (`ThingsStore.endRestore`): each kind's attempt still under way
+	 * is let settle first; then a registration whose attempt the restore refused (that one, or an earlier one settled
+	 * already) is tried once more. A registration whose seed failed otherwise is left as it was (reported once, tried
+	 * again at the next start or registry change), and a refusal never keeps a later real failure from being reported.
+	 */
+	async afterRestore(ctx: Ctx<P4Principal>): Promise<void> {
+		for (const [kind, { value }] of this.#store.kinds()) {
+			if (value.seed === undefined) continue;
+			await this.#seeding.get(kind)?.catch(() => {});
+			const registered = this.#registration(kind);
+			if (registered !== undefined && this.#refused.delete(registered)) await this.thing(kind, ctx).catch(() => {});
+		}
+	}
+
+	/**
 	 * `thing`'s work, one per kind at a time. An attempt that fails while its kind's registration changed (a reinstall
 	 * that joined it) is made again with the new one; an unchanged registration's failure ends it.
 	 */
@@ -86,18 +111,33 @@ export class OneSeeding {
 			try {
 				const by: Source = { kind: "plugin", plugin: pluginOfName(kind) };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
-				if (found !== undefined) return found;
+				if (found !== undefined) {
+					this.#store.seeded(kind, found);
+					return found;
+				}
 				const workspace = (await read((tx) => store.tree.root(tx), ctx))!;
 				// A plugin reloaded during the reads: asked again of the new registrations, so the maker, the input and
 				// the schema `make` reads (at once, before its first wait) are one generation's.
 				if (!unchanged()) continue;
-				return await make(store, { makes: "thing", kind, workspace, name: seed.name, input: seed.input, by }, ctx, {
-					// A thing kind's make made a thing's id.
-					commit: (tx, made) => store.tree.makeOne(tx, made as Made<ThingId>),
-					structure: undefined,
-				});
+				const made = await make(
+					store,
+					{ makes: "thing", kind, workspace, name: seed.name, input: seed.input, by },
+					ctx,
+					{
+						// A thing kind's make made a thing's id.
+						commit: (tx, made) => store.tree.makeOne(tx, made as Made<ThingId>),
+						structure: undefined,
+					},
+				);
+				this.#store.seeded(kind, made);
+				return made;
 			} catch (error) {
 				if (!unchanged()) continue;
+				// A restore's refusal is expected: kept for the restore's end, never reported (nor counted as reported).
+				if (isRestoreRefusal(error)) {
+					this.#refused.add(registered);
+					throw error;
+				}
 				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, a
 				// server code's ask) gets the rejection.
 				if (!this.#failed.has(registered)) {

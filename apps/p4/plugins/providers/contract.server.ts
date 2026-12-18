@@ -1,66 +1,72 @@
-// The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`): pi-ai's providers
-// the built-in kinds sign in with (`ModelProviderTypes`), where a model provider kind defines its models
-// (`ModelDefinitions`), whether a list offers a model (`listOffers`), and the sign-in flow over a pi-ai provider's
-// login (`piAiFlow`).
-// The model providers' store, one provider's account models and the computation of which model providers reach some
-// agents are the plugin's own (`own.server.ts`).
+// The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`).
+// A pi-ai credential a plugin stores in Secrets is refreshed under its row's lease, as the built-in kinds keep theirs.
 
-import {
-	type Context,
-	type Ctx,
-	type JsonValue,
-	type KindName,
-	method,
-	nul,
-	obj,
-	oneOf,
-	type P4Principal,
-	type PluginName,
-	type Provider,
-	str,
-	type TableItem,
+import type {
+	Api,
+	Context,
+	Ctx,
+	EpochMs,
+	Host,
+	JsonValue,
+	KindName,
+	Model,
+	P4Principal,
+	Provider,
+	Reference,
+	TableItem,
 	ThingId,
-	union,
 } from "@earendil-works/p4/v1";
-import { type ModelId, type ProviderId, type ProviderTypeId, RequestAuth } from "./contract.ts";
+import type { Secrets } from "@earendil-works/p4/v1/server/secrets";
+import type { ModelId, ProviderId, ProviderTypeId, SignInMethod, TypedModelInfo } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
+import type { CredentialChange } from "./stored-credential.ts";
 
+export { AccountCatalog, usableModels } from "./catalog-models.ts";
+export { CheckSchedule } from "./check-schedule.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
+export { modelDefinition, modelInfo, typedModelInfo } from "./model-definitions.ts";
+export { ModelRows, modelRows } from "./model-rows.ts";
+export { setPromptCache } from "./prompt-cache.ts";
+export { authorizeStored, CredentialChange, redactedAnswer, settleStored } from "./stored-credential.ts";
 
 /**
- * The Radius plugin's credential in Secrets under its own thing, refreshed like a standalone model provider's.
- * The plugin serializes its choices and gives each a fresh `signIn`: only that choice's authorization is answered.
- * Server code only, after the owner's check. `current` never carries a token.
+ * A pi-ai credential stored in Secrets under thing `thing` at `token`, as the owner's row selecting it has it: how it
+ * signs in, when it last needed a sign-in (0: it works), and which server host holds its refresh lease (`""`: none).
  */
-export const RadiusCredentials = providersPlugin.local("radius-credentials", {
-	version: 1,
-	params: {},
-	members: {
-		current: union([obj({ signIn: str(), status: oneOf("signedIn", "signInAgain") }), nul()]),
-		/** Selects the opaque Secrets token the Radius plugin saved after verifying the owner's OAuth identity. */
-		signIn: method(obj({ thing: ThingId, token: str({ min: 1 }), signIn: str({ min: 1 }) })),
-		signOut: method(obj({})),
-		authorize: method(obj({ signIn: str({ min: 1 }) }), RequestAuth),
-	},
-});
-
-/**
- * What the Radius plugin contributes for the model provider it links to its sign-in. Only `maker` makes one;
- * `authorize` gives the verified sign-in's request auth, and `gone` hears of a deletion before the link is cleared.
- */
-export type RadiusProviderAccessValue = {
-	readonly maker: PluginName;
-	readonly status: "signedIn" | "signInAgain";
-	authorize(context: Context): Promise<RequestAuth>;
-	gone(provider: ProviderId, ctx: Ctx<P4Principal>): Promise<void>;
+export type StoredCredential = {
+	readonly thing: ThingId;
+	readonly token: string;
+	readonly method: SignInMethod;
+	readonly failedAt: EpochMs;
+	readonly holder: string;
 };
 
-/** The one Radius plugin's model access; absent without that plugin. */
-export const RadiusProviderAccess = providersPlugin.registry<
-	RadiusProviderAccessValue,
-	RadiusProviderAccessValue | undefined
->("radius-provider-access", { version: 1 });
+/**
+ * What `authorizeStored` needs of a stored credential's owner: its Secrets, the server's host (whose incarnation holds
+ * a refresh lease, and through which writes that outlive the owner's object go), one transactional step on its row and
+ * the models its account's cut is made from; the rules on the row (a change counts only while it selects the token)
+ * are `authorizeStored`'s and `settleStored`'s.
+ */
+export type CredentialRow = {
+	readonly secrets: Reference<typeof Secrets>;
+	readonly host: Host<P4Principal>;
+	/**
+	 * In one transaction: `decide` gets the row (`undefined`: none) and answers what to write on it (`change`, none:
+	 * nothing) and what to answer.
+	 */
+	step<T>(
+		decide: (row: StoredCredential | undefined) => { readonly change?: CredentialChange; readonly answer: T },
+		context: Context,
+	): Promise<T>;
+	/** `settleStored` through the owner's current object, under no caller's context: for a refresh that outlived it. */
+	settleLater(token: string, change: CredentialChange): Promise<boolean>;
+	/**
+	 * The models a rotated credential's account is cut from (its provider's live catalog now): read only when its
+	 * provider cuts (`filterModels`).
+	 */
+	models(ctx: Ctx<P4Principal>): Promise<readonly Model<Api>[]>;
+};
 
 /**
  * A pi-ai provider the built-in kinds sign in, refresh and list models with: its id (`providerType`), its name, and
@@ -88,10 +94,16 @@ export const ModelProviderTypes = providersPlugin.registry<
 export type ModelDefinitionSource = {
 	readonly kind: KindName;
 	definition(provider: ProviderId, model: ModelId, ctx: Ctx<P4Principal>): Promise<JsonValue | undefined>;
+	/**
+	 * Thing `provider`'s image and classifier models now, each one `definition` answers (none: a kind without any). An id
+	 * a chat model of the thing has is never one of them: definitions are looked up by id.
+	 */
+	typed?(provider: ProviderId, ctx: Ctx<P4Principal>): Promise<readonly TypedModelInfo[]>;
 };
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
+// 2: `typed`, a kind's image and classifier models.
 export const ModelDefinitions = providersPlugin.registry<
 	readonly ModelDefinitionSource[],
 	ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>
->("model-definitions", { version: 1 });
+>("model-definitions", { version: 2 });

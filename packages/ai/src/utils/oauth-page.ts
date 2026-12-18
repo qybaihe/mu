@@ -20,22 +20,10 @@ function escapeHtml(value: string): string {
 		.replaceAll("'", "&#39;");
 }
 
-function renderPage(options: { heading: string; message: string; details?: string }): string {
-	const title = escapeHtml(`${options.heading} · mu`);
-	const heading = escapeHtml(options.heading);
-	const message = escapeHtml(options.message);
-	const details = options.details ? escapeHtml(options.details) : undefined;
-
-	// White in light mode, black in dark mode; colour only on the mark itself.
-	return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <title>${title}</title>
-  <link rel="icon" type="image/svg+xml" href="${MU_FAVICON}" />
-  <style>
+/** The page's one inline stylesheet (light or dark as the system is), exactly as it appears between `<style>` and `</style>`: a server sending a
+ * Content-Security-Policy allows it by this text's hash. */
+// mu: white in light mode, black in dark mode; colour only on the mark itself.
+export const OAUTH_PAGE_STYLE = `
     :root {
       color-scheme: light dark;
       --text: #111111;
@@ -101,7 +89,33 @@ function renderPage(options: { heading: string; message: string; details?: strin
       white-space: pre-wrap;
       word-break: break-word;
     }
-  </style>
+  `;
+
+/** The texts of an OAuth landing page; all are escaped. */
+export interface OAuthPageOptions {
+	title: string;
+	heading: string;
+	message: string;
+	/** Shown below the message in a monospace font. */
+	details?: string;
+}
+
+/** Renders the OAuth landing page with mu's mark and the given texts. */
+export function oauthPageHtml(options: OAuthPageOptions): string {
+	const title = escapeHtml(options.title);
+	const heading = escapeHtml(options.heading);
+	const message = escapeHtml(options.message);
+	const details = options.details ? escapeHtml(options.details) : undefined;
+
+	return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>${title}</title>
+  <link rel="icon" type="image/svg+xml" href="${MU_FAVICON}" />
+  <style>${OAUTH_PAGE_STYLE}</style>
 </head>
 <body>
   <main>
@@ -115,9 +129,18 @@ function renderPage(options: { heading: string; message: string; details?: strin
 }
 
 export function oauthSuccessHtml(message: string): string {
-	return renderPage({ heading: "Signed in", message });
+	return oauthPageHtml({
+		title: "Signed in · mu",
+		heading: "Signed in",
+		message,
+	});
 }
 
 export function oauthErrorHtml(message: string, details?: string): string {
-	return renderPage({ heading: "Sign-in did not complete", message, details });
+	return oauthPageHtml({
+		title: "Sign-in did not complete · mu",
+		heading: "Sign-in did not complete",
+		message,
+		details,
+	});
 }

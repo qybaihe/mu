@@ -7,11 +7,11 @@
 // machine part's `env` per call (the held machine found, its kind's entry asked) beside a direct `new
 // NodeExecutionEnv`. The keeper of machine connections: a reach of This device on its kept connection, and the heap one
 // kept connection holds (boxes on a stand-in connector, each reached once through `reachMachine`: the keeper's entry,
-// the stand-in's host and what the reach leaves). This device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`): its cold
-// start to `hello`, the heap a started connection holds, a command's round trip and a 1 MiB read on Node and through
-// the daemon, and a walk of apps/p4 (`node_modules` skipped, `.gitignore` not read): `listFiles` through the daemon
-// beside a walk on Node with `openDirReader`. It needs this machine's daemon: `npm run build:daemon` in packages/env,
-// or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node 26, through heavy.sh bench:
+// the stand-in's host and what the reach leaves). This device through pi-env's daemon (`PI_ROAM_LOCAL_PI_ENV=1`): its
+// cold start to `hello`, the heap a started connection holds, a command's round trip and a 1 MiB read on Node and
+// through the daemon, and a walk of apps/p4 (`node_modules` skipped, `.gitignore` not read): `listFiles` through the
+// daemon beside a walk on Node with `openDirReader`. It needs this machine's daemon: `npm run build:daemon` in
+// packages/env, or `PI_ROAM_PI_ENV_DAEMONS`. Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -140,7 +140,7 @@ function picking<T>(
 async function holdMachines(ctx: Ctx<P4Principal>, workspace: WorkspaceId): Promise<Reference<typeof Machines>> {
 	const picker = await ctx.get(Machines, { workspace });
 	(await picker.machines.watch(ctx)).start(async () => {});
-	await until(picker.machines, (rows) => rows.length > 0, ctx);
+	await until(picker.machines, ({ rows }) => rows.length > 0, ctx);
 	return picker;
 }
 
@@ -157,14 +157,14 @@ for (let round = 0; round < ROUNDS; round++) {
 		await roleOf(timed, person, "viewer");
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ machine, usable }) => machine === timed.device && !usable),
+			({ rows }) => rows.some(({ machine, usable }) => machine === timed.device && !usable),
 			ctx,
 		);
 		changes.push(performance.now() - changed);
 		await roleOf(timed, person, "editor");
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ machine, usable }) => machine === timed.device && usable),
+			({ rows }) => rows.some(({ machine, usable }) => machine === timed.device && usable),
 			ctx,
 		);
 		picker.release();
@@ -213,7 +213,7 @@ const runs = await picking(counted, counted.persons[0]!, async (picker, ctx) => 
 	await roleOf(counted, counted.persons[0]!, "viewer");
 	await until(
 		picker.machines,
-		(rows) => rows.some(({ machine, usable }) => machine === counted.device && !usable),
+		({ rows }) => rows.some(({ machine, usable }) => machine === counted.device && !usable),
 		ctx,
 	);
 	picker.release();
@@ -295,12 +295,12 @@ for (const machine of keptBoxes) await reachMachine(boxThings, boxKeep, boxPi, m
 results.perOperation("the keeper: the heap one kept connection holds", [((await heap()) - keptBefore) / KEPT]);
 await boxed.close(context);
 
-// This device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`), against Node: the daemon's cold start to its `hello` (what
-// a connect under the flag waits for), the heap a started connection holds on the server, and the agent's tools' and
-// Files' common operations either way.
+// This device through pi-env's daemon (`PI_ROAM_LOCAL_PI_ENV=1`), against Node: the daemon's cold start to its `hello`
+// (what a connect under the flag waits for), the heap a started connection holds on the server, and the agent's tools'
+// and Files' common operations either way.
 const daemon = piEnvDaemons().local;
 if (daemon === undefined)
-	throw new Error("bench: no pi-env daemon: set P4_PI_ENV_DAEMONS, or run npm run build:daemon");
+	throw new Error("bench: no pi-env daemon: set PI_ROAM_PI_ENV_DAEMONS, or run npm run build:daemon");
 const colds: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {
 	const connection = new Connection({ command: [daemon] });

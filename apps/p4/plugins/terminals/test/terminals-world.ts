@@ -1,5 +1,5 @@
-// The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's
-// own on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
+// The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's own
+// on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
 // signed in again on the next server's origin: a restart listens on a new port) or a copy of the plugin to edit and
 // apply; and the helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen
 // shows, the attach sockets opened).
@@ -77,7 +77,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 	process.env.SHELL = "/bin/sh";
 	process.env.ENV = "";
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-terminals-pane-")));
-	// The copy is a repository of its own in the tested root, in place of the built-in (left out).
+	// The copy replaces the built-in in a shipped root so it can keep its pi.terminals name.
 	const copy = options.copy === true ? join(dir, "copy", "terminals") : undefined;
 	if (copy !== undefined)
 		await cp(PLUGIN, copy, {
@@ -88,8 +88,8 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: "" as MachineId };
 	const page = await openPage(
 		{
-			plugins: copy === undefined ? [TEST_MODEL_PROVIDER] : [TEST_MODEL_PROVIDER, copy],
-			...(copy === undefined ? {} : { leaveOut: ["terminals"] }),
+			plugins: [TEST_MODEL_PROVIDER],
+			...(copy === undefined ? {} : { shipped: [copy], leaveOut: ["terminals"] }),
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
@@ -107,7 +107,9 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
 					const location = { machine: device, folder: dir };
-					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+					made.session = sessionOf(
+						await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+					);
 					made.path = [pi, project, made.session];
 					made.device = device;
 					const owner = (await machineOwner(server, ctx)).person;
@@ -138,7 +140,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 				context,
 			);
 			// Storage is the origin's: one document of the next origin keeps the token, as `openPage` signs in.
-			await page.browser.open(`${origin}/_p4/signed-in`);
+			await page.browser.open(`${origin}/_pi-roam/signed-in`);
 			await page.browser.evaluate(
 				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`,
 			);

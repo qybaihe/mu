@@ -1,15 +1,21 @@
-// The subagents plugin on a session's worker (target §9, "Subagents"): the `subagent` tool for the agents holding the
-// subagent tools (Use; `tool.ts`), the anchor and carrier tasks in every conversation, given or not (an extension of
-// their own: pending carriers resume after a restart and queued messages are delivered whatever happens to the
-// subagent tools thing), the archive follower (an archived subagent's work stops as a person's Stop does: counted,
-// its conversation aborted, its queued messages kept), and the sweep of anchors no registry row names (a spawn cut off between its Durable conversation and
-// A's row): ended when the harness opens.
+// The subagents plugin on a session's worker (target §9, "Subagents").
+// The `subagent` tool comes from the nearest subagent tools thing the agents hold, while it gives them Use and is
+// switched on; a call is checked again when it runs (`tool-gate.ts`). While its `manage` is off, the kind's own tools
+// (`agent-tools.ts`) are withheld too.
+// The anchor and carrier tasks are in every conversation, given the tool or not: pending carriers resume after a
+// restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
+// stops as a person's Stop does (counted, its conversation aborted), then what stays queued is withdrawn too, kept
+// inputs included: nobody places a put-away conversation's queue. Anchors no registry row
+// names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
 import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
-import { conversationId } from "@earendil-works/p4/v1/harness";
+import { conversationId, MANAGE } from "@earendil-works/p4/v1/harness";
 import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
 import {
+	againAll,
+	againWhen,
 	HarnessPlugins,
+	managedPart,
 	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
@@ -17,14 +23,17 @@ import {
 	type SessionSettings as Settings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
-import { SubagentToolsKind } from "./contract.ts";
+import { emptyQueue, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
+import { agentTools } from "./agent-tools.ts";
+import { type SubagentToolsId, SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";
 import { Anchor, carrier } from "./tasks.ts";
 import { subagentTool } from "./tool.ts";
+import { gatedTool } from "./tool-gate.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	agentTools(self);
 	contribute(host, subagentsPlugin.id("subagents"), (self) => {
 		const settings = self.registry(SessionSettings);
 		const harness = self.registry(SessionHarness);
@@ -35,13 +44,33 @@ export default defineFacet((host) => {
 		self.contribute(HarnessPlugins, [
 			defineExtension({ name: subagentsPlugin.id("tasks"), tasks: [Anchor, Carrier] }),
 		]);
+		// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the part
+		// again, and a tool built from the one before refuses its call from then on, also while that thing's reference
+		// still lives (held further up).
+		let nearestNow: SubagentToolsId | undefined;
+		const inEffect = (thing: SubagentToolsId) => thing === nearestNow;
 		thingHarness(self, SubagentToolsKind, (things, objects) => {
 			// Each give records its objects, given or not the tool.
 			const effect = async () => given.set(objects);
-			// The nearest one held (`override`) gives the tool while it grants Use.
+			// The nearest one held (`override`) gives the tool while it grants Use and is switched on, and the kind's own
+			// tools while its `manage` is on; a flip of either gives the part again (`again`), so the next request has the
+			// tools or lacks them.
 			const nearest = things.at(-1);
-			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return { effect };
-			return { tools: [subagentTool(objects, sources, Carrier)], effect };
+			nearestNow = nearest?.thing;
+			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
+			if (nearest === undefined || use === undefined) return { effect };
+			const managed = managedPart(use.disabled.value);
+			const again = againAll(
+				againWhen([use.enabled], (on) => on),
+				againWhen([use.disabled], (off) => off.includes(MANAGE)),
+			);
+			if (!use.enabled.value) return { effect, ...managed, again };
+			return {
+				tools: [gatedTool(subagentTool(objects, sources, Carrier), nearest, inEffect)],
+				effect,
+				...managed,
+				again,
+			};
 		});
 		/** The archived subagents whose work was stopped on this worker (a restore lets one run again). */
 		const stopped = new Set<string>();
@@ -51,9 +80,12 @@ export default defineFacet((host) => {
 				if (own.archived !== true) stopped.delete(key);
 				else if (!stopped.has(key)) {
 					stopped.add(key);
-					// Only a run under way is work to stop (an abort commits even with nothing to stop).
+					// Only a run under way is work to stop (an abort commits even with nothing to stop). What stays queued
+					// (another agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and
+					// a carrier waiting on one settles.
 					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
 						await stopConversation(open, key, context);
+					await emptyQueue(open, key, context);
 				}
 			}
 		};

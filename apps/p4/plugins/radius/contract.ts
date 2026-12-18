@@ -1,11 +1,9 @@
 // The Radius plugin's contract (`@earendil-works/p4/v1/radius`, target §7, §15): the Pi's one Radius sign-in, the
-// owner's, as the thing seeded in Pi (`RadiusAccount`, shown as Settings → Radius: Manage, an Admin's, shows it; only
-// an owner signs it in or out and decides whether to add a linked model provider and MCP server; the owner's
-// machines at Radius with whether each is in Pi, and this Pi's remote access through Radius), what its page shows of it
-// (`AccountState`, `Listing` with its `RadiusMachineRow`s, `RemoteStatus`), and the Radius machine (`RadiusMachine`, a machine running
-// `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync).
-// The owner's machines at Radius (list, enroll, remove) and a session's worker's way to a Radius machine (the server's
-// relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
+// owner's (`RadiusAccount`), the Radius machine (`RadiusMachine`) and Radius's models in Pi (`RadiusModels`).
+// Manage, an Admin's, shows the sign-in; only an owner signs it in or out, turns its switches and enrolls a machine.
+// Radius machines are made only by this plugin's sync, `RadiusModels` only by this plugin. A session's worker reaches
+// a Radius machine through the server's relay and never gets the bearer; that way and a machine's listing are the
+// plugin's own (`own.ts`).
 
 import {
 	arr,
@@ -27,7 +25,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ProviderId } from "@earendil-works/p4/v1/providers";
+import {
+	ModelProviderV1,
+	ModelProviderV2,
+	ModelProviderV3,
+	ModelProviderV4,
+	ModelProviderV5,
+	ProviderId,
+} from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
@@ -61,13 +66,13 @@ export type ListedMachine = Static<typeof ListedMachine>;
 export const InPi = oneOf("made", "deleted", "none");
 
 /**
- * One of the owner's machines as versions 1 to 5 of the Radius thing showed it: Radius's listing, and where it is in Pi
+ * One of the owner's machines as versions 1 to 5 of the Radius thing show it: Radius's listing, and where it is in Pi
  * (`InPi`). Kept for those versions' history.
  */
 const AccountMachineV5 = obj({ ...Listed, inPi: InPi });
 
 /**
- * The owner's machines as versions 1 to 5 of the Radius thing showed them: none, Radius's last listing (its rows in one
+ * The owner's machines as versions 1 to 5 of the Radius thing show them: none, Radius's last listing (its rows in one
  * value), or why the last listing failed. Kept for those versions' history.
  */
 const MachineListingV5 = union([
@@ -105,9 +110,9 @@ export const RadiusMachineRow = obj({
 export type RadiusMachineRow = Static<typeof RadiusMachineRow>;
 
 /**
- * The Pi's own Radius sign-in as versions 1 to 3 showed it (the plugin signed in by device code then): signed out (why
- * the last attempt failed), signing in (the device code; `null` for anyone but an owner), signed in, or refused by
- * Radius. Kept for those versions' history.
+ * The Pi's own Radius sign-in as versions 1 to 3 show it (a device-code sign-in of the plugin's): signed out (why the
+ * last attempt failed), signing in (the device code; `null` for anyone but an owner), signed in, or refused by Radius.
+ * Kept for those versions' history.
  */
 const AccountStateV1 = union([
 	obj({ status: lit("signedOut"), problem: union([Problem, nul()]) }),
@@ -196,7 +201,7 @@ const RadiusAccountV2 = RadiusAccountV1.evolve((e) =>
 		}),
 );
 
-/** The Pi's registration with Radius as version 3 showed it (`link`); kept for that version's history. */
+/** The Pi's registration with Radius as version 3 shows it (`link`); kept for that version's history. */
 const RemoteLinkV3 = union([
 	obj({ status: lit("off") }),
 	obj({ status: lit("connecting") }),
@@ -236,7 +241,7 @@ const RadiusAccountV3 = RadiusAccountV2.evolve((e) =>
 		}),
 );
 
-/** Version 4 pointed at a model provider and remembered it on sign-out. */
+/** Version 4's sign-in points at a model provider and keeps it on sign-out. */
 const SignedInFieldsV4 = { provider: ProviderId, gateway: str(), organization: str(), user: str() };
 const AccountStateV4 = union([
 	obj({ status: lit("signedOut"), last: union([ProviderId, nul()]) }),
@@ -263,13 +268,13 @@ export const RemoteStatus = union([
 export type RemoteStatus = Static<typeof RemoteStatus>;
 
 /**
- * The Pi's Radius sign-in (see versions 1 to 3 above), version 4: the plugin keeps no credential of its own any more.
+ * The Pi's Radius sign-in (see versions 1 to 3 above), version 4: the plugin keeps no credential of its own.
  * The Pi is signed in with a Radius account, a `pi.providers.radius` model provider in Pi (`account`: whom it is signed
  * in as); only an owner signs it in with a finished sign-in by browser or code of that provider's flow (`signIn`: the
  * plugin makes the Radius account, named "Radius", in the owner's name), with a Radius account in Pi the owner manages
  * (`signInWith`), or signs it out (`signOut`: the Radius account stays). Remote access says how it stands
- * (`remoteStatus`, in place of `link`). The device-code sign-in's Cancel and the switch keeping a model provider of the
- * plugin's own in Pi (`models`, `setModels`) are gone. Version 3's holders are refused (a page from before reloads).
+ * (`remoteStatus`; `link` is removed). The device-code sign-in's Cancel and the switch keeping a model provider of the
+ * plugin's own in Pi (`models`, `setModels`) are removed. Version 3's holders are refused (a page from before reloads).
  */
 const RadiusAccountV4 = RadiusAccountV3.evolve((e) =>
 	e
@@ -308,25 +313,21 @@ export const SignInAgainWhy = oneOf("sessionEnded", "otherAccount", "otherGatewa
 /** Why the Pi must sign in to Radius again (see `SignInAgainWhy`). */
 export type SignInAgainWhy = Static<typeof SignInAgainWhy>;
 
-const SignedInFields = { gateway: str(), organization: str(), user: str() };
-
-/** The global sign-in, independent of any model provider. */
-export const AccountState = union([
+/** Versions 5 to 8's sign-in: `user` always a text (the principal's id where Radius named nobody). */
+const SignedInFieldsV5 = { gateway: str(), organization: str(), user: str() };
+const AccountStateV5 = union([
 	obj({ status: lit("signedOut") }),
-	obj({ status: lit("signedIn"), ...SignedInFields }),
-	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFields }),
+	obj({ status: lit("signedIn"), ...SignedInFieldsV5 }),
+	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFieldsV5 }),
 ]);
 
-/** The Pi's Radius sign-in as the Radius thing shows it (see `AccountState`). */
-export type AccountState = Static<typeof AccountState>;
-
 /**
- * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the linked model provider
- * on or off. Standalone providers keep their own credentials and are never linked by signing in here.
+ * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the model provider
+ * over that sign-in on or off. Radius model providers with their own sign-in keep their credentials.
  */
 const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
 	e
-		.state("account", AccountState)
+		.state("account", AccountStateV5)
 		.removeMethod("signInWith")
 		.addState("models", bool())
 		.addMethod("setModels", obj({ on: bool() }), nul())
@@ -355,7 +356,7 @@ const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
  * own (`machines`, every row read whole, an unchanged row keeping its object), and how Radius's listing stands is
  * `listing`. Version 5's holders are refused (a page from before reloads).
  */
-export const RadiusAccount = RadiusAccountV5.evolve((e) =>
+const RadiusAccountV6 = RadiusAccountV5.evolve((e) =>
 	e
 		.state("machines", listOf(RadiusMachineRow))
 		.addState("listing", Listing)
@@ -379,6 +380,114 @@ export const RadiusAccount = RadiusAccountV5.evolve((e) =>
 			],
 		}),
 );
+
+/** An enrollment code, valid once until `expiresAt`, with the commands that install the agent with it. */
+export const Enrollment = obj({
+	code: str(),
+	expiresAt: str(),
+	install: obj({ sh: str(), ps1: str() }),
+});
+
+/** An enrollment code (see `Enrollment`). */
+export type Enrollment = Static<typeof Enrollment>;
+
+/** A switch of the Radius account device policy may lock (its `policy.value` fields). */
+export type AccountSwitch = "sync" | "models" | "tools" | "remote";
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 6 above), version 7: an owner enrolls a machine at Radius beside adding
+ * one to Pi (`enroll`: a new code with the install commands, the name a hint the agent may override; the sync then
+ * looks at once), so Settings holds the one thing. Version 6's holders are refused (a page from before reloads).
+ */
+const RadiusAccountV7 = RadiusAccountV6.evolve((e) =>
+	e.addMethod("enroll", obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment).changeTick("manage", {
+		gives: [
+			"account",
+			"sync",
+			"listing",
+			"machines",
+			"models",
+			"tools",
+			"remote",
+			"remoteStatus",
+			"signIn",
+			"signOut",
+			"setSync",
+			"addMachine",
+			"enroll",
+			"setModels",
+			"setTools",
+			"setRemote",
+		],
+	}),
+);
+
+/** Longest name of the Pi at Radius, in characters: Radius's bound on a server's name (a DNS label's 63). */
+export const MAX_REMOTE_NAME_LENGTH = 63;
+
+/**
+ * The Pi's name at Radius: the one an owner gave it (`chosen`, `null`: none), else the device's host name
+ * (`device`), read at the server's start.
+ */
+export const RemoteName = obj({ chosen: union([str(), nul()]), device: str() });
+
+/** The Pi's name at Radius (see `RemoteName`). */
+export type RemoteName = Static<typeof RemoteName>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 7 above), version 8: the Pi's name at Radius (`remoteName`), which an
+ * owner changes (`setRemoteName`: one line of at most `MAX_REMOTE_NAME_LENGTH` characters once trimmed; `null` or a
+ * blank name goes back to the device's). Version 7's holders are refused (a page from before reloads).
+ */
+const RadiusAccountV8 = RadiusAccountV7.evolve((e) =>
+	e
+		.addState("remoteName", RemoteName)
+		.addMethod("setRemoteName", obj({ name: union([str({ max: 1024 }), nul()]) }), nul())
+		.changeTick("manage", {
+			gives: [
+				"account",
+				"sync",
+				"listing",
+				"machines",
+				"models",
+				"tools",
+				"remote",
+				"remoteStatus",
+				"remoteName",
+				"signIn",
+				"signOut",
+				"setSync",
+				"addMachine",
+				"enroll",
+				"setModels",
+				"setTools",
+				"setRemote",
+				"setRemoteName",
+			],
+		}),
+);
+
+const SignedInFields = { gateway: str(), organization: str(), user: union([str(), nul()]) };
+
+/**
+ * The global sign-in, independent of any model provider: whom the Pi is signed in as, the organization's name and the
+ * person's (`user`: their display name or email at Radius, `null` when Radius named nobody: never the user's id).
+ */
+export const AccountState = union([
+	obj({ status: lit("signedOut") }),
+	obj({ status: lit("signedIn"), ...SignedInFields }),
+	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFields }),
+]);
+
+/** The Pi's Radius sign-in as the Radius thing shows it (see `AccountState`). */
+export type AccountState = Static<typeof AccountState>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 8 above), version 9: the sign-in's person may be unnamed (`account`'s
+ * `user` is `null` where Radius named nobody, see `AccountState`). Version 8's holders are refused (a page from before
+ * reloads).
+ */
+export const RadiusAccount = RadiusAccountV8.evolve((e) => e.state("account", AccountState));
 
 /** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */
 export type RadiusAccountId = IdOf<typeof RadiusAccount>;
@@ -412,3 +521,27 @@ export const RadiusMachine = radiusPlugin.thing("machine", {
 /** A Radius machine's id. */
 export type RadiusMachineId = IdOf<typeof RadiusMachine>;
 export const RadiusMachineId = str<RadiusMachineId>();
+
+/**
+ * Radius's models in Pi (`pi.radius.models`, a model provider): the one thing of it is made by this plugin only, in
+ * Global while the Pi is signed in to Radius and the Radius thing's `models` switch is on (no make). Its `models` list
+ * Radius's models while the Pi is signed in (the gateway's list for the sign-in's organization; pi-ai's shipped Radius
+ * list until it has one), none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer; `signInAgain` is
+ * refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider. Version 2
+ * implements `ModelProviderV2` (the models a list of their own). Version 3 implements `ModelProviderV3`: when the
+ * gateway's list was last fetched (`modelsRefreshedAt`, never until it was; none while the Pi has no usable sign-in),
+ * and `refreshModels` fetching it now (refused without a usable sign-in). Version 4 implements `ModelProviderV4`: its
+ * prompt cache settings, kept as a thing value (Radius serves Anthropic's models). Version 5 implements
+ * `ModelProviderV5`: its `authorize` ignores a request's model and revision (its definitions have no configuration).
+ */
+export const RadiusModels = radiusPlugin
+	.thing("models", {
+		implements: ModelProviderV1,
+		version: 1,
+		ticks: {},
+		input: obj({}),
+	})
+	.evolve((e) => e, { implements: ModelProviderV2 })
+	.evolve((e) => e, { implements: ModelProviderV3 })
+	.evolve((e) => e, { implements: ModelProviderV4 })
+	.evolve((e) => e, { implements: ModelProviderV5 });

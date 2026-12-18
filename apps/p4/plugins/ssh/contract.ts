@@ -1,12 +1,7 @@
-// The SSH host's contract (`@earendil-works/p4/v1/ssh`, target §7): the kind `pi.ssh.host`, a machine reached over SSH,
-// implementing `pi.environments.machine`. Its address (host, port, user) and its sign-in (a password, Pi's key, a
-// pasted private key, or the server machine's own SSH setup, an owner's to hand out) are its own data, which Edit gives
-// with `setAddress` and `setSignIn`, people only; the interface gives `status`, Read, Use and Work. People make hosts
-// and change them as Editors. A make hands over the address, the host keys the maker trusted and the sign-in chosen: a
-// secret (a password, a key, a passphrase) only as the one-time handle the plugin's draft staged it under
-// (`SecretHandle`), never itself. Version 2 changed the address and the sign-in: version 1's holders are refused (it
-// never shipped). Each person's draft (staged secrets, Test connection), the server user's ssh aliases and what a
-// session's worker needs for its own connection are the plugin's own (`own.ts`).
+// The SSH host's contract (`@earendil-works/p4/v1/ssh`, target §7): the kind `pi.ssh.host`, a machine reached over SSH.
+// A make hands over a secret (a password, a key, a passphrase) only as the one-time handle the plugin's draft staged it
+// under (`SecretHandle`), never itself. Signing in with the server machine's own SSH setup is an owner's to hand out.
+// Version 1's holders are refused: it never shipped.
 
 import {
 	arr,
@@ -14,6 +9,7 @@ import {
 	editor,
 	type IdOf,
 	int,
+	listOf,
 	lit,
 	method,
 	nul,
@@ -124,11 +120,8 @@ export const SshHostInput = obj({ address: SshAddress, hostKeys: SshHostKeys, si
 /** What a make hands over (see `SshHostInput`). */
 export type SshHostInput = Static<typeof SshHostInput>;
 
-/**
- * An SSH host: a machine reached over SSH. Edit gives its address, its sign-in (as shown), its trusted host keys'
- * fingerprints, the last problem connecting to it, and `setAddress` and `setSignIn`.
- */
-export const SshHost = SshHostV1.evolve(
+/** Version 2 of the SSH host (its trusted keys' fingerprints one value): the base of version 3 only. */
+const SshHostV2 = SshHostV1.evolve(
 	(e) =>
 		e
 			.state("address", SshAddress)
@@ -153,6 +146,14 @@ export const SshHost = SshHostV1.evolve(
 			}),
 	{ input: SshHostInput },
 );
+
+/**
+ * An SSH host: a machine reached over SSH. Edit gives its address, its sign-in (as shown), its trusted host keys'
+ * fingerprints (a list, by key type: a change of the host's other data sends none of it), the last problem connecting
+ * to it, and `setAddress` and `setSignIn`. Version 3 made the fingerprints a list; version 2's holders are refused (a
+ * page from before reloads).
+ */
+export const SshHost = SshHostV2.evolve((e) => e.state("hostKey", listOf(KeyFacts)));
 
 /** An SSH host's id. */
 export type SshHostId = IdOf<typeof SshHost>;

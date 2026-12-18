@@ -1,7 +1,6 @@
-// Settings replaces the main area. Keep the last ordinary screen, including a session's focused tab or subagent,
-// across moves within Settings. Close returns there; Back still undoes one move at a time. The Manage rows the app's
-// Settings faces offer (`codingManage`): a place's without Move, Archive and Delete (its rail row's ⋯ has them), a
-// thing's with Move and Delete.
+// The coding app's Settings route: Settings replaces the main area.
+// It keeps the last ordinary screen, a session's focused tab or subagent included, across moves within Settings: Close
+// returns there; Back still undoes one move at a time.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -11,10 +10,10 @@ import {
 	type SettingsTarget,
 	type Target,
 	useLinks,
-	type ViewPick,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { createContext, useLayoutEffect, useRef } from "react";
+import type { ViewPick } from "@earendil-works/p4/v1/web/kit";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { type CodingRoute, codingRoute, MAIN } from "./app-route.ts";
 import { CodingApp } from "./contract.ts";
 
@@ -31,10 +30,10 @@ const PLACE_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings"];
 
 const THING_MANAGE: readonly SettingsManage[] = ["opensWith", "move", "delete"];
 
-/** Opens the current screen's settings, in the app or the host of a placed session frame. */
-export const OpenSettings = createContext<() => void>(() => {});
-
-/** Remember only screens with a view: a thing whose only view is Settings must never be its own exit. */
+/**
+ * Remember only screens with a view: a thing whose only view is Settings must never be its own exit. Answers one
+ * function while the route stays (and whether the focus shows only Settings): the rail's foot takes it.
+ */
 export function useSettingsExit(
 	focus: Target | null,
 	root: WorkspaceId | undefined,
@@ -48,13 +47,14 @@ export function useSettingsExit(
 		const piece = [...codingRoute.format(route.value), ...route.inner];
 		const target = focus ?? (root === undefined ? undefined : { kind: "workspace" as const, workspace: root });
 		previous.current = () => {
-			if (target === undefined) redirect(homePath(piece, { kind: "app", app: CodingApp }));
+			if (target === undefined) redirect(homePath(piece, CodingApp));
 			else links.replace(target, { kind: "piece", piece });
 		};
 	}, [focus, root, route, hosted, links]);
-	return () => {
+	const onlySettings = hosted?.kind === "settings";
+	return useCallback(() => {
 		if (previous.current !== undefined) previous.current();
-		else if (hosted?.kind === "settings") redirect(homePath([], { kind: "app", app: CodingApp }));
+		else if (onlySettings) redirect(homePath([], CodingApp));
 		else route.replace(MAIN);
-	};
+	}, [onlySettings, route]);
 }

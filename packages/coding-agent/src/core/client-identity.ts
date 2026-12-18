@@ -1,6 +1,6 @@
 import { type ClientIdentity, PI_ATTRIBUTION } from "@earendil-works/pi-ai";
 import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
-import { VERSION } from "../config.ts";
+import { APP_NAME, VERSION } from "../config.ts";
 
 /**
  * pi's Google `Desktop app` OAuth client for the Google AI Ultra plan, approved by Google for pi only. Forks and other
@@ -21,6 +21,8 @@ export function getClientIdentity(): ClientIdentity {
 	return {
 		userAgent: "detailed",
 		version: VERSION,
+		// mu: under another name (piConfig.name = "mu"), identify as mu-agent rather than pi-coding-agent.
+		client: APP_NAME === "pi" ? "pi-coding-agent" : `${APP_NAME}-agent`,
 		attribution: PI_ATTRIBUTION,
 	};
 }

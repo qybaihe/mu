@@ -2,7 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon } from "@earendil-works/p4/v1/web";
-import { mentionType, type PathReaderProps } from "@earendil-works/p4/v1/web/mentions";
+import { mentionType, type PathReaderProps, type PathReading } from "@earendil-works/p4/v1/web/mentions";
 import { useEffect } from "react";
 import { KnownPath, messages } from "./contract.ts";
 
@@ -13,11 +13,16 @@ export default defineFacet((_host, self) => {
 
 function KnownPaths({ report }: PathReaderProps<{ readonly path: string }>) {
 	useEffect(() => {
-		report(read);
+		report(reading);
 	}, [report]);
 	return null;
 }
 
-async function read(path: string): Promise<{ readonly path: string } | undefined> {
-	return /^(?:~\/|\/)?known\//.test(path) ? { path } : undefined;
-}
+/** A chip labelled by the words that wrote its path. */
+const asWritten = (written: string) => written;
+
+/** Places and checks only paths under `known/` (full, from home, or relative). */
+const reading: PathReading<{ readonly path: string }> = {
+	place: (path) => (/^(?:~\/|\/)?known\//.test(path) ? { subject: { path }, label: asWritten } : undefined),
+	check: async (path) => (/^(?:~\/|\/)?known\//.test(path) ? { subject: { path }, label: asWritten } : undefined),
+};

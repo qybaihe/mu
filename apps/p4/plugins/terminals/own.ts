@@ -20,11 +20,12 @@ import {
 	SessionId,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { Location } from "@earendil-works/p4/v1/harness";
+import { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -88,7 +89,7 @@ export const TerminalScreenOrder = ordered(TerminalScreen, { key: ["terminal"] }
  * Where a person opens a terminal elsewhere than a conversation works: a machine, and a folder on it (the machine's
  * home folder when left out).
  */
-export const TerminalPlace = obj({ machine: MachineId, folder: opt(FolderPath) });
+export const TerminalPlace = obj({ machine: MachineId, folder: opt(TypedPath) });
 
 /** Where a person opens a terminal (see `TerminalPlace`). */
 export type TerminalPlace = Static<typeof TerminalPlace>;
@@ -99,7 +100,10 @@ export const ColorScheme = oneOf("light", "dark");
 /** A terminal's name as it is opened with one: short, one line. */
 export const TerminalName = str({ min: 1, max: 60, pattern: "^[^\\n\\r]+$" });
 
-/** What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`, if known). */
+/**
+ * What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`), or may (`""`:
+ * the machine can't tell, as on Windows).
+ */
 export const Closed = union([obj({ kind: lit("closed") }), obj({ kind: lit("busy"), program: str() })]);
 
 /** What closing a terminal did (see `Closed`). */
@@ -109,11 +113,12 @@ export type Closed = Static<typeof Closed>;
  * A session's terminals for a person or an agent present in the session (the page's pane). `terminals` lists them,
  * oldest first; `screens` every held terminal's screen (an ended one's until its row goes), each changed row told on
  * its own. Opening, attaching, closing and renaming check the machine rule on the terminal's machine in the session for
- * the caller (`checkMachine`): Use for a person. Version 2: `screens` a Chord list of every held terminal; `open` takes
- * its place (`at`), never the server's choice.
+ * the caller (`checkMachine`): Use for a person. `open` takes its place (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
-	version: 2,
+	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
+	// asked).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -172,13 +177,15 @@ export const Waited = oneOf("quiet", "exit", "match", "timeout", "closed");
 
 /**
  * A terminal as the agents' tools answer it: its number, whether its program runs, the job in front of its shell
- * (`foreground`, while one runs), its exit code once ended. Its fields, which the tools' answers share.
+ * (`foreground`, while one runs; `foregroundUnknown` where the machine can't tell), its exit code once ended. Its
+ * fields, which the tools' answers share.
  */
 const WINDOW = {
 	window: int({ min: 1 }),
 	terminal: TerminalId,
 	running: bool(),
 	foreground: opt(str()),
+	foregroundUnknown: opt(lit(true)),
 	exitCode: opt(int()),
 };
 
@@ -231,7 +238,9 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too). 3: `foregroundUnknown`, a
+	// machine that can't tell what is in front of a shell (Windows).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -249,7 +258,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		open: method(
 			obj({
 				key: CallKey,
-				location: Location,
+				location: LocationInput,
 				name: opt(TerminalName),
 				command: opt(str({ max: 64 * 1024 })),
 				wait: opt(TerminalWait),
@@ -332,11 +341,11 @@ export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"],
  * Use on the machine there (the machine rule, live), so terminals that outlived their session (`lost`) can be found and
  * ended. `terminals` is the machine's own list, whole, oldest first, read anew while it is followed (a failed read
  * fails it with the machine's words, never shows an empty list); `kill` ends one (a session's terminal as its close
- * does: its row removed too), refused while the program may still run. Version 2: the list a Chord list, the owners'
- * names the reader's own.
+ * does: its row removed too), refused while the program may still run.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -359,7 +368,6 @@ export const ATTACH_PATH = terminalsPlugin.route("attach");
 
 /**
  * The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone.
- *
  */
 export function attachPath(session: SessionId, terminal: TerminalId): string {
 	return `${ATTACH_PATH}/${encodeURIComponent(session)}/${encodeURIComponent(terminal)}`;

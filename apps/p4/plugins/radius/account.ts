@@ -1,26 +1,30 @@
-// The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius as Manage shows it, over the sign-in
-// (`account-sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), the
-// switches keeping a linked model provider and MCP server in Pi, and the remote access switch with how it
-// stands, over the registration (`remote.ts`). Signing in, signing out, turning any switch on or off
-// and adding a machine to Pi are an owner's (the sign-in is the owner's); anyone else with Manage sees it all.
+// The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius, its machines and switches as Manage shows
+// them. Every change (signing in or out, a switch, enrolling or adding a machine) is an owner's, since the sign-in is
+// the owner's; anyone else with Manage sees it all. Device policy may set and lock its four switches (`policy`).
 
-import { type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { bool, type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
+import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
+import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
 import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
 import { ProviderSync } from "./provider-sync.ts";
+import { RadiusApi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
 
-/** What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools and remote access. */
+/**
+ * What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools, remote access and the Pi's
+ * name at Radius.
+ */
 const SIGN_IN_OWNER_ONLY = messages.message("ownerOnly");
 const MACHINES_OWNER_ONLY = messages.message("ownerOnlyMachines");
 const MODELS_OWNER_ONLY = messages.message("ownerOnlyModels");
 const TOOLS_OWNER_ONLY = messages.message("ownerOnlyTools");
 const REMOTE_OWNER_ONLY = messages.message("ownerOnlyRemote");
+const NAME_OWNER_ONLY = messages.message("ownerOnlyName");
 
 /** Serves the Radius thing on `host`. */
 export function serveAccount(host: FacetHost<P4Principal>): void {
@@ -29,6 +33,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 		implement: ({ caller, self }) => {
 			const signIn = self.get(RadiusAccountSignIn, {});
 			const sync = self.get(RadiusSync, {});
+			const api = self.get(RadiusApi, {});
 			const provider = self.get(ProviderSync, {});
 			const mcp = self.get(McpSync, {});
 			const remote = self.get(RadiusRemote, {});
@@ -49,6 +54,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				tools: () => mcp.on,
 				remote: () => remote.on,
 				remoteStatus: () => remote.status,
+				remoteName: () => remote.name,
 				signIn: async ({ attempt }, ctx) =>
 					signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx),
 				signOut: async (_args, ctx) => {
@@ -63,6 +69,12 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 					await owner(MACHINES_OWNER_ONLY, ctx);
 					return sync.add(args, ctx);
 				},
+				enroll: async (args, ctx) => {
+					await owner(MACHINES_OWNER_ONLY, ctx);
+					const enrollment = await api.enroll(args, ctx);
+					await sync.wake({}, ctx);
+					return enrollment;
+				},
 				setModels: async (args, ctx) => {
 					await owner(MODELS_OWNER_ONLY, ctx);
 					return provider.setOn(args, ctx);
@@ -75,7 +87,49 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 					await owner(REMOTE_OWNER_ONLY, ctx);
 					return remote.setOn(args, ctx);
 				},
+				setRemoteName: async (args, ctx) => {
+					await owner(NAME_OWNER_ONLY, ctx);
+					return remote.setName(args, ctx);
+				},
 			};
+		},
+		// Pi's switches from the files (device policy's values and lock): booleans, as stored. A push writes each given
+		// switch store-only (its pass woken, not awaited); a lock withholds no tick, it keeps the switch's value.
+		policy: {
+			value: {
+				fields: SWITCHES,
+				read: async (_account, ctx) => ({
+					sync: (await ctx.get(RadiusSync, {})).on.value,
+					models: (await ctx.get(ProviderSync, {})).on.value,
+					tools: (await ctx.get(McpSync, {})).on.value,
+					remote: (await ctx.get(RadiusRemote, {})).on.value,
+				}),
+				apply: async (_account, switches, ctx) => {
+					const applied: { -readonly [K in AccountSwitch]?: Applied } = {};
+					for (const field of SWITCH_NAMES) {
+						const on = switches[field];
+						if (on === undefined) continue;
+						// Store-only writes: each pass woken, not awaited (remote access waits on no pass).
+						if (field === "remote") await (await ctx.get(RadiusRemote, {})).setOn({ on }, ctx);
+						else await (await ctx.get(SWITCH_OBJECTS[field], {})).writeSwitch({ on }, ctx);
+						applied[field] = WRITTEN;
+					}
+					return applied;
+				},
+			},
+			lock: { withholds: [] },
 		},
 	});
 }
+
+/** The account's switches device policy may set and lock (`account-lock.ts`'s fields). */
+const SWITCHES = { sync: bool(), models: bool(), tools: bool(), remote: bool() };
+
+/** The switches in the order a push writes them. */
+const SWITCH_NAMES = ["sync", "models", "tools", "remote"] as const satisfies readonly AccountSwitch[];
+
+/** The object each switch with a store-only write (`writeSwitch`) belongs to. */
+const SWITCH_OBJECTS = { sync: RadiusSync, models: ProviderSync, tools: McpSync } as const;
+
+/** That `apply` wrote a field. */
+const WRITTEN: Applied = { kind: "written" };

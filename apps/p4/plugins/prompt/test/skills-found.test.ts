@@ -7,14 +7,14 @@
 // `.agents/skills` counted once; a machine that fails a look otherwise than with an absence fails it whole.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { Where } from "../machine-paths.ts";
-import { foundSkills } from "../skills-found.ts";
+import { coversSkills, foundSkills, skillsWatchTargets } from "../skills-found.ts";
 import type { FoundSkills } from "../skills-list.ts";
 
 /** An environment whose `listDir` fails as a lost connection does, for every path. */
@@ -71,7 +71,7 @@ function skippedOf(found: FoundSkills) {
 describe("where skills are found", () => {
 	it("finds project skills first, then the user's, each folder in pi's order", async () => {
 		await put("home/.agents/skills/a/SKILL.md", skill({ description: "user agents" }));
-		await put("home/.pi/p4/skills/b/SKILL.md", skill({ description: "user pi" }));
+		await put("home/.config/pi/skills/b/SKILL.md", skill({ description: "user pi" }));
 		await put("repo/.agents/skills/c/SKILL.md", skill({ description: "repo agents" }));
 		await put("repo/app/.agents/skills/d/SKILL.md", skill({ description: "working agents" }));
 		await put("repo/app/.pi/skills/e/SKILL.md", skill({ description: "working pi" }));
@@ -79,7 +79,7 @@ describe("where skills are found", () => {
 			["e", "project", "repo/app/.pi/skills/e/SKILL.md"],
 			["d", "project", "repo/app/.agents/skills/d/SKILL.md"],
 			["c", "project", "repo/.agents/skills/c/SKILL.md"],
-			["b", "user", "home/.pi/p4/skills/b/SKILL.md"],
+			["b", "user", "home/.config/pi/skills/b/SKILL.md"],
 			["a", "user", "home/.agents/skills/a/SKILL.md"],
 		]);
 	});
@@ -152,7 +152,7 @@ describe("what counts as a skill", () => {
 
 	it("lists a project and a user skill of one name both, the project's first", async () => {
 		const project = await put("repo/app/.pi/skills/commit/SKILL.md", skill({ description: "the project's" }));
-		const user = await put("home/.pi/p4/skills/commit/SKILL.md", skill({ description: "the user's" }));
+		const user = await put("home/.config/pi/skills/commit/SKILL.md", skill({ description: "the user's" }));
 		const found = await foundSkills(where(), context);
 		assert.deepEqual(
 			found.skills.map(({ description, path }) => [description, path]),
@@ -182,5 +182,40 @@ describe("a machine that can't answer", () => {
 	it("fails the whole look when a folder can't be listed for another reason than its absence", async () => {
 		await put("repo/app/.pi/skills/a/SKILL.md", skill({ description: "a" }));
 		await assert.rejects(foundSkills(where("repo/app", new LostEnv({ cwd: "/" })), context), /connection lost/);
+	});
+});
+
+describe("what a watch of the skills must cover", () => {
+	it("a linked skill folder's target, and a link back to a folder holding it isn't followed", async () => {
+		const target = await put("elsewhere/review/SKILL.md", skill({ description: "Reviews." }));
+		await mkdir(join(folder, "repo/app/.pi/skills"), { recursive: true });
+		await symlink(dirname(target), join(folder, "repo/app/.pi/skills/review"));
+		await symlink(join(folder, "repo/app/.pi"), join(folder, "repo/app/.pi/skills/loop"));
+		const found = await foundSkills(where(), context);
+		assert.deepEqual(
+			found.skills.map(({ name }) => name),
+			["review"],
+		);
+		assert.ok(
+			found.linked.some(({ path, recursive }) => path === dirname(target) && recursive === true),
+			"the link's target is watched",
+		);
+		const targets = await skillsWatchTargets(where(), found, context);
+		assert.ok(
+			targets.some(({ path }) => path === dirname(target)),
+			"and in the watch",
+		);
+		assert.ok(
+			targets.some(({ path }) => path === join(folder, "repo/app/.git")),
+			"a .git made in the working folder",
+		);
+	});
+
+	it("asks for new watchers when a .git moves the root, or a link appears", async () => {
+		const before = await foundSkills(where(), context);
+		assert.ok(coversSkills(undefined, before), "nothing beyond the folders: the first watchers cover it");
+		await mkdir(join(folder, "repo/app/.git"));
+		const after = await foundSkills(where(), context);
+		assert.equal(coversSkills(before, after), false, "the walk stops at the new root: other folders");
 	});
 });

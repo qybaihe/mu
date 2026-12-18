@@ -1,28 +1,44 @@
-// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
-// token (its component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the
-// hooks that feed the picker, and whether a model can answer (`modelOffer`) with what a host says above its field
-// when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
-// in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
-// the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
-// rows in the list's order, each named as the list names it (`SessionModels.names`: its thing's name), `undefined`
-// while loading or denied.
+// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18).
+// Its tokens' components are the web facet's, so a live apply changes them on every open page. `useSessionModels`
+// holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
+// hold's states, so a reader says a refusal or a failure instead of waiting for good. `firstOffered` is the one rule for
+// the model a new session uses while Session defaults name none.
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
-import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type CommandResult,
+	plugin,
+	type ReadData,
+	useHeld,
+	useHeldEach,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
-import { type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
+import {
+	type ListedProvider,
+	type ModelInfo,
+	type ModelsRefreshedAt,
+	type PromptCache,
+	type PromptCacheChange,
+	type ProviderId,
+	type ProviderRows,
+	SessionModels,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
+
+/** The model a new session uses while Session defaults name none: the first offered, at the medium level. */
+export { firstOffered } from "./first-offered.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");
 
 /**
  * The model picker's look: `"field"`, Elanor's field triggers in a group, for a form; `"ghost"`, compact ghost triggers
- * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out);
- * `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
+ * with no ▾ as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them
+ * out); `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
  */
 export type ModelPickerVariant = "field" | "ghost" | "rows";
 
@@ -62,7 +78,10 @@ export type ModelPickerProps = {
 
 /** What a placing view can do with a picker that can change the choice. */
 export type ModelPickerHandle = {
-	/** Opens the model's list, as a press of its trigger does (its popover). */
+	/**
+	 * Opens the model's list as a press of its trigger does (its popover); on a touch screen as a tap does, its search
+	 * not focused (it would raise the keyboard).
+	 */
 	readonly open: () => void;
 };
 
@@ -72,6 +91,110 @@ export type ModelPickerHandle = {
  * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
+
+/**
+ * What `ProviderMark` takes: the provider thing's kind (whose mark it draws), its name (its first letter is the mark of a
+ * kind with no logo or icon of its own; omitted: the built-in kind's name), whether the mark is read out under that
+ * name, and its size.
+ */
+export type ProviderMarkProps = {
+	readonly kind: KindName;
+	readonly name?: string;
+	/** Read out as an image named `name`; omitted, the mark is hidden from assistive tech (its name stands beside it). */
+	readonly labelled?: boolean;
+	/** A CSS length, its width and height; omitted, the place's `--provider-mark-size`, else the icon size. */
+	readonly size?: string;
+};
+
+/**
+ * A model provider's mark by its kind (`provider-marks.tsx`): a built-in kind's logo, single-colour in the text colour
+ * where it stands (models.dev's logos, vendored), OpenRouter's glyph in its grape (its cloud colourway on dark), the
+ * built-in `radius` type Radius's symbol as the Radius plugin offers it (`RadiusMark`, `/v1/web/radius`); another
+ * plugin's kind the icon its plugin registered for it (the Radius plugin's models provider: Radius's symbol); else the
+ * first letter of its name, in the same box.
+ */
+export const ProviderMark = providersWeb.component<ProviderMarkProps>("provider-mark");
+
+/**
+ * What `ModelCommands` takes: the choice its holder can change (`value`), the models (`undefined` while loading), and
+ * how the holder takes a change (`onChange`, as the picker's: the composer's shows at once).
+ */
+export type ModelCommandsProps = {
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly value: ModelChoice | null;
+	readonly onChange: (choice: ModelChoice) => void;
+};
+
+/**
+ * The menu's Change model… and Thinking level… (target §21, "Commands and keys") for a model choice its holder can
+ * change, rendered where the choice is held while it can be changed (a session's composer with Configure, the start
+ * screen), handled in the holder's command scope: each a page of the choices the picker offers, the current one
+ * checked, a pick going to `onChange`; Thinking level… only while the model reasons. Draws nothing.
+ */
+export const ModelCommands = providersWeb.component<ModelCommandsProps>("model-commands");
+
+/**
+ * What `ModelChoices` takes: the models, the choice to check, and what a pick of another model does (its choice keeping
+ * `value`'s thinking level, else the picker's first one), answering as a menu pick does (a call's promise: its refusal
+ * reaches the base's failure notice).
+ */
+export type ModelChoicesProps = {
+	readonly models: readonly ProviderRows[];
+	readonly value: ModelChoice | null;
+	readonly onPick: (choice: ModelChoice) => CommandResult;
+};
+
+/**
+ * The models as a command menu page's choices (`CommandGroup`s of `CommandItem`s, filtered by the menu's query):
+ * grouped and ordered as the picker's list before anything is typed, ranked as its search while the query has words,
+ * the current one checked.
+ */
+export const ModelChoices = providersWeb.component<ModelChoicesProps>("model-choices");
+
+/** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name. */
+export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
+
+/**
+ * A model provider's models in its Settings part, as the built-in kinds show them: one row, "Models 16 ›", opening the
+ * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
+ */
+export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
+
+/**
+ * What `ModelsRefreshedRow` takes: when a model provider's models were last refreshed (its `modelsRefreshedAt`), and
+ * its Refresh for a reader with Manage (none: no button): `run` starts a refresh, `pending` while one is out. The
+ * caller runs the refresh in an action of its own and shows its failure where its part says.
+ */
+export type ModelsRefreshedRowProps = {
+	readonly refreshedAt: ModelsRefreshedAt;
+	readonly refresh?: { readonly run: () => void; readonly pending: boolean };
+};
+
+/**
+ * When a model provider's models were last refreshed, as the built-in kinds show it: one row, "Models last refreshed
+ * Dec 14, 2026, 2:03 PM" (or "Not yet") with Refresh beside it; nothing for models without a live catalog (`none`). A
+ * row: placed in a `RowList`; any model provider kind's.
+ */
+export const ModelsRefreshedRow = providersWeb.component<ModelsRefreshedRowProps>("models-refreshed-row");
+
+/**
+ * What `PromptCacheSettings` takes: the model provider (its thing's id), its prompt cache settings, and its
+ * `setPromptCache` (none: shown read-only, for a reader without Manage or a part shown read-only).
+ */
+export type PromptCacheSettingsProps = {
+	readonly provider: ProviderId;
+	readonly promptCache: PromptCache;
+	readonly set: ((change: PromptCacheChange, context: Context) => Promise<PromptCache>) | undefined;
+};
+
+/**
+ * A model provider's prompt cache settings in its Settings part (`ModelProviderV4`'s `promptCache`), shown only while
+ * its models have prompt cache tiers (pi-ai's `model.promptCache`, as the server reads them from the provider's
+ * definitions): a heading, then "Cache retention  Short (5 minutes) ›" (pi-ai's tiers, each with the lifetimes its
+ * models give it) and the "Keep cache warm" switch, each changed at once; the refusal under them. Any model provider
+ * kind's Settings part renders it.
+ */
+export const PromptCacheSettings = providersWeb.component<PromptCacheSettingsProps>("prompt-cache-settings");
 
 /**
  * What a host says above its field when `choice` can't answer among `models` (Max's Composer spec: a notice about a
@@ -89,27 +212,42 @@ export function useModelNotice(
 }
 
 /**
- * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
- * `new`, a new session's agents there. `undefined` while loading, denied or no longer let in (nothing of an earlier
- * answer stays); a provider joining later is left out until its models are in (`useRows`).
+ * The models some agents in `workspace` may use, as a hold's states: loading; not given (`unavailable`, its words: the
+ * host's, else ours); failed (its words); ready with the rows, as the picker takes them. `own`, the session
+ * `workspace`'s own agents; `new`, a new session's agents there. A provider joining later is left out until its models
+ * are in (`useRows`).
  */
-export function useSessionModels(
-	workspace: WorkspaceId | undefined,
-	agents: "own" | "new",
-): readonly ProviderRows[] | undefined {
+export type SessionModelsHold =
+	| { readonly kind: "loading" }
+	| { readonly kind: "unavailable"; readonly why: string }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly rows: readonly ProviderRows[] };
+
+/** The models some agents in `workspace` may use (see `SessionModelsHold`). */
+export function useSessionModels(workspace: WorkspaceId | undefined, agents: "own" | "new"): SessionModelsHold {
+	const { t } = useMessages(messages);
 	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
 	const hold = useHeld(SessionModels, params, LIST);
-	return useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
+	const rows = useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
+	const why = hold.kind === "unavailable" ? (hold.why ?? t("modelsUnavailable")) : undefined;
+	const error = hold.kind === "failed" ? hold.error : undefined;
+	return useMemo((): SessionModelsHold => {
+		if (why !== undefined) return { kind: "unavailable", why };
+		if (error !== undefined) return { kind: "failed", error };
+		return rows === undefined ? LOADING : { kind: "ready", rows };
+	}, [why, error, rows]);
 }
 
-/** What `useSessionModels` reads of the list: its providers, their names and whether it is complete. */
-const LIST = ["providers", "names", "complete"] as const;
+const LOADING = { kind: "loading" } as const;
+
+/** What `useSessionModels` reads of the list: the providers with their names, and whether it is complete. */
+const LIST = ["listed", "complete"] as const;
 
 /** What each provider's hold reads: its name and its models (the first answer carries them). */
 const MODELS = ["providerName", "models"] as const;
 
 /** No providers. */
-const NONE: readonly ProviderId[] = [];
+const NONE: readonly ListedProvider[] = [];
 
 /**
  * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
@@ -121,9 +259,8 @@ function useRows(
 	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
 	of: object | undefined,
 ): readonly ProviderRows[] | undefined {
-	const providers = list?.providers ?? NONE;
-	const names = list?.names;
-	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
+	const listed = list?.listed.rows ?? NONE;
+	const params = useMemo(() => listed.map(({ provider }) => ({ provider })), [listed]);
 	const holds = useHeldEach(ModelProviderModels, params, MODELS);
 	const complete = list?.complete === true;
 	const settled = holds.every((hold) => hold.kind !== "loading");
@@ -132,15 +269,14 @@ function useRows(
 	if (complete && settled && answered !== of) setAnswered(of);
 	const shown = (complete && settled) || answered === of;
 	return useMemo(() => {
-		if (!shown || names === undefined) return undefined;
+		if (!shown) return undefined;
 		const rows: ProviderRows[] = [];
-		for (const [at, provider] of providers.entries()) {
+		for (const [at, { provider, name }] of listed.entries()) {
 			const hold = holds[at];
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
-			// Named as the server names its row: the thing's name, else its provider's.
-			rows.push({ provider, name: names[provider] ?? providerName, providerName, models: models.rows });
+			rows.push({ provider, name, providerName, models: models.rows });
 		}
 		return rows;
-	}, [shown, names, providers, holds]);
+	}, [shown, listed, holds]);
 }

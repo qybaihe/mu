@@ -1,14 +1,14 @@
-// The people lists of the person and group pages (target §10): their secondary lines' words, read once per list (who
-// manages a group, how someone came into one: every source of theirs), the managing workspace named from its own hold
-// as `FromLabel` names one (a workspace off the reader's paths is denied, and the line says so in fixed words, also
-// while the hold loads), and the join of such a list's rows by id (one entry per group or person).
+// The people lists of the person and group pages (target §10): their rows' secondary lines, read once per list. A
+// managing workspace off the reader's paths is left unnamed and fixed words say so, also while its name loads; a
+// managing or adding plugin is named by its manifest's title (`PluginInfo`, held once for each plugin the list shows),
+// by its name while that isn't known.
 
 import type { PluginName } from "@earendil-works/p4/v1";
-import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
-import { PluginTitles, useMessages, useMessageText, useNames, useRegistry } from "@earendil-works/p4/v1/web";
+import { compareNames, groupRosterPlugin, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
-import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
@@ -17,22 +17,28 @@ export type PeopleTexts = {
 	 * owners, a share's, a provider's, a plugin's.
 	 */
 	manager(managedBy: ManagedBy, workspaceName: string | undefined): string;
+	/** The displayed name of a plugin that manages roster entries. */
+	pluginTitle(plugin: PluginName): string;
 	/** One text per kind of source among `sources`, in their order. */
 	sources(sources: readonly Source[]): string;
 };
 
-/** The texts of a people list, read once for the whole list (one subscription to the plugins' titles, not a row's). */
-export function usePeopleTexts(): PeopleTexts {
+/**
+ * The texts of a people list, read once for the whole list: `plugins` the plugins its rows name (`pluginsNamedBy`, one
+ * array while they stay), each held once, not per row.
+ */
+export function usePeopleTexts(plugins: readonly PluginName[]): PeopleTexts {
 	const { t } = useMessages(page);
-	const titles = useRegistry(PluginTitles);
-	const text = useMessageText();
+	const shown = usePluginInfo(plugins);
 	// One object while the language and the plugins' titles stay.
 	return useMemo((): PeopleTexts => {
-		const pluginTitle = (plugin: PluginName) => {
-			const title = titles?.get(plugin)?.title;
-			return title === undefined ? plugin : text(title);
+		const pluginTitle = (plugin: PluginName) => shown?.get(plugin)?.title ?? plugin;
+		const providerTitle = (name: string) => {
+			const plugin = groupRosterPlugin(name);
+			return plugin === undefined ? name : pluginTitle(plugin);
 		};
 		return {
+			pluginTitle,
 			manager: (managedBy, workspaceName) => {
 				switch (managedBy.kind) {
 					case "people":
@@ -40,7 +46,7 @@ export function usePeopleTexts(): PeopleTexts {
 					case "workspace":
 						return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
 					case "provider":
-						return t("managedByProvider", managedBy.name);
+						return t("managedByProvider", providerTitle(managedBy.name));
 					case "plugin":
 						return t("managedByProvider", pluginTitle(managedBy.plugin));
 				}
@@ -58,7 +64,7 @@ export function usePeopleTexts(): PeopleTexts {
 							texts.add(t("throughShare"));
 							break;
 						case "provider":
-							texts.add(t("fromSource", source.name));
+							texts.add(t("fromSource", providerTitle(source.name)));
 							break;
 						case "plugin":
 							texts.add(t("fromSource", pluginTitle(source.plugin)));
@@ -68,18 +74,29 @@ export function usePeopleTexts(): PeopleTexts {
 				return [...texts].join(" · ");
 			},
 		};
-	}, [t, titles, text]);
+	}, [t, shown]);
 }
 
-/**
- * The name of the workspace managing a group, from its own hold: a workspace on the reader's own paths answers present
- * or inert with its name (the root's word for the root); `undefined` off them (denied), while it loads, and for a manager
- * that is no workspace (no hold).
- */
-export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
-	const info = useWorkspaceInfo(managedBy.kind === "workspace" ? managedBy.workspace : undefined);
-	const names = useNames();
-	return info === undefined ? undefined : names.place(info.kind, info.name);
+/** The texts of a group's own lines: those of its one manager `managedBy` (none while it isn't known). */
+export function useManagerTexts(managedBy: ManagedBy | undefined): PeopleTexts {
+	return usePeopleTexts(useMemo(() => (managedBy === undefined ? [] : pluginsNamedBy([managedBy], [])), [managedBy]));
+}
+
+/** The plugins that `managers` and `sources` name (a plugin, or a provider's plugin), each once, sorted. */
+export function pluginsNamedBy(managers: readonly ManagedBy[], sources: readonly Source[]): PluginName[] {
+	const names = new Set<PluginName>();
+	const add = (plugin: PluginName | undefined) => {
+		if (plugin !== undefined) names.add(plugin);
+	};
+	for (const managedBy of managers) {
+		if (managedBy.kind === "plugin") add(managedBy.plugin);
+		if (managedBy.kind === "provider") add(groupRosterPlugin(managedBy.name));
+	}
+	for (const source of sources) {
+		if (source.kind === "plugin") add(source.plugin);
+		if (source.kind === "provider") add(groupRosterPlugin(source.name));
+	}
+	return [...names].sort();
 }
 
 /** One entry of a list joined by id: its first row and every source among its rows. */

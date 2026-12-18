@@ -1,6 +1,4 @@
-// The terminals plugin's texts people read: the side pane's (its list or switcher, New and Kill, its empty state, its
-// footer's place and state, the key row, paste), a machine's kept terminals in its Settings, and the
-// server's refusals. Imported by every facet that renders and by the server's refusals.
+// The terminals plugin's texts people read: its pane's, a machine's kept terminals in Settings, the server's refusals.
 
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -24,25 +22,30 @@ export const messages = terminalsPlugin.messages({
 		exitedShort: (code: number) => `exited ${code}`,
 		endedShort: "ended",
 		newTerminal: "New terminal",
+		/** Open terminal, the command (`commands.ts`). */
+		openTerminal: "Open terminal",
 		/** The splitter between the terminal and the desktop's list of terminals. */
 		resizeList: "Resize the list of terminals",
 		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
 		newTerminalAt: (where: string) => `New terminal: ${where}`,
 		newTerminalOn: "New terminal on…",
-		/** The empty pane: where New opens. */
+		/** The empty pane's footer: where New opens. */
 		opensAt: (where: string) => `Opens on ${where}`,
 		newElsewhere: "On another machine…",
 		/** A place in words: the machine's name, then the folder. */
 		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
 		machineGone: "a machine no longer here",
-		empty: "No terminal is open in this session.",
+		empty: "No terminals in this session",
+		/** The desktop's list with no terminal in it. */
+		noTerminals: "No terminals",
 		nowhere: "This session works nowhere, so no terminal can open here.",
 		kill: (number: number) => `Kill terminal ${number}`,
 		remove: (number: number) => `Remove terminal ${number}`,
 		/** The question before killing a terminal whose shell runs a job. */
 		killTitle: (number: number) => `Kill terminal ${number}?`,
 		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
-		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
+		/** Kill where the machine can't tell whether a program runs in front of the shell (Windows). */
+		killUnknown: "A program might be running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
 		/** A kill the machine didn't carry out: the program may still run. */
 		killRefused: "The machine didn't end the program; it may still run. Try again.",
@@ -81,18 +84,26 @@ export const messages = terminalsPlugin.messages({
 		left: "Left",
 		right: "Right",
 		paste: "Paste",
+		/** The command menu's Paste (target §21, "Commands and keys"). */
+		pasteCommand: "Paste into terminal",
 		/** Reading the clipboard was refused: how to paste anyway. */
 		pasteTouch: "The clipboard can't be read. Long-press the terminal to paste.",
 		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,
 		/** The agents' tool cards' verb, before the call's line (`send 1: C-c`). */
 		cardTerminal: "Terminal",
+		itemOpened: "Opened",
 		/** A turn's terminal tool calls, counted. */
 		cardTerminals: (count: number) => (count === 1 ? "Used a terminal" : `Used terminals ${count} times`),
 		/** A tool card's link to the terminal its call used, by its window number. */
-		cardOpenTerminal: (window: number) => `Open terminal ${window}`,
+		cardTerminalTitle: (window: number) => `Terminal ${window}`,
+		cardOpen: "Open",
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		/** A folder to open at that its machine can't place. */
+		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
+		notAFolder: (path: string) => `${path} is a file, not a folder.`,
+		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
 		noTerminal: "This terminal no longer exists.",
 		noSignIn: "Terminals open only in a signed-in browser.",
 		notPresent: "You aren't in this session.",
@@ -103,5 +114,20 @@ export const messages = terminalsPlugin.messages({
 		badPattern: "The pattern is no regular expression.",
 		noWindow: (name: string) => `There is no terminal ${name} in this session.`,
 		interrupted: "A restart cut this call off: what it did is unknown.",
+		// Its tools kind's title in Settings (`switchesPage`).
+		toolsTitle: "Terminal tools",
+		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
+		toolsNote:
+			"Agents open terminals in the session, type into them and read what runs there: dev servers, REPLs, interactive programs. You watch the same terminals in the Terminals pane.",
+		toolsHidden: "Disabled here: agents here and below get no terminal tools.",
+		toolOpen: "Open terminals",
+		toolOpenLine: "Can run a command as it opens.",
+		toolSend: "Type into terminals",
+		toolSendLine: "Can run any command.",
+		toolRead: "Read new output",
+		toolCapture: "Read the screen",
+		toolList: "List terminals",
+		toolClose: "Close terminals",
+		toolCloseLine: "Ends what runs in them, also a person's.",
 	},
 });

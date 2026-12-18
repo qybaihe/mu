@@ -41,6 +41,5 @@
 			"!!.claude",
 			"!!apps"
 		]
-	},
-	"plugins": ["./scripts/biome/model-type-comparison.grit"]
+	}
 }

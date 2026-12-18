@@ -42,8 +42,8 @@ async function target() {
 	const configFile = join(dir, "route");
 	await writeRoute(configFile, address, "password");
 	const knownHostsFile = join(dir, "known_hosts");
-	await writeFile(knownHostsFile, `p4-ssh-runtime ${sshd.hostKey}\n`);
-	return { ...address, configFile, knownHostsFile, hostKeyAlias: "p4-ssh-runtime" };
+	await writeFile(knownHostsFile, `pi-roam-ssh-runtime ${sshd.hostKey}\n`);
+	return { ...address, configFile, knownHostsFile, hostKeyAlias: "pi-roam-ssh-runtime" };
 }
 
 /** A wrong password's bytes. */
@@ -79,10 +79,10 @@ describe("a password host's master", { skip: SSHD_SKIP }, () => {
 });
 
 describe("the runtime on Windows", { skip: process.platform !== "win32" }, () => {
-	it("refuses to start, for good, saying p4 on Windows is in progress", async () => {
+	it("refuses to start, for good, saying Pi Roam on Windows is in progress", async () => {
 		const data = await mkdtemp(join(tmpdir(), "p4-ssh-windows-"));
 		try {
-			await assert.rejects(HostRuntime.start(data), /p4 on Windows is in progress \(ERNDL-1059\)/);
+			await assert.rejects(HostRuntime.start(data), /Pi Roam on Windows is in progress \(ERNDL-1059\)/);
 		} finally {
 			await rm(data, { recursive: true, force: true });
 		}

@@ -1,13 +1,16 @@
-// p4's API v1 for plugin tests (`@earendil-works/p4/v1/testing`), so a built-in and a third-party plugin test the same
-// way, in the plugin's own `test/` folder, and no plugin test imports p4's base or another plugin's files. Its parts live
-// in `testing/`: the hosts a test starts (`testPlugin`, `testServer`, `workerScripts`: `test-server.ts`), who a test is
-// (`person`, `owner`: `identities.ts`), a page test's server and browser (`openPage`, `Browser`), a plugin's harness part
-// run with an agent on a faux model (`testHarness`), and the contract test kits of the interfaces plugins implement.
+// p4's API v1 for plugin tests (`@earendil-works/p4/v1/testing`).
+// A built-in and a third-party plugin test the same way, in the plugin's own `test/` folder: no plugin test imports
+// p4's base or another plugin's files.
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
+// The agents' places and things tools as a worker makes them for its session, for a test world assembling a harness.
+export { placesTools } from "../../../plugins/harness/agent-tools.ts";
 export type { ServerError } from "../../server.ts";
+// The base's policy registry, for a test serving a host without the things plugin's own facet (a store's migration).
+export { PolicySnapshots } from "../../things/contract.server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./testing/browser.ts";
 export { callAnswer, callsAnswer } from "./testing/faux-model-provider/contract.ts";
+export { type HotSwapProbeOptions, type HotSwapReport, hotSwapProbe } from "./testing/hot-swap/probe.ts";
 export { owner, person } from "./testing/identities.ts";
 export {
 	type Holders,
@@ -27,6 +30,9 @@ export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from
 export { type PageWorld, type PageWorldAs, pageWorld, type StoreWrites } from "./testing/page-world.ts";
 export { Place } from "./testing/places/contract.ts";
 export { builtInPlugin, type PluginFacetOptions, pluginFacet } from "./testing/plugin-facet.ts";
+// A config reader for a test's own runtime that reads no config file (a test host's runtime carries one), and the
+// declared config files served as the base serves them.
+export { serveConfigFiles, standInConfig } from "./testing/test-config.ts";
 export {
 	type TestHarness,
 	type TestHarnessOptions,

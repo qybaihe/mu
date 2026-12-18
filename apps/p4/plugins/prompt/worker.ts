@@ -1,25 +1,16 @@
-// The prompt plugin on a session's worker: the harness parts of its four kinds, the first three in the order their
-// sections reach the prompt (AGENTS.md files, instructions, skills), the skill mention's expansion, and the prompt
-// templates filled in at a send (`template-fill.ts`). The AGENTS.md files kind's: the
-// nearest one the agent holds gives the `project_context` heading section and one section per AGENTS.md file, keyed by
-// its path (on another machine, by its name and path), by its switches (`project-context.ts`), as the worker's loads
-// keep them per location (`loads.ts`: watched, read again after a change); the server's machine is read through an
-// environment of its own, this worker running there. The instructions kind's: the instructions things the agent holds
-// (held means Read, for people and agents alike; one hidden at a place on the way is never held there) give one prompt
-// section: a heading line, then each thing's text, tagged with the thing's id and name, the farthest place's first and
-// each place's by name (`compareNames`). The section reads the things' references at each request, so a text changed
-// with Edit, or a thing renamed (reordered among its place's), reaches the next request without the part being called
-// again; a thing with an empty text is left out, and with none left (none held too) the section is left out, as pi
-// sends nothing without instructions. A thing that goes away (deleted, moved out of reach, the agents taken out by a
-// None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
-// its last state, plugins.md §7). The skills kind's: the nearest one the agent holds gives the `skills` section
-// (`skills-section.ts`) from the skills lists the worker holds per location (`skills-held.ts`: the server finds them),
-// held in the part's effect context, ready once each had its first look; a skill mention's expansion reads the nearest
-// one from the holding at the send (`skill-expansion.ts`). The prompt templates kind's: an empty part, so that the
-// agents hold its things (no section: only a person uses a template); a send starting with `/` reads the nearest one
-// from the holding and holds the list it needs for that send only. The loads and the skills lists follow
-// where the conversations work (the open harness's `locations`, across a reload of the harness) through one object of
-// the facet's.
+// The prompt plugin on a session's worker: its four kinds' harness parts and tools, the skill mention's expansion, the
+// templates.
+// The first three parts go in the order their sections reach the prompt (AGENTS.md files, instructions, skills). The
+// server's machine is read through an environment of its own, this worker running there. The loads and the skills lists
+// follow where the conversations work (the open harness's `locations`, across a reload of the harness) through one
+// object of the facet's.
+//
+// Instructions: held means Read, for people and agents alike; one hidden at a place on the way is never held there.
+// The section reads the things' references at each request, so a text changed with Edit, or a thing renamed, reaches
+// the next request without the part being called again. A thing that goes away keeps its last text here until the
+// harness gives the part again without it (a reference keeps its last state, plugins.md §7).
+//
+// Prompt templates: an empty part, so that the agents hold its things (no section: only a person uses a template).
 
 import { compareNames, contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -32,6 +23,7 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { SlashRewrites } from "@earendil-works/p4/v1/worker/mentions";
+import { agentTools } from "./agent-tools.ts";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import { AgentsLoads } from "./loads.ts";
 import { promptPlugin } from "./plugin.ts";
@@ -56,15 +48,17 @@ export default defineFacet((host, self) => {
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
-	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
+	thingHarness(self, InstructionsKind, (things) => ({ prompt: [instructionsSection(things)] }));
 	thingHarness(self, SkillsKind, (things, objects) => ({
 		// An `override` kind: the nearest held applies; none held, no section renders.
-		prompt: skillsSection(things.at(-1), skills),
+		prompt: [skillsSection(things.at(-1), skills)],
 		effect: async (_h, context) => skills.hold(objects, context),
 		// Ready once the places' lists had their first look: the first request lists its skills.
 		ready: (context) => skills.ready(context),
 	}));
 	thingHarness(self, TemplatesKind, () => ({}));
+	// The kinds' own tools: make, read and change them (`agent-tools.ts`).
+	agentTools(self);
 	// The skill mention's expansion and the template rewrite read the switches from the holding: a registry is read
 	// from an object's `self`.
 	contribute(host, promptPlugin.id("at-send"), (part) => {

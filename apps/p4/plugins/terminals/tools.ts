@@ -1,31 +1,37 @@
-// The agents' terminal tools, behind code mode in the namespace `terminal`: open, send, read, capture, list, close.
-// Each call holds `TerminalTools { session }` on the server for its call scope (`chord`), as the session's worker, so
-// the server checks the machine rule (Work) on the terminal's machine at the call. A terminal opens where the calling
-// conversation works (its location; `cwd` relative to its folder). Every write passes the call's task id as `key`: a
-// call a restart cut off runs again (replay safe) and the server answers its first result instead of doing it twice.
-// The waits (quiet, exit, a match) are the server's; `tool-wait.ts` reads them from the arguments.
+// The agents' terminal tools, behind code mode in the namespace `pi__terminals__tools`.
+// Each call holds `TerminalTools { session }` as the session's worker, so the server checks the machine rule (Work) at
+// the call. Every write passes the call's task id as `key`: a call a restart cut off runs again and the server answers
+// its first result instead of doing it twice. The waits are the server's.
 
-import { posix } from "node:path";
 import {
 	arr,
 	type Context,
 	type Ctx,
 	described,
-	type FolderPath,
 	int,
 	invalid,
+	type JsonObject,
 	obj,
 	opt,
 	type Reference,
+	resolvedPath,
 	type SessionId,
 	str,
 } from "@earendil-works/p4/v1";
-import type { Location } from "@earendil-works/p4/v1/harness";
-import { type ConversationId, chord, type TaskId, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
-import type { HarnessTool } from "@earendil-works/p4/v1/worker/harness";
-import { defineTool } from "@earendil-works/p4/v1/worker/harness";
+import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
+import {
+	type ConversationId,
+	chord,
+	type TaskId,
+	type ToolExecutionApi,
+	type ToolOutcome,
+} from "@earendil-works/p4/v1/worker";
+import type { CodeModeTool } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool, Shows } from "@earendil-works/p4/v1/worker/harness";
+import { usedTerminal } from "./call-line.ts";
 import type { TerminalId } from "./contract.ts";
 import { TerminalName, TerminalTools, type ToolRead, WindowName } from "./own.ts";
+import { terminalsPlugin } from "./plugin.ts";
 import { CaptureAnswer, CloseAnswer, ListAnswer, ReadAnswer } from "./tool-answers.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 import { captureText, closeText, listText, readText } from "./tool-text.ts";
@@ -35,7 +41,7 @@ import { toolWait, WAIT_FIELDS } from "./tool-wait.ts";
 export type LocationOf = (conversation: ConversationId, context: Context) => Promise<Location | undefined>;
 
 /** The six tools for session `session`'s agents; `locationOf` places a new terminal. */
-export function terminalTools(session: SessionId, locationOf: LocationOf): readonly HarnessTool[] {
+export function terminalTools(session: SessionId, locationOf: LocationOf): readonly CodeModeTool[] {
 	return [
 		openTool(session, locationOf),
 		sendTool(session),
@@ -46,6 +52,14 @@ export function terminalTools(session: SessionId, locationOf: LocationOf): reado
 	];
 }
 
+/**
+ * A call's subject, for a script's list of its calls: the terminal it used, from its outcome (none for a call that
+ * failed or was stopped), so the card links to it after the script settled.
+ */
+function terminalSubject(_args: object, outcome: ToolOutcome | undefined): JsonObject {
+	return usedTerminal(outcome?.details) ?? {};
+}
+
 /** What open, send and read answer, said once for their descriptions. */
 const READ_ANSWER =
 	"Answers { window, terminal, output, running, foreground?, exitCode?, screen, skipped, waited? }: output is the " +
@@ -54,10 +68,14 @@ const READ_ANSWER =
 /** A tool's `window` parameter. */
 const WINDOW = described(WindowName, "The window's number (1, 2, ...) or the name it was opened with.");
 
-/** `terminal__open`: a new terminal where the calling conversation works, `command` typed into its shell. */
+/**
+ * `pi__terminals__tools__open`: a new terminal where the calling conversation works, `command` typed into its shell, shown beside the
+ * conversation on the pages viewing the session (the Terminals pane, without taking the focus).
+ */
 function openTool(session: SessionId, locationOf: LocationOf) {
 	return defineTool({
 		name: OPEN_TOOL,
+		subject: terminalSubject,
 		description:
 			"Open a new terminal window: a shell in your working directory (or `cwd`, relative to it), with `command` " +
 			`typed into it and Enter. ${READ_ANSWER} Waits for quiet by default (timeout 10 s).`,
@@ -93,15 +111,22 @@ function openTool(session: SessionId, locationOf: LocationOf) {
 					),
 				context,
 			);
+			// The people viewing the session see the terminal open beside the conversation, as a thing `open` shows.
+			await chord(
+				async (ctx) =>
+					(await ctx.get(Shows, {})).showPart({ part: terminalsPlugin.id("pane"), value: read.terminal }, ctx),
+				context,
+			);
 			return readAnswer(read);
 		},
 	});
 }
 
-/** `terminal__send`: keys and text typed into a window, then what followed. */
+/** `pi__terminals__tools__send`: keys and text typed into a window, then what followed. */
 function sendTool(session: SessionId) {
 	return defineTool({
 		name: SEND_TOOL,
+		subject: terminalSubject,
 		description:
 			"Type into a window. `keys` are tmux key names (Enter, C-c, C-d, Escape, Tab, BSpace, Up, Down, M-x, F1) " +
 			`sent as keys, any other element as text. Example: ["ls -la", "Enter"]. ${READ_ANSWER} Waits for quiet by ` +
@@ -139,10 +164,11 @@ function sendTool(session: SessionId) {
 	});
 }
 
-/** `terminal__read`: a window's output since the agents' last read, after an optional wait. */
+/** `pi__terminals__tools__read`: a window's output since the agents' last read, after an optional wait. */
 function readTool(session: SessionId) {
 	return defineTool({
 		name: READ_TOOL,
+		subject: terminalSubject,
 		description: `A window's output since your last read of it, after an optional wait (none by default; timeout 10 s). ${READ_ANSWER}`,
 		parameters: obj({ window: WINDOW, ...WAIT_FIELDS }),
 		structuredOutputSchema: ReadAnswer,
@@ -168,10 +194,11 @@ function readTool(session: SessionId) {
 	});
 }
 
-/** `terminal__capture`: a window's screen, with scrollback lines before it. */
+/** `pi__terminals__tools__capture`: a window's screen, with scrollback lines before it. */
 function captureTool(session: SessionId) {
 	return defineTool({
 		name: CAPTURE_TOOL,
+		subject: terminalSubject,
 		description:
 			"The window's screen as plain text, with up to `scrollback` lines before it. Answers { window, terminal, " +
 			"output, running, foreground?, exitCode? }.",
@@ -201,7 +228,7 @@ function captureTool(session: SessionId) {
 	});
 }
 
-/** `terminal__list`: the session's windows, the agents' and the people's. */
+/** `pi__terminals__tools__list`: the session's windows, the agents' and the people's. */
 function listTool(session: SessionId) {
 	return defineTool({
 		name: LIST_TOOL,
@@ -218,7 +245,7 @@ function listTool(session: SessionId) {
 	});
 }
 
-/** `terminal__close`: closes a window, killing what runs in it. */
+/** `pi__terminals__tools__close`: closes a window, killing what runs in it. */
 function closeTool(session: SessionId) {
 	return defineTool({
 		name: CLOSE_TOOL,
@@ -282,16 +309,16 @@ function readAnswer(read: ToolRead) {
 }
 
 /**
- * Where a new terminal starts: the calling conversation's location, in `cwd` (relative to its folder, or full), its
- * `.` and `..` resolved; refused where the conversation works nowhere, and for a path from a home folder (`~`), which
- * only the machine knows.
+ * Where a new terminal starts: the calling conversation's location, in `cwd` (relative to its folder, or full; by the
+ * rules of the system the result is spelled for, `full-paths.ts`), its `.` and `..` resolved; refused where the
+ * conversation works nowhere, and for a path from a home folder (`~`), which only the machine knows.
  */
-function startAt(location: Location | undefined, cwd: string | undefined): Location {
+function startAt(location: Location | undefined, cwd: string | undefined): LocationInput {
 	if (location === undefined)
 		throw invalid("args", "terminals: this conversation works on no machine, so a terminal has nowhere to open");
 	if (cwd === undefined) return location;
 	if (cwd.startsWith("~"))
 		throw invalid("args", "terminals: `cwd` from a home folder (~) is not known here: give it relative or full");
-	// A full POSIX path made from one (the location's folder) and the model's text: the folder's one minting point.
-	return { machine: location.machine, folder: posix.resolve(location.folder, cwd) as FolderPath };
+	// A full path made from the location's folder and the model's text; the server places it on the machine at the open.
+	return { machine: location.machine, folder: resolvedPath(location.folder, cwd)! };
 }

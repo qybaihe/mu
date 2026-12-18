@@ -23,8 +23,8 @@ let gatewayBefore: string | undefined;
 beforeEach(async () => {
 	radius = await startOAuthRadius();
 	// The gateway the Pi's Radius provider signs in to (`src/api/v1/shared/providers.ts`), read when it loads.
-	gatewayBefore = process.env.P4_RADIUS_GATEWAY;
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	gatewayBefore = process.env.PI_ROAM_RADIUS_GATEWAY;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	pi = await testServer({ plugins: [], leaveOut: ["radius"] }, context);
 	ann = await person(pi, { name: "Ann" }, context);
 });
@@ -33,8 +33,8 @@ afterEach(async () => {
 	try {
 		await pi.close(context);
 	} finally {
-		if (gatewayBefore === undefined) delete process.env.P4_RADIUS_GATEWAY;
-		else process.env.P4_RADIUS_GATEWAY = gatewayBefore;
+		if (gatewayBefore === undefined) delete process.env.PI_ROAM_RADIUS_GATEWAY;
+		else process.env.PI_ROAM_RADIUS_GATEWAY = gatewayBefore;
 		await radius.close();
 	}
 });
@@ -51,19 +51,11 @@ describe("Radius's browser sign-in through Pi's redirect catcher", () => {
 	it("returns the browser to Pi's callback on the page's origin and finishes with Radius's tokens", async () => {
 		const origin = `http://127.0.0.1:${pi.port}`;
 		const annsPage = await pi.client(ann, context);
+		// pi-ai's Radius flow asks how to sign in: the start answers it, the browser.
 		const attempt = await (await annsPage.get(CredentialSignIn, {}, context)).start(
-			{ flow: RADIUS, method: "oauth" },
+			{ flow: RADIUS, method: "oauth", way: { kind: "option", option: "browser" } },
 			context,
 		);
-
-		// pi-ai's Radius flow asks how to sign in: the browser.
-		const asked = await attemptOf((a) => a?.status === "working" && a.prompt?.type === "select");
-		const question = asked?.status === "working" ? asked.prompt : null;
-		assert.ok(question?.type === "select" && question.options.some(({ option }) => option === "browser"));
-		await pi.host.root(async (ctx) => {
-			const signIns = await ctx.get(CredentialSignIns, { person: ann.person });
-			await signIns.answer({ prompt: question.prompt, value: "browser" }, ctx);
-		}, context);
 
 		// The provider's address names Pi's own callback on the page's origin.
 		const shown = await attemptOf((a) => a?.notices.some(({ type }) => type === "auth_url") === true);

@@ -1,60 +1,57 @@
-// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model. A workspace row: its
-// icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
-// a link (`linkOf`, its target by id: the base's listener follows a plain click, a modified or middle click is the
-// browser's), in the link after the name the other app it opens in, if any (that app's icon, small, "Opens in <App>":
-// the name keeps its place, truncating first, and a tap on the mark is the link's), after it the fold (a present place,
-// or with things on a present session), its line (a session's last activity), and for a place where the reader may make
-// anything "+" (the add sheet there at Recommended, what it made opening in the app; no "+" on a session); an inert row
-// is its name alone. A thing row: its icon, its name as a link, greyed when it comes from above (no mark of a fixed one
-// or of where it comes from: its menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). A
-// present place's row holds its own `Workspace` while it shows (its "+" and the app it opens in:
-// `RailModel.source.useFacts`). The model's derived values go to a memoized line, so a model computed again for another
-// row's change renders this row's line only for its own. The fold after the name (`RowFold`) is every rail fold's that
-// opens rows below a row: a place's, a session's, a group of things' (`rail-sections.tsx`).
+// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model, on the rail's row
+// grid (rail.module.css: the lead the model decides, a place's fold, an icon or none; the name; the end, one cell of
+// its words or its mark).
+// A present place's row holds its own `Workspace` while it shows (the app it opens in). The model's derived values go
+// to a memoized line, so a model computed again for another row's change renders this row's line only for its own. A
+// row's link dragged carries the row's mention (`RailModel.mentionOf`), where it has one.
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
-import type { MessageData } from "@earendil-works/p4/v1";
+import type { MessageData, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MentionPart } from "@earendil-works/p4/v1/mentions";
 import {
-	AddIcon,
-	AddThing,
-	ExpandLessIcon,
-	ExpandMoreIcon,
+	FolderIcon,
+	FolderOpenIcon,
+	KeyboardArrowDownIcon,
 	useMessages,
 	useMessageText,
-	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, memo, useMemo, useState } from "react";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
+import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo, useRef } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
+import { RailAccess } from "./rail-access.tsx";
 import { RowActions } from "./rail-menu.tsx";
-import type { RailMenus, RailModel, RowLook } from "./rail-model.ts";
-import { useNewSession } from "./start.tsx";
+import type { LevelSource, RailMenus, RailModel, RowLook } from "./rail-model.ts";
+import { useFailure } from "./session-rows.tsx";
 
 /** One rail row over `model` (see the file's head). */
 export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
-	const key = row.kind === "workspace" ? row.workspace : row.thing;
-	const own = model.source.useFacts(model.holdsOwn(row) ? row.workspace : undefined);
+	const answer = model.source.useFacts(model.holdsOwn(row) ? row.workspace : undefined);
+	const own = answer.kind === "ready" ? answer.value : undefined;
 	// This row's own answers: a click or a fold elsewhere renders it again only where they change.
-	const selected = model.state.useSelected(key);
+	const selected = model.state.useSelected(row);
 	const opening = model.state.useOpening(row.workspace);
 	const opens = model.opensIn(row, own);
 	const look = model.look(row);
 	return (
 		<RowLine
 			Line={look.line}
+			Mark={look.mark}
 			appIcon={opens?.icon}
 			appTitle={opens?.title}
-			folds={model.folds(row)}
+			address={model.addressOf}
 			href={model.linkOf(row)}
 			// The look's parts, not the look object (new per call): the line stays memoized.
 			kindIcon={look.icon.kind === "kind" ? look.icon.component : undefined}
+			lead={look.lead}
 			menus={model.menus}
-			// A place row's "+" waits for its own facts: its room kept meanwhile, so nothing after it moves when it comes.
-			newIn={model.holdsOwn(row) && own === undefined ? "pending" : model.newIn(row, own) ? "offered" : "none"}
-			open={row.kind === "workspace" && opening !== "folded"}
+			mention={model.mentionOf(row)}
+			// An inert place's level always shows below it.
+			open={row.kind === "workspace" && (row.presence.kind === "inert" || opening !== "folded")}
 			row={row}
 			rowIcon={look.icon.kind === "row" ? look.icon.component : undefined}
 			selected={selected}
+			source={model.source}
 			toggle={model.toggle}
 		/>
 	);
@@ -64,38 +61,44 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 const RowLine = memo(function RowLine({
 	row,
 	href,
+	address,
 	rowIcon,
 	kindIcon,
 	Line,
+	Mark,
 	appIcon: AppIcon,
 	appTitle,
-	folds,
+	lead: leadKind,
 	open,
 	selected,
-	newIn,
 	toggle,
 	menus,
+	mention,
+	source,
 }: {
 	readonly row: RailRow;
 	readonly href: string;
+	readonly address: RailModel["addressOf"];
+	readonly mention: MentionPart | undefined;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
 	readonly kindIcon: ComponentType | undefined;
 	readonly Line: RowLook["line"];
+	readonly Mark: RowLook["mark"];
 	readonly appIcon: ComponentType | undefined;
 	readonly appTitle: MessageData | undefined;
-	readonly folds: boolean;
+	readonly lead: RowLook["lead"];
 	readonly open: boolean;
 	readonly selected: boolean;
-	/** "+": offered, not (`none`), or its row's facts not in yet (`pending`: its room kept, the button hidden). */
-	readonly newIn: "offered" | "none" | "pending";
 	readonly toggle: RailModel["toggle"];
 	readonly menus: RailMenus;
+	readonly source: LevelSource;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const narrow = useNarrowViewport();
-	const [adding, setAdding] = useState(false);
-	const newSession = useNewSession();
+	const failure = useFailure(row);
+	const link = useRef<HTMLAnchorElement>(null);
+	// An open place shows its icon's open form where it has one (a folder opened).
+	const shownKind = open && kindIcon !== undefined ? (OPEN_FORMS.get(kindIcon) ?? kindIcon) : kindIcon;
 	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
 	const SheetIcon = useMemo(
 		() =>
@@ -104,110 +107,175 @@ const RowLine = memo(function RowLine({
 			},
 		[row, kindIcon, rowIcon],
 	);
+	const icon = <RowIcon kindIcon={shownKind} row={row} rowIcon={rowIcon} />;
+	const lead = leadOf(leadKind, icon, row, open, toggle);
 	if (row.kind === "workspace" && row.presence.kind === "inert")
 		return (
-			<span className={styles.inert} data-coding-inert={row.workspace}>
-				{row.name}
+			<span className={`${styles.line} ${styles.inert}`} data-coding-inert={row.workspace}>
+				{lead}
+				<span className={styles.name}>{row.name}</span>
 			</span>
 		);
 	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
 	const opensIn = AppIcon === undefined || appTitle === undefined ? undefined : t("opensIn", text(appTitle));
+	// Where it opens, and a failed row's failure: ⋯ takes its mark's place on a hover, so its link says it too.
+	const description = failure === null ? opensIn : opensIn === undefined ? failure : `${opensIn}. ${failure}`;
 	return (
-		<>
-			<RowActions Icon={SheetIcon} menus={menus} name={row.name} narrow={narrow} row={row}>
-				<SideNavigation.Link
-					active={selected}
-					className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
-					href={href}
-					iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
-					// The mark's span is hidden from assistive technology: the link says where it opens.
-					aria-description={opensIn}
-					iconEnd={
-						AppIcon === undefined || opensIn === undefined ? undefined : (
-							<OpensIn Icon={AppIcon} label={opensIn} />
-						)
-					}
-					{...marker}
-				>
+		<RowActions
+			Icon={SheetIcon}
+			link={link}
+			end={<RowEnd Line={Line} row={row} source={source} />}
+			menus={menus}
+			row={row}
+			status={Mark === undefined ? undefined : <Mark row={row} />}
+		>
+			{lead}
+			<SideNavigation.Link
+				active={selected}
+				ref={link}
+				className={styles.link}
+				href={href}
+				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
+				// The mark's span is hidden from assistive technology: the link says where it opens.
+				aria-description={description}
+				iconEnd={
+					AppIcon === undefined || opensIn === undefined ? undefined : <OpensIn Icon={AppIcon} label={opensIn} />
+				}
+				{...marker}
+			>
+				{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
+				<span className={styles.nameLine}>
 					<span className={styles.name} data-coding-row-name="">
 						{row.name}
 					</span>
-				</SideNavigation.Link>
-				{folds && row.kind === "workspace" ? (
-					<RowFold
-						data={{ "data-coding-fold": row.workspace }}
-						name={row.name}
-						narrow={narrow}
-						onToggle={(next) => toggle(row.workspace, next)}
-						open={open}
-					/>
-				) : null}
-				<span className={styles.fill} />
-				{Line === undefined ? null : <Line row={row} />}
-				{newIn !== "none" && row.kind === "workspace" ? (
-					<IconButton
-						aria-hidden={newIn === "pending" ? true : undefined}
-						aria-label={t("newInPlace", row.name)}
-						className={`${narrow ? styles.touch : ""}${newIn === "pending" ? ` ${styles.pending}` : ""}`}
-						data-coding-row-new={newIn === "offered" ? row.workspace : undefined}
-						density="compact"
-						disabled={newIn === "pending"}
-						hierarchy="tertiary"
-						onClick={() => setAdding(true)}
-						tabIndex={newIn === "pending" ? -1 : undefined}
-					>
-						<AddIcon />
-					</IconButton>
-				) : null}
-			</RowActions>
-			{/* The sheet sits beside the row, not in it: its events never reach the row's menu triggers. */}
-			{adding && row.kind === "workspace" ? (
-				<AddThing
-					instead={newSession}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					opens
-					workspace={row.workspace}
-				/>
-			) : null}
-		</>
+					{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
+				</span>
+			</SideNavigation.Link>
+		</RowActions>
 	);
 });
 
+/** Icons with an open form, drawn while their row is open. */
+const OPEN_FORMS: ReadonlyMap<ComponentType, ComponentType> = new Map([[FolderIcon, FolderOpenIcon]]);
+
+/** A row's lead as the model decided it (`RowLead`): its fold around `icon`, `icon` alone, or nothing. */
+function leadOf(
+	lead: RowLook["lead"],
+	icon: ReactNode,
+	row: RailRow,
+	open: boolean,
+	toggle: RailModel["toggle"],
+): ReactNode {
+	switch (lead) {
+		case "fold":
+			return (
+				<FoldLead
+					data={{ "data-coding-fold": row.workspace }}
+					name={row.name}
+					onToggle={(next) => toggle(row.workspace, next)}
+					open={open}
+				>
+					{icon}
+				</FoldLead>
+			);
+		case "icon":
+			return <span className={styles.lead}>{icon}</span>;
+		case "none":
+			return null;
+	}
+}
+
 /**
- * A row's fold, after its name: open (▴) or folded (▾), "Show what is in <name>" / "Hide what is in <name>";
- * `onToggle` gets the state it asks for.
+ * Puts `row`'s mention on a drag of its link starting (target §18, "Mentions on a drag"): a conversation's view takes it
+ * as a chip; any other target its full `address` (`RailModel.addressOf`), as text and as a link.
  */
-export function RowFold({
+function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, address: string): void {
+	dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);
+	event.dataTransfer.setData("text/uri-list", address);
+}
+
+/**
+ * A place's lead as its fold: its icon at rest, a chevron (› folded, ⌄ open) while the row is hovered or the fold has
+ * the keyboard's focus, and always on a device without hover (rail.module.css). "Show what is in <name>" / "Hide what
+ * is in <name>"; `onToggle` gets the state it asks for.
+ */
+function FoldLead({
 	name,
 	open,
-	narrow,
 	onToggle,
 	data,
+	children,
 }: {
 	readonly name: string;
 	readonly open: boolean;
-	readonly narrow: boolean;
 	readonly onToggle: (open: boolean) => void;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
+	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<IconButton
 			aria-expanded={open}
 			aria-label={open ? t("collapse", name) : t("expand", name)}
-			className={narrow ? styles.touch : undefined}
+			className={styles.foldLead}
 			density="compact"
 			hierarchy="tertiary"
 			onClick={() => onToggle(!open)}
 			{...data}
 		>
-			{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+			<span className={styles.leadIcon}>{children}</span>
+			<span aria-hidden className={styles.chevron}>
+				<KeyboardArrowDownIcon />
+			</span>
 		</IconButton>
 	);
 }
 
-/** A row's icon: its kind's `CodingRailRows` one, given the row, else the kind's own. */
+/**
+ * A row's end: its kind's line (a session's time), else a thing's kind where its name alone doesn't tell it from
+ * another's, and where it comes from unless that is Pi ("Global": where most come from, said by the "Inherited" fold
+ * already): "Model provider · p3"; else nothing.
+ */
+function RowEnd({
+	row,
+	Line,
+	source,
+}: {
+	readonly row: RailRow;
+	readonly Line: RowLook["line"];
+	readonly source: LevelSource;
+}) {
+	if (Line !== undefined) return <Line row={row} />;
+	if (row.kind !== "thing") return null;
+	const kind = row.kindTitle === undefined ? null : <span data-coding-thing-kind="">{row.kindTitle}</span>;
+	return row.from !== null && row.from !== row.path[0] ? <Origin from={row.from} kind={kind} source={source} /> : kind;
+}
+
+/**
+ * The place an inherited thing comes from, by its name (its name alone held: `useName`), after its kind (if shown); its
+ * kind alone until the name is in, or where it can't be read.
+ */
+function Origin({
+	from,
+	kind,
+	source,
+}: {
+	readonly from: WorkspaceId;
+	readonly kind: ReactNode;
+	readonly source: LevelSource;
+}) {
+	const answer = source.useName(from);
+	if (answer.kind !== "ready") return kind;
+	return (
+		<>
+			{kind}
+			{kind === null ? null : " · "}
+			<span data-coding-thing-from={from}>{answer.value}</span>
+		</>
+	);
+}
+
+/** A row's icon (its lead, its sheet's head): its kind's `CodingRailRows` one, given the row, else the kind's own. */
 function RowIcon({
 	row,
 	rowIcon: RowOwn,
@@ -221,7 +289,7 @@ function RowIcon({
 	return KindOwn === undefined ? null : <KindOwn />;
 }
 
-/** The other app a row opens in: its icon, small, with the tooltip "Opens in <App>". */
+/** The other app a row opens in ("Opens in <App>"): its icon after the name, its label as its tooltip. */
 function OpensIn({ Icon, label }: { readonly Icon: ComponentType; readonly label: string }) {
 	return (
 		<Tooltip.Root>

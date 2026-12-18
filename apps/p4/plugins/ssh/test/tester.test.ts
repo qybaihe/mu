@@ -156,12 +156,10 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 			"every step passed",
 		);
 		assert.equal(run.status, "passed");
-		const facts = stepOf(run, "pi").facts.map(({ value }) => value);
-		assert.ok(facts.includes(sshd.home), "the home is shown");
-		assert.ok(
-			facts.some((value) => /^\d+ ms$/.test(value)),
-			"the round trip is shown",
-		);
+		const { facts } = stepOf(run, "pi");
+		assert.equal(facts.home, sshd.home, "the home is shown");
+		assert.ok(facts.roundTripMs !== undefined && facts.roundTripMs > 0, "the round trip is shown");
+		assert.equal(stepOf(run, "reach").facts.port, sshd.port, "the port reached, a number");
 	});
 
 	it("a pasted key with a passphrase opens through the askpass broker", async () => {
@@ -243,14 +241,14 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 	it("Pi on the host: a system p4 has no daemon for", async () => {
 		const empty = join(dir, "no-daemons");
 		await mkdir(empty, { recursive: true });
-		const named = process.env.P4_PI_ENV_DAEMONS;
-		process.env.P4_PI_ENV_DAEMONS = empty;
+		const named = process.env.PI_ROAM_PI_ENV_DAEMONS;
+		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
 		try {
 			const run = await test({ signIn: withKey(plain) });
 			assert.deepEqual([stepOf(run, "pi").status, keyOf(stepOf(run, "pi").message)], ["failed", "noDaemon"]);
 		} finally {
-			if (named === undefined) delete process.env.P4_PI_ENV_DAEMONS;
-			else process.env.P4_PI_ENV_DAEMONS = named;
+			if (named === undefined) delete process.env.PI_ROAM_PI_ENV_DAEMONS;
+			else process.env.PI_ROAM_PI_ENV_DAEMONS = named;
 		}
 	});
 
@@ -290,11 +288,12 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 		assert.equal(leftRunning(), "", "the detection's ssh exited before the run resolved");
 	});
 
-	it("a run without a sign-in stops after the host key", async () => {
+	it("a run without a sign-in stops after the host key, checked, not passed", async () => {
 		const run = await test({});
 		assert.deepEqual(
 			run.steps.map(({ status }) => status),
 			["passed", "passed", "skipped", "skipped"],
 		);
+		assert.equal(run.status, "checked", "the host key alone passes no test");
 	});
 });

@@ -1,37 +1,30 @@
-// The session's settings in Durable (target §9; the sessions plugin publishes the server's agent row as
-// `SessionSettings`): the row is the desired state, each conversation's agent in Durable the applied one, and the
-// follower makes the one match the other with `configure`, which Durable applies from the next request, also in a run
-// under way. A new top-level conversation is made with the session's model as it is then (Durable's
-// `conversationCreated`, every creation path); a task-owned one keeps the copy of its owner's agent Durable made, a
-// fork its parent's. The session's model and location are the main conversation's (the settings' `main`: the agent
-// thing names it), read where they are used. Each follow reconciles against what Durable holds, not against an earlier row: in one commit it
-// reads each conversation's agent, works out what the current row and models want (an offered own model, an own
-// compaction or its explicit clear; a main conversation without a model, the session's) and configures that, Durable recording
-// nothing for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait
-// for a model it doesn't know, it ends the run `no_model` (its inputs `unanswered`); until then the conversation keeps
-// the model it has, and the next follow on new models looks again; only the model a new conversation (not the root)
-// was made with waits in memory. The commit ends by checking that the settings and models it started from are still
-// the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
-// readiness waits until a follow committed with the current pair (`applied`), so a submit runs on them. Submits and
-// resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
-// session's, as it is when one of its runs starts: a run's first call for its environment pins the location for the
-// rest of that run (`runLocation`; in memory, by the run's first entry, until the run ends: one `pi.live` observer per
-// running conversation), so a move applies from the next run (a subagent following its owner takes the owner's at its
-// own next run). A worker restart mid-run takes the location as it is then for the rest of that run (accepted: rare).
-// The pins are published at each change (`pinsChanged`): with the settings they make where each conversation works
-// (`locationsOf`, the harness's `locations`).
+// The session's settings in Durable (target §9): makes each conversation's agent match the `SessionSettings` row.
+// The row is the desired state, each conversation's agent in Durable the applied one; `configure` applies from the next
+// request, also in a run under way. A new top-level conversation takes the session's model as it is then; a task-owned
+// one keeps the copy of its owner's agent Durable made, a fork its parent's. The session's model and location are the
+// main conversation's (the settings' `main`).
+//
+// Each follow reconciles against what Durable holds, not against an earlier row, in one commit; Durable records nothing
+// for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait for a
+// model it doesn't know, it ends the run `no_model`. Until then the conversation keeps its model and the next follow on
+// new models looks again; only a new conversation's (not the root's) model waits in memory. The commit ends by checking
+// that its settings and models are still the latest, so a superseded follow writes nothing. Readiness waits until a
+// follow committed with the current pair (`applied`), so a submit runs on them; submits and resumes configure nothing.
+//
+// A conversation works at its own location, else its owner's, else the session's, as the settings are at each call
+// for its environment (Durable's `env`: each tool call, each request's sections): a move, by a person or by the agent,
+// applies from the next request or tool call, also in a run under way; a call already running keeps the environment
+// it got.
 
-import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	type AgentChange,
 	AgentDoc,
 	type ConversationId,
 	type ConversationRecord,
 	configure,
-	type EntryId,
 	type Extension,
 	type Harness,
-	LiveDoc,
 	type Models,
 	ROOT_CONVERSATION_ID,
 	type Tx,
@@ -55,18 +48,10 @@ export type SettingsSources = {
 	/** Durable's registry, where the one-shot subagents' reply extensions are installed (`reply.ts`). */
 	readonly registry: Registry;
 	readonly durable: () => Harness;
-	/** Each change of the runs' pinned locations, by conversation (`null`: a run working nowhere). */
-	readonly pinsChanged: (pins: Pins) => void;
 };
-
-/** The runs' pinned locations, by conversation key (`null`: a run working nowhere); JSON, as a watchable's value. */
-export type Pins = Readonly<Record<ConversationKey, Location | null>>;
 
 /** Where each conversation works now, by conversation key (the harness's `locations`); JSON, as a watchable's value. */
 export type Locations = Readonly<Record<ConversationKey, Location>>;
-
-/** A run's pinned location: the run (its first entry), the location, and how to stop watching for the run's end. */
-type Pin = { readonly run: EntryId; readonly location: Location | undefined; detach?: () => void };
 
 /** One conversation's own choices, as the settings give them. */
 type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
@@ -79,10 +64,24 @@ type Pair = {
 };
 
 /**
+ * What the last finished follow reconciled from: its settings and models, and its registry state held weakly, compared
+ * by identity (a state collected is no longer the registry's); a state kept would keep every extension it had, also
+ * those replaced since (a plugin's old code, after an apply of it).
+ */
+type Done = {
+	readonly settings: KnownSettings | null;
+	readonly models: Models;
+	readonly installed: WeakRef<RegistrySnapshot>;
+};
+
+/**
  * Thrown at the end of a follow's commit whose settings or models are no longer the latest, so Durable discards the
  * writes it staged (a commit that returns publishes them); the follow catches it as superseded.
  */
 const SUPERSEDED = new Error("superseded: the settings or the models changed during the follow");
+
+/** A registry state's base selections: with code mode, and without. */
+type Selections = { readonly on: readonly Extension[]; readonly off: readonly Extension[] };
 
 /** No conversation entries (no settings, or none given). */
 const NO_ENTRIES: KnownSettings["conversations"] = new Map();
@@ -95,14 +94,8 @@ export class ConversationSettings {
 	 * memory only: nothing in Durable or the row says what such a conversation waits for).
 	 */
 	readonly #waiting = new Map<ConversationId, ModelChoice>();
-	/**
-	 * The location each conversation's run under way works at, by the run's first entry (`pi.live`'s `run.first`):
-	 * pinned at the run's first call for its environment, dropped when the run ends (its `pi.live` names no run or
-	 * another) or Durable closes.
-	 */
-	readonly #pinned = new Map<ConversationId, Pin>();
 	/** The settings and models of the last follow that committed with them still the latest (`undefined`: none yet). */
-	#done: Pair | undefined;
+	#done: Done | undefined;
 	/** Completes when the follow under way or next ends (a new one per follow). */
 	#round = new Completion();
 	/** The reply extensions installed, by conversation. */
@@ -111,8 +104,12 @@ export class ConversationSettings {
 	#installing = false;
 	/** The conversations' entries the reply extensions were last installed from. */
 	#repliesFrom: KnownSettings["conversations"] | undefined;
-	/** The base selection last made, and the registry state it was made from. */
-	#selected: { readonly installed: RegistrySnapshot; readonly extensions: readonly Extension[] } | undefined;
+	/**
+	 * The base selections made from each registry state, with code mode and without, while that state lives: one kept
+	 * past the registry's next state would keep its extensions, also those replaced since (a plugin's old code, after an
+	 * apply of it).
+	 */
+	readonly #selected = new WeakMap<RegistrySnapshot, Selections>();
 
 	/** The settings of `sources`. */
 	constructor(sources: SettingsSources) {
@@ -137,15 +134,14 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * Makes Durable's agents match the current settings and models (the harness calls it on each change of either, one
-	 * call at a time), in one commit: each entry's own model if the models have it and its compaction (an object set,
-	 * an explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
+	 * Makes Durable's agents match the current settings and models, in one commit (the harness calls it on each change
+	 * of either, one call at a time): each entry's own model if the models have it and its compaction (an object set, an
+	 * explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
 	 * leaves the agent's); the session's model into the main conversation (the settings') when it has neither its own
-	 * nor any; each waiting model a new
-	 * conversation was made with, once offered, into one that still has none (`#reconcile`). The commit ends by checking
-	 * that the settings and models are still the ones the call started from; else Durable discards what it staged and
-	 * the call ends unfinished (the change makes the next call). The entries are skipped when they and the models are
-	 * those of the last finished call, which made Durable match them.
+	 * nor any; each waiting model a new conversation was made with, once offered, into one that still has none. The
+	 * commit ends by checking that the settings and models are still the ones the call started from; else Durable
+	 * discards what it staged and the call ends unfinished (the change makes the next call). The entries are skipped
+	 * when they and the models are those of the last finished call, which made Durable match them.
 	 */
 	async follow(context: Context): Promise<void> {
 		const settings = this.#sources.settings();
@@ -159,7 +155,7 @@ export class ConversationSettings {
 			done !== undefined &&
 			conversations === (done.settings?.conversations ?? NO_ENTRIES) &&
 			from.models === done.models &&
-			(from.installed === done.installed || !this.allowlists())
+			(from.installed === done.installed.deref() || !this.allowlists())
 				? NO_ENTRIES
 				: conversations;
 		const waiting = [...this.#waiting];
@@ -174,17 +170,16 @@ export class ConversationSettings {
 		// conversation has an own model.
 		for (const [id, choice] of waiting)
 			if (ownChoice(conversations, id) !== undefined || this.#offered(choice, from.models)) this.#waiting.delete(id);
-		this.#done = from;
+		this.#done = { settings: from.settings, models: from.models, installed: new WeakRef(from.installed) };
 		const round = this.#round;
 		this.#round = new Completion();
 		round.complete();
 	}
 
 	/**
-	 * A follow's commit in `tx`: reads what each conversation wants of `from` (its `entries`, the root, the `waiting`
-	 * models new conversations were made with, the main conversation) and what its agent holds, stages the changes,
-	 * then throws `SUPERSEDED`
-	 * if `from` is no longer the latest.
+	 * A follow's commit in `tx`: stages what each conversation wants of `from` (its `entries`, the root, the `waiting`
+	 * models new conversations were made with, the main conversation) against what its agent holds; once all is staged,
+	 * throws `SUPERSEDED` if `from` is no longer the latest.
 	 */
 	async #reconcile(
 		tx: Tx,
@@ -237,84 +232,6 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * Where `conversation`'s run under way works, for Durable's `env` (each tool call, each request's sections): the
-	 * location pinned at the run's first call, else (that first call) the one it wants now, pinned; a call outside a
-	 * run, or of a run Durable recorded no first entry for, gets the one it wants now. `read`: the env call's committed
-	 * reads (Durable's `DocumentReader`).
-	 */
-	runLocation = async (
-		conversation: ConversationId,
-		read: Pick<Harness, "snapshot">,
-		context: Context,
-	): Promise<Location | undefined> => {
-		const run = (await read.snapshot(LiveDoc, conversation, context))?.run?.first;
-		const pinned = this.#pinned.get(conversation);
-		if (run !== undefined && pinned?.run === run) return pinned.location;
-		const location = await this.location(conversation, context);
-		if (run !== undefined) this.#pin(conversation, run, location);
-		return location;
-	};
-
-	/**
-	 * Pins `location` for `conversation`'s run `run` (replacing an earlier run's) until that run ends: its `pi.live`
-	 * observed (each advance only records, Durable §9.1; the end is handled after the commit).
-	 */
-	#pin(conversation: ConversationId, run: EntryId, location: Location | undefined): void {
-		this.#pinned.get(conversation)?.detach?.();
-		const pin: Pin = { run, location };
-		this.#pinned.set(conversation, pin);
-		this.#published();
-		const ended = () => queueMicrotask(() => this.#unpin(conversation, pin));
-		void this.#sources
-			.durable()
-			.observeDoc(
-				LiveDoc,
-				conversation,
-				{ advance: (call) => void (call.kind === "value" && call.value.run?.first !== run && ended()), end: ended },
-				// Durable's close ends it: no caller's context bounds a run.
-				BACKGROUND_CONTEXT,
-			)
-			.then(
-				(observed) => {
-					if (this.#pinned.get(conversation) !== pin) return observed?.detach();
-					pin.detach = observed?.detach;
-					// Ended before the observer came: an absent document is no run either.
-					if (observed?.value.run?.first !== run) ended();
-				},
-				// Durable closing: its pins go with it.
-				() => ended(),
-			);
-	}
-
-	/** Drops `pin` (the run it pinned ended), unless another run's replaced it. */
-	#unpin(conversation: ConversationId, pin: Pin): void {
-		if (this.#pinned.get(conversation) !== pin) return;
-		pin.detach?.();
-		this.#pinned.delete(conversation);
-		this.#published();
-	}
-
-	/** Publishes the pins as they are now. */
-	#published(): void {
-		this.#sources.pinsChanged(
-			Object.fromEntries([...this.#pinned].map(([id, { location }]) => [conversationKey(id), location ?? null])),
-		);
-	}
-
-	/**
-	 * Where `conversation` works now: while a run is under way, the location pinned for it (`runLocation`), else the
-	 * one it wants (`location`).
-	 */
-	current = async (conversation: ConversationId, context: Context): Promise<Location | undefined> => {
-		const pinned = this.#pinned.get(conversation);
-		if (pinned !== undefined) {
-			const run = (await this.#sources.durable().snapshot(LiveDoc, conversation, context))?.run?.first;
-			if (run === pinned.run) return pinned.location;
-		}
-		return this.location(conversation, context);
-	};
-
-	/**
 	 * Where `conversation` wants to work: its own location, else its owner conversation's, else the session's (a
 	 * top-level conversation's: the main one's, and a tree's other branches'); `undefined`: nowhere.
 	 */
@@ -322,8 +239,8 @@ export class ConversationSettings {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
 		if (own?.location !== undefined) return own.location ?? undefined;
-		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never has
-		// one (whether or not it is main).
+		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never
+		// has one (whether or not it is main).
 		const owner =
 			conversation === ROOT_CONVERSATION_ID
 				? undefined
@@ -334,11 +251,11 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its model
-	 * if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction if given (`null`: cleared, back to the run settings), its
-	 * tools allowlist as Durable's filter if given (`allowedTools`; `null`: cleared), and its extension selection when it
-	 * has an allowlist or a reply: its reply extension added, code mode's left out for an empty allowlist; `undefined`:
-	 * nothing.
+	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its
+	 * model if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction
+	 * if given (`null`: cleared, back to the run settings), its tools allowlist as Durable's filter if given
+	 * (`allowedTools`; `null`: cleared), and its extension selection when it has an allowlist or a reply: its reply
+	 * extension added, code mode's left out for an empty allowlist; `undefined`: nothing.
 	 */
 	#wanted(key: ConversationKey, own: Own, from: Pair, inherited: AgentChange | undefined): AgentChange | undefined {
 		const model = own.model ?? undefined;
@@ -393,21 +310,28 @@ export class ConversationSettings {
 		}
 	}
 
-	/** Whether the registry changes now because the follower installs reply extensions (the follow under way takes them). */
+	/**
+	 * Whether the registry changes now because the follower installs reply extensions (the follow under way takes them).
+	 */
 	installing(): boolean {
 		return this.#installing;
 	}
 
 	/**
 	 * The extensions every conversation selects by default (Durable's base selection): every installed one but the
-	 * conversations' own reply extensions, which only their conversation adds. The same array while `installed` is.
+	 * conversations' own reply extensions, which only their conversation adds, and code mode's while it is off
+	 * (`codemode`): then no conversation has it, a subagent whose allowlist names it neither (its edit of the selection
+	 * only removes). The same array while `installed` and `codemode` are.
 	 */
-	selection(installed: RegistrySnapshot): readonly Extension[] {
-		if (this.#selected?.installed !== installed) {
-			const extensions = installed.installed().filter(({ name }) => !isReplyExtension(name));
-			this.#selected = { installed, extensions };
+	selection(installed: RegistrySnapshot, codemode: boolean): readonly Extension[] {
+		let selections = this.#selected.get(installed);
+		if (selections === undefined) {
+			const all = installed.installed().filter(({ name }) => !isReplyExtension(name));
+			const name = this.#sources.codemode().name;
+			selections = { on: all, off: all.filter((extension) => extension.name !== name) };
+			this.#selected.set(installed, selections);
 		}
-		return this.#selected.extensions;
+		return codemode ? selections.on : selections.off;
 	}
 
 	/**
@@ -440,7 +364,10 @@ function changeOf(choice: ModelChoice): AgentChange {
 	return { model: { provider: choice.provider, modelId: choice.model }, thinkingLevel: choice.thinking };
 }
 
-/** Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not archived. */
+/**
+ * Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not
+ * archived.
+ */
 function replies(own: Own | undefined): boolean {
 	return own?.reply !== undefined && own.archived !== true;
 }
@@ -474,24 +401,17 @@ function ownChoice(
 }
 
 /**
- * Where each conversation works now (the harness's `locations`): the main conversation and each conversation
- * with a location of its own as `settings` want it, a running one as `pins` pinned it; a conversation working nowhere
- * is left out.
+ * Where each conversation works now (the harness's `locations`): the main conversation and each conversation with a
+ * location of its own as `settings` want it; a conversation working nowhere is left out, and none without settings (not
+ * known yet, or no session here, or an end before any were known).
  */
-export function locationsOf(settings: SessionSettings | undefined | null, pins: Pins): Locations {
-	const wanted: Record<ConversationKey, Location | null> = {};
-	// No settings (not known yet, or no session here, or an end before any were known): nothing is wanted anywhere; a
-	// run's pin still says where it works.
-	const known = settings === undefined || settings === null || !settings.known ? undefined : settings;
-	if (known !== undefined) {
-		const mainOwn = known.conversations.get(known.main)?.location;
-		wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;
-	}
-	const own = known?.conversations ?? NO_ENTRIES;
-	for (const [key, choices] of own) if (choices.location !== undefined) wanted[key] = choices.location;
-	Object.assign(wanted, pins);
+export function locationsOf(settings: SessionSettings | undefined | null): Locations {
 	const located: Record<ConversationKey, Location> = {};
-	for (const [key, location] of Object.entries(wanted) as [ConversationKey, Location | null][])
-		if (location !== null) located[key] = location;
+	if (settings === undefined || settings === null || !settings.known) return located;
+	const mainOwn = settings.conversations.get(settings.main)?.location;
+	const main = mainOwn === undefined ? settings.location : mainOwn;
+	if (main !== null) located[settings.main] = main;
+	for (const [key, { location }] of settings.conversations)
+		if (location !== undefined && location !== null) located[key] = location;
 	return located;
 }

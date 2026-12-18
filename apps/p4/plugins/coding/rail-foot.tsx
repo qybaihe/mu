@@ -1,47 +1,59 @@
-// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person at the start (the chrome's
-// `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
-// lines on a phone), then at the end the things switch and ⚙. The things switch is an icon toggle, pressed while the
-// tree shows each level's things too, named and tipped by what a press does ("Show things" / "Hide things"), as the
-// sidebar's collapse control is; it writes the rail's stored switch (`rail-switches.ts`) through the model. ⚙ opens Pi's
-// Settings face in the app (`useLinks().open` with the Settings face, as the session's settings button: the app's
-// `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for anyone present at Pi, pressed
-// while it is open; pressing again closes it. In the collapsed sidebar compact: the person's initial over ⚙, each named
-// in a tooltip, and no things switch (the list it would fill is hidden).
+// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the sidebar's collapse control (a desktop's),
+// the things switch and Settings. The gear opens Pi's Settings face, whose You group leads to the person's
+// settings. In the compact rail, Inbox and Settings sit above the expand control. The control keeps its JSX slot.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import { LayersIcon, SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
-import { Account, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
+import { InboxIcon, LayersIcon, SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { useRailInbox } from "./rail-inbox.tsx";
 
-/**
- * The foot; `closeGlobal` is the title bar’s Close action only while Global settings shows; `showThings` and
- * `setShowThings` are the rail model's things switch.
- */
-export function RailFoot({
-	closeGlobal,
-	closeDrawer,
-	showThings,
-	setShowThings,
-	variant,
-}: {
+/** What the foot gets: where it is drawn, and the Global settings' Close and the rail model's things switch. */
+export type RailFootProps = {
+	/** The desktop's sidebar, `collapsed` or not, with its `collapse` control; or the phone's drawer, which `close`s. */
+	readonly frame:
+		| { readonly kind: "sidebar"; readonly collapsed: boolean; readonly collapse: ReactNode }
+		| { readonly kind: "drawer"; readonly close: () => void };
+	/** Close of Global settings, only while they show. */
 	readonly closeGlobal: (() => void) | undefined;
-	readonly closeDrawer?: (() => void) | undefined;
 	readonly showThings: boolean;
 	readonly setShowThings: (on: boolean) => void;
-	readonly variant: ChromeVariant;
-}) {
+};
+
+/** The foot (see the file's head). */
+export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: RailFootProps) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
-	const compact = variant === "compact";
+	const compact = frame.kind === "sidebar" && frame.collapsed;
+	const settings =
+		info?.present === true ? (
+			<FootToggle
+				compact={compact}
+				label={t("settings")}
+				mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
+				onToggle={() => {
+					if (closeGlobal === undefined)
+						return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS_FACE);
+					// Opening takes the drawer's history entry. Close replaces the page under it instead.
+					if (frame.kind === "drawer") frame.close();
+					closeGlobal();
+				}}
+				pressed={closeGlobal !== undefined}
+			>
+				<SettingsIcon />
+			</FootToggle>
+		) : null;
+	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
-			<Account variant={variant} />
+			{compact ? <CompactInbox /> : null}
+			{compact ? settings : null}
+			{frame.kind === "sidebar" ? frame.collapse : null}
 			{compact ? null : (
 				<FootToggle
 					compact={false}
@@ -53,31 +65,34 @@ export function RailFoot({
 					<LayersIcon />
 				</FootToggle>
 			)}
-			{info?.present === true ? (
-				<FootToggle
-					compact={compact}
-					label={t("globalSettings")}
-					mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
-					onToggle={() => {
-						if (closeGlobal === undefined)
-							return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS);
-						// Opening takes the drawer's history entry. Close replaces the page under it instead.
-						closeDrawer?.();
-						closeGlobal();
-					}}
-					pressed={closeGlobal !== undefined}
-				>
-					<SettingsIcon />
-				</FootToggle>
-			) : null}
+			{compact ? null : settings}
 		</div>
+	);
+}
+
+/** Inbox moves here when the desktop rail collapses. */
+function CompactInbox() {
+	const inbox = useRailInbox();
+	if (inbox === undefined) return null;
+	return (
+		<FootToggle
+			className={styles.inboxEntry}
+			compact
+			current={inbox.current}
+			label={inbox.label}
+			mark={{ "data-coding-inbox-entry": "" }}
+			onToggle={inbox.open}
+		>
+			<InboxIcon />
+			{inbox.badge}
+		</FootToggle>
 	);
 }
 
 /** What the foot reads of Pi. */
 const INFO = ["info"] as const;
 
-const SETTINGS = { kind: "settings" } as const;
+const SETTINGS_FACE = { kind: "settings" } as const;
 
 /**
  * One of the foot's icon toggles, pressed while `pressed`, named and tipped by `label` (the tip beside the compact
@@ -90,13 +105,17 @@ function FootToggle({
 	mark,
 	onToggle,
 	children,
+	current,
+	className = styles.gear,
 }: {
 	readonly label: string;
-	readonly pressed: boolean;
+	readonly pressed?: boolean;
 	readonly compact: boolean;
 	readonly mark: { readonly [attribute: `data-${string}`]: string };
 	readonly onToggle: () => void;
 	readonly children: ReactNode;
+	readonly current?: boolean;
+	readonly className?: string;
 }) {
 	return (
 		<Tooltip.Root>
@@ -104,9 +123,10 @@ function FootToggle({
 				render={
 					<IconButton
 						{...mark}
+						aria-current={current ? "page" : undefined}
 						aria-label={label}
 						aria-pressed={pressed}
-						className={styles.gear}
+						className={className}
 						hierarchy="tertiary"
 						onClick={onToggle}
 					/>

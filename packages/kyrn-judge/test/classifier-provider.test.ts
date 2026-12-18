@@ -1,6 +1,9 @@
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_JUDGES, parseConfig } from "../src/config.ts";
 import { isJudgeError, JudgeError } from "../src/errors.ts";
+import { KyrnRuntime } from "../src/extension/runtime.ts";
+import { Judge } from "../src/judge.ts";
 import {
 	type ClassifierCall,
 	ClassifierJudgeProvider,
@@ -9,6 +12,7 @@ import {
 } from "../src/providers/classifier.ts";
 import { FreeJev } from "../src/providers/free-jev.ts";
 import { JevRoutes } from "../src/providers/jev-routes.ts";
+import { MockJudgeProvider } from "../src/providers/mock.ts";
 import { buildJudge, type JudgeHost } from "../src/registry.ts";
 import type { JudgeProvider, Questions } from "../src/types.ts";
 
@@ -267,5 +271,48 @@ describe("classifier judges in the registry", () => {
 		expect(buildJudge(jev, host({ AI_GATEWAY_API_KEY: "g", OPENCODE_API_KEY: "o" })).judge.id).toBe(
 			"gateway:typesafe-ai/jev",
 		);
+	});
+});
+
+describe("host calls from mu's judges", () => {
+	it("identifies classifier and LLM judge requests as mu-agent", async () => {
+		const seen: Record<string, unknown>[] = [];
+		const classifierModel = {
+			provider: "opencode",
+			id: "jev-1.13",
+			api: "typesafe-system-one",
+			cost: { input: 0, output: 0 },
+		};
+		const chatModel = { provider: "openai", id: "gpt-5", api: "openai-responses" };
+		const ctx = {
+			modelRegistry: {
+				getModelOfType: () => classifierModel,
+				getApiKeyForProvider: async () => "key",
+				classify: async (_model: unknown, _context: unknown, options: Record<string, unknown>) => {
+					seen.push(options);
+					return { answers: {}, stopReason: "stop" };
+				},
+				find: () => chatModel,
+				streamSimple: (_model: unknown, _context: unknown, options: Record<string, unknown>) => {
+					seen.push(options);
+					return {
+						result: async () => ({
+							stopReason: "stop",
+							content: [{ type: "text", text: '{"answers":{}}' }],
+							usage: { input: 1, output: 1 },
+						}),
+					};
+				},
+			},
+		} as unknown as ExtensionContext;
+		const pi = { on: () => {}, appendEntry: () => {} } as unknown as ExtensionAPI;
+		const runtime = new KyrnRuntime(pi, parseConfig({}), new Judge({ provider: new MockJudgeProvider() }));
+		runtime.touch(ctx);
+
+		await runtime.classifier("opencode/jev-1.13")({ state: "s", questions: {} });
+		await runtime.llm("openai/gpt-5")({ system: "sys", user: "u" });
+
+		expect(seen).toHaveLength(2);
+		for (const options of seen) expect(options.identity).toEqual({ client: "mu-agent" });
 	});
 });

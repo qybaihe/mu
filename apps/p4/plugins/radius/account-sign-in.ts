@@ -1,6 +1,12 @@
-// Global Radius owns the Pi's OAuth credential. Auth hands the same pi-ai login to a browser and the commands;
-// Secrets binds it to the seeded Radius thing. The providers plugin refreshes it even with no model provider.
-// A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use.
+// The Pi's Radius sign-in (`RadiusAccountSignIn`): Global Radius owns the Pi's OAuth credential.
+// Auth hands the same pi-ai login to a browser and the commands; Secrets binds it to the seeded Radius thing, and the
+// plugin's own store keeps and refreshes it (`credential.ts`).
+// A sign-in pins the gateway, principal and organization; every new bearer is checked against them before use.
+// The identity (a document) and the credential (a table, its refresh lease a row's) are two stores, joined by the
+// sign-in's fresh id: a start finds them disagreeing only after a stop between the two commits.
+// A restore carries the sign-in with its credential (`carried`) and the restored Pi adopts it once (`adopt`).
+// Every page of the owner showing their finished sign-in hands it over (two windows, a tab): one attempt signs the Pi
+// in once, and each hand-over gets that one's outcome.
 
 import { createHash } from "node:crypto";
 import {
@@ -18,27 +24,32 @@ import {
 	obj,
 	type P4Principal,
 	PersonId,
-	type Provider,
 	type Reference,
 	reportError,
 	type Static,
 	str,
+	type ThingId,
 	union,
+	unknown,
 	until,
 	uuidv7,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { AttemptId } from "@earendil-works/p4/v1/auth";
-import { loadProvider, OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns, saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
-import { piAiFlow, RadiusCredentials } from "@earendil-works/p4/v1/server/providers";
+import { type Attempt, AttemptId, type SignInWay } from "@earendil-works/p4/v1/auth";
+import { OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { type CredentialInteraction, CredentialSignIns, saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
+import { piAiFlow } from "@earendil-works/p4/v1/server/providers";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { CommandSignIn, CommandSignInState } from "./command-sign-in.ts";
+import { type CommandFinished, CommandSignIn, CommandSignInState, CommandWay } from "./command-sign-in.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
-import { identityOf } from "./identity.ts";
+import { RadiusCredential } from "./credential.ts";
+import { identityOf, memberNameOf } from "./identity.ts";
 import { messages } from "./messages.ts";
-import { LOGIN_FLOW, RADIUS_PROVIDER } from "./own.ts";
+import { LOGIN_FLOW } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { nameOf, radiusError } from "./problems.ts";
+import { Queue } from "./queue.ts";
+import { loadRadius } from "./radius-provider.ts";
 
 /** Each sign-in gets a fresh id. A consumer of an older sign-in never gets the new one's bearer. */
 const Access = obj({ signIn: str(), gateway: str(), principal: str(), organization: str() });
@@ -46,9 +57,32 @@ const Access = obj({ signIn: str(), gateway: str(), principal: str(), organizati
 /** The sign-in server code may use now, or no access. */
 export type AccountAccess = Static<typeof Access> | null;
 
-/** Server-only. The Radius thing checks ownership before forwarding a page's call. */
+/**
+ * A sign-in as a restore carries it: the record's id (a fresh one at each export, what marks it adopted), whom it is
+ * (as `/v1/context` named them at sign-in) and pi-ai's credential, the token set. A file brings it back (a trust
+ * boundary): the credential is checked again as a sign-in's is.
+ */
+export const CarriedSignIn = obj({
+	id: str({ min: 1 }),
+	gateway: str({ min: 1 }),
+	principal: str(),
+	organization: str(),
+	organizationName: str(),
+	user: str(),
+	credential: unknown(),
+});
+
+/** A sign-in as a restore carries it (see the schema). */
+export type CarriedSignIn = Static<typeof CarriedSignIn>;
+
+/**
+ * Server-only. The Radius thing checks ownership before forwarding a page's call. `carried`, `carriedHeld` and `adopt`
+ * are a restore's carry-over (`restore-carry-over.ts`).
+ */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	version: 2,
+	// 3: `carried`, `carriedHeld`, `adopt`. 4: the commands' sign-in by browser (`startCommandSignIn`'s `way`). 5:
+	// `account`'s `user` may be `null` (Radius named nobody).
+	version: 5,
 	params: {},
 	members: {
 		account: AccountState,
@@ -56,12 +90,30 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		commandSignIn: CommandSignInState,
 		signIn: method(obj({ person: PersonId, attempt: AttemptId })),
 		signOut: method(obj({})),
-		startCommandSignIn: method(obj({})),
+		/** Starts the commands' sign-in `way`, ending the one under way. */
+		startCommandSignIn: method(obj({ way: CommandWay })),
 		token: method(obj({ signIn: str() }), str()),
+		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
+		carried: method(obj({}), union([CarriedSignIn, nul()])),
+		/**
+		 * `carried` as the restore's last read, after its pull: the grant as the pull's refreshes left it, and no refresh
+		 * on this Pi for a while after it (`RadiusCredential.credentialHeld`), so the carried grant stays the newest.
+		 */
+		carriedHeld: method(obj({}), union([CarriedSignIn, nul()])),
+		/**
+		 * Signs the Pi in with the carried sign-in as its owner, its pin (gateway, principal, organization) with its
+		 * credential, in place of the one it has, then verifies it as every bearer is; nothing when this record (by its
+		 * id) was adopted before, whatever was chosen since. One that names another account shows as such.
+		 */
+		adopt: method(CarriedSignIn),
 	},
 });
 
-/** A changed principal or organization requires a fresh sign-in even after a restart. */
+/**
+ * A changed principal or organization requires a fresh sign-in even after a restart. `user` is the person's name to
+ * show, or the principal's id where Radius named nobody (as every store before names were looked up holds it): read
+ * through `shownName`, never shown as is.
+ */
 const Identity = obj({
 	signIn: str(),
 	gateway: str(),
@@ -81,10 +133,18 @@ const State = union([
 
 type State = Static<typeof State>;
 
+/**
+ * `consumed`: the id of the last carried record adopted (`CarriedSignIn.id`), kept through a sign-out or another
+ * sign-in: a restore applying the same record again changes nothing. A credential the restored Pi can read under the
+ * same pin is no such mark: a restore may bring back a grant Radius revoked since.
+ */
 const Kept = radiusPlugin.document("global-sign-in", {
-	schema: obj({ state: State }),
-	version: 1,
-	initial: () => ({ state: { kind: "signedOut" as const } }),
+	schema: obj({ state: State, consumed: union([str(), nul()]) }),
+	// 2: `consumed`.
+	version: 2,
+	// The one older version, 1, is `{ state }` with this `State`, checked by its schema as it was written: read as is.
+	migrate: (old) => ({ state: (old as { state: State }).state, consumed: null }),
+	initial: () => ({ state: { kind: "signedOut" as const }, consumed: null }),
 	persist: true,
 	checkpointWhen: () => true,
 });
@@ -98,15 +158,11 @@ const OAUTH = "oauth";
  */
 export const RADIUS_SIGN_IN = piAiFlow(LOGIN_FLOW, { oauth: messages.message("signIn") }, loadRadius);
 
-/** pi-ai's Radius provider. */
-async function loadRadius(): Promise<Provider> {
-	const provider = await loadProvider(RADIUS_PROVIDER);
-	if (provider === undefined) throw new Error("radius: pi-ai has no Radius provider");
-	return provider;
-}
-
 /** A choice supersedes every sign-in still verifying its identity, including a command waiting on a device code. */
 export type Claim = { readonly generation: number };
+
+/** How a new sign-in was made: verified already (its bearer's hash), or by adopting carried record `of` (its id). */
+type Made = { readonly kind: "verified"; readonly hash: string } | { readonly kind: "adopted"; readonly of: string };
 
 /** Serves the global sign-in, its command interaction and the common verified bearer for all consumers. */
 export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
@@ -114,28 +170,49 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 		RadiusAccountSignIn,
 		(_params, self) => {
 			const kept = self.document(Kept);
-			const credentials = self.get(RadiusCredentials, {});
+			const credentials = self.get(RadiusCredential, {});
 			const secrets = self.get(Secrets, {});
 			const account = self.get(OneThing, { kind: RadiusAccount.name });
 			const runtime = self.registry(ServerRuntime);
 			const live = Promise.withResolvers<Context>();
 			const flow = new SignInFlow(kept, credentials, configuredGateway());
+			// The attempt handed over last and its outcome: a second hand-over of it (a page's, the commands') waits for
+			// that one, never choosing again (which would supersede the sign-in it is making).
+			let handed:
+				| { readonly person: PersonId; readonly attempt: AttemptId; readonly done: Promise<void> }
+				| undefined;
+			/** `person`'s finished `attempt` handed over once: by `make` unless a hand-over of it is under way or done. */
+			const once = (person: PersonId, attempt: AttemptId, make: () => Promise<void>): Promise<void> => {
+				if (handed?.attempt !== attempt || handed.person !== person) {
+					handed = { person, attempt, done: make() };
+					// Each caller observes it; none left waiting (its call ended) leaves it unhandled.
+					handed.done.catch(() => undefined);
+				}
+				return handed.done;
+			};
 			const command = new CommandSignIn({
 				state: self.writable<CommandSignInState>({ kind: "none", problem: null }),
 				live: live.promise,
 				// Its scope lasts as long as the flow; the object's end aborts the interaction's signal.
-				run: (interaction, context) =>
-					runtime.value.host.root(
-						(ctx) => RADIUS_SIGN_IN.run(interaction, { method: OAUTH, thing: null }, ctx),
-						context,
-					),
+				run: (interaction, way, context) =>
+					runtime.value.host.root(async (ctx): Promise<CommandFinished> => {
+						if (way === "browser") return browserAttempt(interaction, ctx);
+						const credential = await RADIUS_SIGN_IN.run(interaction, { method: OAUTH, thing: null }, ctx);
+						return { kind: "credential", credential };
+					}, context),
 				begin: () => flow.choose(),
-				signIn: (credential, claim, context) =>
+				signIn: (finished, claim, context) =>
 					runtime.value.host.root(async (ctx) => {
+						if (finished.kind === "attempt") {
+							const { person, attempt } = finished;
+							if (!flow.holds(claim)) return;
+							await once(person, attempt, () => flow.signIn(person, attempt, claim, ctx));
+							return;
+						}
 						const person = await (await ctx.get(Things, {})).owner({}, ctx);
 						const signIns = await ctx.get(CredentialSignIns, { person });
 						if (!flow.holds(claim)) return;
-						const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential }, ctx);
+						const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential: finished.credential }, ctx);
 						await flow.signIn(person, attempt, claim, ctx);
 					}, context),
 			});
@@ -157,6 +234,65 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 			self.onLive(async (ctx) => {
 				live.resolve(ctx);
 			});
+			/**
+			 * The commands' browser way: the owner's attempt through Auth, as a page's, from the Pi's own origin (Auth's
+			 * callback there finishes it), Radius's address told, followed until it finished. The command's end cancels it
+			 * while it runs; a finished one is left to its hand-over (a page's may be under way). A page's start replacing
+			 * it, or a page cancelling it, ends the command as a page's choice.
+			 */
+			const browserAttempt = async (
+				interaction: CredentialInteraction,
+				ctx: Ctx<P4Principal>,
+			): Promise<CommandFinished> => {
+				const port = runtime.value.listening()?.port;
+				if (port === undefined) throw new Error("radius: the Pi does not listen yet");
+				const person = await (await ctx.get(Things, {})).owner({}, ctx);
+				const signIns = await ctx.get(CredentialSignIns, { person });
+				const browserOrigin = `http://127.0.0.1:${port}`;
+				const attempt = await signIns.start(
+					{ flow: LOGIN_FLOW, method: OAUTH, way: BY_BROWSER, browserOrigin },
+					ctx,
+				);
+				const end = () => {
+					const now = signIns.attempt.value;
+					if (now?.attempt === attempt && now.status === "working") {
+						signIns.cancel({ attempt }, BACKGROUND_CONTEXT).catch(() => undefined);
+					}
+				};
+				interaction.signal.addEventListener("abort", end, { once: true });
+				try {
+					const waiting = withAbortSignal(interaction.signal, ctx);
+					const ours = (now: Attempt | null) => now?.attempt === attempt;
+					const told = await until(
+						signIns.attempt,
+						(now) => !ours(now) || now?.status !== "working" || now.notices.some(isAddress),
+						waiting,
+					);
+					const address = told?.notices.find(isAddress);
+					if (address?.type === "auth_url") interaction.notify({ type: "auth_url", url: address.url });
+					const last = await until(signIns.attempt, (now) => !ours(now) || now?.status !== "working", waiting);
+					if (last === null || last.attempt !== attempt) {
+						command.stop();
+						throw new Error("radius: a page's sign-in replaced the commands'");
+					}
+					if (last.status !== "done") throw new Error("radius: the browser sign-in ended");
+					return { kind: "attempt", person, attempt };
+				} finally {
+					interaction.signal.removeEventListener("abort", end);
+				}
+			};
+			/** Signs the Pi in with `person`'s finished `attempt` in the object's own context: a caller's end ends nothing. */
+			const handOver = async (person: PersonId, attempt: AttemptId) =>
+				runtime.value.host.root(
+					async (ctx) => {
+						const shown = (await ctx.get(CredentialSignIns, { person })).attempt.value;
+						if (shown?.attempt !== attempt || shown.status !== "done") throw signInEnded();
+						if (shown.flow !== LOGIN_FLOW || shown.method !== OAUTH) throw oauthOnly();
+						command.stop();
+						await flow.signIn(person, attempt, flow.choose(), ctx);
+					},
+					await live.promise,
+				);
 			return {
 				account: self.derive([kept, credentials.current], ([{ state }, current]) => flow.shown(state, current)),
 				access: self.derive([kept, credentials.current], ([{ state }, current]) =>
@@ -164,18 +300,10 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 				),
 				commandSignIn: self.derive([command.state], ([now]) => now),
 				signIn: async ({ person, attempt }, ctx) => {
-					command.stop();
-					const claim = flow.choose();
-					const shown = (await ctx.get(CredentialSignIns, { person })).attempt.value;
-					if (
-						shown?.attempt !== attempt ||
-						shown.status !== "done" ||
-						shown.flow !== LOGIN_FLOW ||
-						shown.method !== OAUTH
-					) {
-						throw oauthOnly();
-					}
-					await flow.signIn(person, attempt, claim, ctx);
+					await awaitWithContext(
+						once(person, attempt, () => handOver(person, attempt)),
+						ctx,
+					);
 					return null;
 				},
 				signOut: async (_args, ctx) => {
@@ -183,15 +311,30 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 					await flow.signOut(ctx);
 					return null;
 				},
-				startCommandSignIn: async (_args, ctx) => {
-					await command.start(ctx);
+				startCommandSignIn: async ({ way }, ctx) => {
+					await command.start(way, ctx);
 					return null;
 				},
 				token: ({ signIn }, ctx) => flow.token(signIn, ctx),
+				carried: (_args, ctx) => flow.carried((signIn) => credentials.credential({ signIn }, ctx)),
+				carriedHeld: (_args, ctx) => flow.carried((signIn) => credentials.credentialHeld({ signIn }, ctx)),
+				adopt: async (carried, ctx) => {
+					if (kept.value.consumed === carried.id) return null;
+					await flow.adopt(carried, () => command.stop(), ctx);
+					return null;
+				},
 			};
 		},
 		{ untraced: true },
 	);
+}
+
+/** The browser way of pi-ai's Radius flow (its method question's option). */
+const BY_BROWSER: SignInWay = { kind: "option", option: "browser" };
+
+/** Whether `notice` is the provider's address the browser opens. */
+function isAddress(notice: Attempt["notices"][number]): boolean {
+	return notice.type === "auth_url";
 }
 
 /** An invalid gateway must not stop the rest of the Pi. */
@@ -204,6 +347,12 @@ function configuredGateway(): string | undefined {
 	}
 }
 
+/** A hand-over of an attempt that is no longer the person's finished one: used, replaced, cancelled or run out. */
+function signInEnded() {
+	return invalid("args", "radius: that sign-in was used or has ended", { message: messages.message("signInEnded") });
+}
+
+/** A hand-over of a finished sign-in of another flow, or by another method than the Pi's OAuth. */
 function oauthOnly() {
 	return invalid("args", "radius: only a finished Radius sign-in by browser or code signs this Pi in", {
 		message: messages.message("apiKey"),
@@ -213,16 +362,17 @@ function oauthOnly() {
 /** Only commits queue behind one another. A blocked identity request never holds up a sign-out or a new login. */
 class SignInFlow {
 	readonly #kept: HandleOf<typeof Kept>;
-	readonly #credentials: Reference<typeof RadiusCredentials>;
+	readonly #credentials: Reference<typeof RadiusCredential>;
 	readonly #gateway: string | undefined;
 	#generation = 0;
-	#line: Promise<unknown> = Promise.resolve();
+	// Commits, one at a time.
+	readonly #line = new Queue();
 	#verified: { readonly signIn: string; readonly hash: string } | undefined;
 	#asking: { readonly signIn: string; readonly done: Promise<string> } | undefined;
 
 	constructor(
 		kept: HandleOf<typeof Kept>,
-		credentials: Reference<typeof RadiusCredentials>,
+		credentials: Reference<typeof RadiusCredential>,
 		gateway: string | undefined,
 	) {
 		this.#kept = kept;
@@ -239,10 +389,10 @@ class SignInFlow {
 		return claim.generation === this.#generation;
 	}
 
-	shown(state: State, current: Reference<typeof RadiusCredentials>["current"]["value"]): AccountState {
+	shown(state: State, current: Reference<typeof RadiusCredential>["current"]["value"]): AccountState {
 		if (state.kind === "signedOut" || state.identity.signIn !== current?.signIn) return { status: "signedOut" };
-		const { gateway, organizationName: organization, user } = state.identity;
-		const shown = { gateway, organization, user };
+		const { gateway, organizationName: organization } = state.identity;
+		const shown = { gateway, organization, user: shownName(state.identity) };
 		if (state.kind === "otherAccount") return { status: "signInAgain", why: "otherAccount", ...shown };
 		if (gateway !== this.#gateway) return { status: "signInAgain", why: "otherGateway", ...shown };
 		if (current.status === "signInAgain") return { status: "signInAgain", why: "sessionEnded", ...shown };
@@ -258,7 +408,7 @@ class SignInFlow {
 
 	async signIn(person: PersonId, attempt: AttemptId, claim: Claim, ctx: Ctx<P4Principal>): Promise<void> {
 		const gateway = this.#gateway;
-		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "P4_RADIUS_GATEWAY is wrong");
+		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "PI_ROAM_RADIUS_GATEWAY is wrong");
 		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
 		const thing = await until(account.thing, (id) => id !== "", ctx);
 		const { token, metadata } = await saveSignInCredential(
@@ -266,28 +416,99 @@ class SignInFlow {
 			async (credential) => {
 				// The matched flow hands Auth pi-ai's credential. Check its method even for server-held attempts.
 				const bearer = await initialBearer(credential as Credential, gateway);
-				const who = await identityOf(gateway, bearer, ctx);
-				return { value: credential, metadata: { who, hash: hashOf(bearer) } };
+				const found = await identityOf(gateway, bearer, ctx);
+				const user = found.user ?? (await memberNameOf(gateway, bearer, found, ctx)) ?? found.principal;
+				return { value: credential, metadata: { who: { ...found, user }, hash: hashOf(bearer) } };
 			},
 			ctx,
 		);
-		await this.#inLine(async () => {
+		const made = { kind: "verified" as const, hash: metadata.hash };
+		await this.#commit(thing, token, { gateway, ...metadata.who }, made, claim, ctx);
+	}
+
+	/**
+	 * Signs in with `carried`, once `stopCommand` stopped a command sign-in under way: its credential held by the owner,
+	 * its pin and credential committed unverified, then verified by `token` (a refresh when its access token expired,
+	 * `/v1/context` against the pin). A credential that names another account, or whose refresh is refused, leaves the
+	 * Pi asking for a sign-in again, as for any sign-in; one that can't be verified now is verified by the next use. One
+	 * signed in at another gateway (it changed over the restart, or none is configured) is reported and dropped,
+	 * nothing changed: the owner signs in again by hand, and the restore's other carry-overs go on.
+	 */
+	async adopt(carried: CarriedSignIn, stopCommand: () => void, ctx: Ctx<P4Principal>): Promise<void> {
+		const { id, credential, ...pin } = carried;
+		const gateway = this.#gateway;
+		if (gateway === undefined || pin.gateway !== gateway) {
+			const why = new Error(`signed in at ${pin.gateway}; this Pi's gateway: ${gateway ?? "none"}`);
+			reportError("radius: the carried sign-in is of another gateway than this Pi's; it is dropped", why, ctx);
+			return;
+		}
+		stopCommand();
+		const claim = this.choose();
+		const person = await (await ctx.get(Things, {})).owner({}, ctx);
+		const signIns = await ctx.get(CredentialSignIns, { person });
+		const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential }, ctx);
+		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
+		const thing = await until(account.thing, (id) => id !== "", ctx);
+		const { token } = await saveSignInCredential(
+			{ person, attempt, flow: LOGIN_FLOW, thing, binding: "unbound" },
+			(credential) => {
+				// `unknown` from the file; `oauthOf` checks it is pi-ai's Radius OAuth credential, and refuses it otherwise.
+				oauthOf(credential as Credential, gateway);
+				return { value: credential, metadata: null };
+			},
+			ctx,
+		);
+		const signIn = await this.#commit(thing, token, pin, { kind: "adopted", of: id }, claim, ctx);
+		if (signIn === undefined) return;
+		await until(this.#credentials.current, (current) => current?.signIn === signIn, ctx);
+		// The account shows a refusal (another account, a session ended); a failure now is retried by the next use.
+		await this.token(signIn, ctx).catch(() => undefined);
+	}
+
+	/**
+	 * Selects credential `token` under `thing` as a new sign-in pinned to `identity`, `made` as it says (an adopted
+	 * record's id kept as consumed); its id, or `undefined` (and the credential removed) once another choice superseded
+	 * `claim`.
+	 */
+	#commit(
+		thing: ThingId,
+		token: string,
+		identity: Omit<Identity, "signIn">,
+		made: Made,
+		claim: Claim,
+		ctx: Ctx<P4Principal>,
+	): Promise<string | undefined> {
+		return this.#line.run(async () => {
 			if (!this.holds(claim)) {
 				await (await ctx.get(Secrets, {})).remove({ thing, token }, ctx);
-				return;
+				return undefined;
 			}
 			const signIn = uuidv7();
 			await this.#credentials.signIn({ thing, token, signIn }, ctx);
 			await this.#kept.change((draft) => {
-				draft.state = { kind: "signedIn", identity: { signIn, gateway, ...metadata.who } };
+				draft.state = { kind: "signedIn", identity: { signIn, ...identity } };
+				if (made.kind === "adopted") draft.consumed = made.of;
 			}, ctx);
-			this.#verified = { signIn, hash: metadata.hash };
+			this.#verified = made.kind === "verified" ? { signIn, hash: made.hash } : undefined;
+			return signIn;
 		});
+	}
+
+	/** The current sign-in with its credential as `read` reads it, under a fresh id (`RadiusAccountSignIn.carried`). */
+	async carried(read: (signIn: string) => Promise<unknown>): Promise<CarriedSignIn | null> {
+		const { state } = this.#kept.value;
+		const current = this.#credentials.current.value;
+		if (state.kind !== "signedIn" || current?.status !== "signedIn" || state.identity.signIn !== current.signIn)
+			return null;
+		const credential = await read(current.signIn);
+		if (credential === null) return null;
+		const { signIn: _signIn, ...who } = state.identity;
+		return { id: uuidv7(), ...who, credential };
 	}
 
 	signOut(context: Context): Promise<void> {
 		this.choose();
-		return this.#inLine(async () => {
+		return this.#line.run(async () => {
 			await this.#credentials.signOut({}, context);
 			await this.#kept.change((draft) => {
 				draft.state = { kind: "signedOut" };
@@ -322,6 +543,21 @@ class SignInFlow {
 		return state.identity;
 	}
 
+	/**
+	 * Names sign-in `pointer`'s person `user` while it is still the sign-in and unnamed: a sign-in from before names were
+	 * looked up, or whose lookup failed, gets its name with its next verified bearer.
+	 */
+	async #name(pointer: Identity, user: string | null): Promise<void> {
+		if (user === null) return;
+		await this.#line.run(() =>
+			this.#kept.change((draft) => {
+				const now = draft.state;
+				if (now.kind === "signedIn" && now.identity.signIn === pointer.signIn && shownName(now.identity) === null)
+					now.identity.user = user;
+			}, BACKGROUND_CONTEXT),
+		);
+	}
+
 	async #bearer(pointer: Identity): Promise<string> {
 		const { signIn, gateway } = pointer;
 		const context = BACKGROUND_CONTEXT;
@@ -335,10 +571,12 @@ class SignInFlow {
 		if (this.#verified?.signIn === signIn && this.#verified.hash === hash) return bearer;
 		const who = await identityOf(gateway, bearer, context);
 		if (who.principal === pointer.principal && who.organization === pointer.organization) {
+			if (shownName(pointer) === null)
+				await this.#name(pointer, who.user ?? (await memberNameOf(gateway, bearer, who, context)));
 			this.#verified = { signIn, hash };
 			return bearer;
 		}
-		await this.#inLine(() =>
+		await this.#line.run(() =>
 			this.#kept.change((draft) => {
 				const now = draft.state;
 				if (now.kind === "signedIn" && now.identity.signIn === signIn) {
@@ -348,26 +586,31 @@ class SignInFlow {
 		);
 		throw radiusError(messages.message("otherAccount"), "");
 	}
+}
 
-	#inLine<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.#line.then(fn, fn);
-		this.#line = run.catch(() => undefined);
-		return run;
-	}
+/** The name `identity` shows: `null` where Radius named nobody (its `user` is then the principal's id). */
+function shownName(identity: Identity): string | null {
+	return identity.user === identity.principal ? null : identity.user;
 }
 
 /** pi-ai checks its own gateway, which may have changed since we pinned the destination of `/v1/context`. */
 async function initialBearer(credential: Credential, gateway: string): Promise<string> {
-	if (credential.type !== OAUTH) throw oauthOnly();
-	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
+	const checked = oauthOf(credential, gateway);
 	try {
-		const oauth = (await loadProvider(RADIUS_PROVIDER))?.auth.oauth;
-		const bearer = (await oauth?.toAuth(credential))?.apiKey;
+		const oauth = (await loadRadius()).auth.oauth;
+		const bearer = (await oauth?.toAuth(checked))?.apiKey;
 		if (bearer !== undefined) return bearer;
 	} catch (error) {
 		throw radiusError(messages.message("accountFailed"), nameOf(error));
 	}
 	throw radiusError(messages.message("accountFailed"), "");
+}
+
+/** `credential` as pi-ai's Radius OAuth credential issued by `gateway`; refused when it is not one. */
+function oauthOf(credential: Credential, gateway: string): Extract<Credential, { type: typeof OAUTH }> {
+	if (credential.type !== OAUTH) throw oauthOnly();
+	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
+	return credential;
 }
 
 /** Only the hash, never the verified bearer, survives the request. */

@@ -1,17 +1,9 @@
-// The harness's API for the things a session's agent gets (target §6, `/v1/worker/harness`). Every harness part and
-// every kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace` and its agent thing, held
-// as the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the
-// agent holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers
-// what it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks,
-// a one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
-// Acting kinds (notes, sessions) give tools and the hooks guarding them with `thingTools` / `workspaceTools`
-// (`thing-tools.ts`), never held: their tools open a thing for one call. This file holds the types a part and a tool
-// are made of, and `defineTool` and `answered`; the contract (`contract.worker.ts`) exports them with the rest.
+// The harness's API for the things a session's agent gets (target §6): the types a part and a tool are made of.
+// The contract (`contract.worker.ts`) exports them with the rest.
 
 import type {
 	AnyKind,
 	Context,
-	FolderPath,
 	IdOf,
 	IdOfEither,
 	InterfaceRef,
@@ -92,8 +84,8 @@ export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<Held
 	readonly ref: InterfaceRef<I>;
 };
 
-/** Where a conversation works: a machine (its thing's id) and a folder on it. */
-export type HarnessLocation = { readonly machine: ThingId; readonly folder: FolderPath };
+/** Where a conversation works, as the env asked for it names it: a machine (its thing's id) and a full path on it. */
+export type HarnessLocation = { readonly machine: ThingId; readonly folder: string };
 
 /**
  * A tool behind code mode (Durable's, its `deferred` and `callers` the harness's: never offered to the model, callable
@@ -163,12 +155,15 @@ type AsJson<T> = T extends null | boolean | number | string
 		? T & JsonValue[]
 		: T & { [key: string]: JsonValue };
 
-/** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
+/**
+ * A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too, unless its
+ * `callers` (Durable's, kept as given) say otherwise: `["model"]` for the model alone (`handoff`).
+ */
 export type DirectTool<
 	P extends object = object,
 	D extends JsonValue = JsonValue,
 	C extends JsonValue = JsonValue,
-> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & { readonly scope?: "main"; readonly direct: true };
+> = Omit<ToolRegistration<P, D, C>, "deferred"> & { readonly scope?: "main"; readonly direct: true };
 
 /** What a part or an always-installed extension gives: a tool behind code mode, or one also offered to the model. */
 export type HarnessTool<P extends object = object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =
@@ -236,8 +231,19 @@ export type HarnessPart = {
 	 * tools are still coming: marked `pending`, a script may call their tools already, and the call waits for them.
 	 */
 	readonly namespaces?: Extension["namespaces"];
-	/** Prompt sections, rendered at each request. */
-	readonly prompt?: PromptSection | readonly PromptSection[];
+	/**
+	 * The one namespace of its own the part's tools may have besides an MCP server's: the name they kept from before a
+	 * kind gave them (`pi__things__workspace`, `pi__control__plugins`; `switchedTools`). No other part may name a tool in
+	 * it, also while these are switched off.
+	 */
+	readonly ownNamespace?: string;
+	/**
+	 * `withheld`: the kind's own tools (`thingTools`) are left out while the part answers this (a tool switches thing
+	 * in effect with `manage` off), and its namespace too while the part gives no tool in it; left out: given.
+	 */
+	readonly kindTools?: "withheld";
+	/** Prompt sections, rendered at each request, in order. */
+	readonly prompt?: readonly PromptSection[];
 	/**
 	 * Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is
 	 * held: a part called with none installs none (target §12).

@@ -1,10 +1,10 @@
-// Transcript Markdown resolves mentions and paths inside Elanor’s blocks.
+// Transcript Markdown resolves mentions and paths inside Elanor’s blocks, and draws GitHub's HTML (pictures as links).
 
 import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	CodeBlock,
 	imageLinks,
-	MarkdownBlock,
+	Markdown,
 	type MarkdownCodeBlockProps,
 	type MarkdownComponents,
 	type MarkdownContentProps,
@@ -13,9 +13,8 @@ import {
 	type MarkdownInlineCodeProps,
 	type MarkdownLinkProps,
 	type MarkdownMentionProps,
-	MarkdownRoot,
 	markdownComponents,
-	useMarkdownBlocks,
+	useMarkdownBlockOpen,
 } from "@earendil-works/elanor-markdown/react";
 import { Heading, InlineCode } from "@earendil-works/elanor-react";
 import { useLinkHref } from "@earendil-works/p4/v1/web";
@@ -29,61 +28,55 @@ import {
 	type ReactNode,
 	use,
 	useCallback,
-	useMemo,
 	useSyncExternalStore,
 } from "react";
-import { type AnswerMentions, codeOf, KnownMentionsContext, PathChip, runView } from "./answer-chips.tsx";
+import { type AnswerMentions, codeOf, KnownMentionsContext, runView } from "./answer-chips.tsx";
 import styles from "./answer-markdown.module.css";
-import { labelOf, NO_LABELS, pathOf, runsOf } from "./answer-mentions.ts";
+import { NO_LABELS, runsOf } from "./answer-mentions.ts";
+import { ANSWER_TAGS } from "./rows.ts";
 
-/** Draws an answer; while streaming, only its last block is treated as growing. */
+/**
+ * Draws an answer, GitHub's HTML among it; while streaming, only the block it grows in is treated as growing. One tree
+ * while it is written and once it is done, so finishing keeps what the reader did (a scrolled code block, an open
+ * `<details>`).
+ */
 export function AnswerMarkdown({ text, writing = false }: { readonly text: string; readonly writing?: boolean }) {
 	const href = useLinkHref();
 	// A new transform draws every block again: only when the host's link base changes.
 	const urlTransform = useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
 	return (
 		<div className={styles.markdown} data-transcript-markdown="">
-			<MarkdownRoot breaks components={COMPONENTS} urlTransform={urlTransform}>
-				{writing ? <StreamingBlocks text={text} /> : <CommittedText text={text} />}
-			</MarkdownRoot>
+			<Markdown
+				allowedTags={ANSWER_TAGS}
+				breaks
+				components={COMPONENTS}
+				text={text}
+				urlTransform={urlTransform}
+				writing={writing}
+			/>
 		</div>
 	);
 }
 
-// A reference definition can follow its link in another block. Parse the committed document as one source.
-function CommittedText({ text }: { readonly text: string }) {
-	const block = useMemo(() => ({ source: text, start: 0, taskOffset: 0 }), [text]);
-	return <MarkdownBlock block={block} />;
-}
+// A link's words keep mentions and paths literal: the link is what they name.
+const InLinkWords = createContext(false);
 
-function StreamingBlocks({ text }: { readonly text: string }) {
-	const { settled, open } = useMarkdownBlocks(text);
-	const growing = open.at(-1);
-	return [...settled, ...open].map((block) => (
-		<AsWritten key={block.start} value={block === growing}>
-			<MarkdownBlock block={block} open={block === growing} />
-		</AsWritten>
-	));
+/**
+ * Whether mentions and paths show as written here: in the block still growing (`@Anna` may become `@Anna Lee`), or in
+ * a link's words.
+ */
+function useAsWritten(): boolean {
+	const growing = useMarkdownBlockOpen();
+	const inLink = use(InLinkWords);
+	return growing || inLink;
 }
-
-// Keep mentions and paths literal in the growing block and inside labels delivered to AnswerLink.
-const AsWritten = createContext(false);
 
 type LinkHref = (path: string) => string;
 
-function addressOf(url: string, kind: "link" | "image", address: string | null, href: LinkHref): string | null {
-	if (address !== null) {
-		const to = linked(address, href);
-		// Only a file:// link may produce the reserved prefix.
-		return to.startsWith(FILE_LINK) ? null : to;
-	}
-	const path = kind === "link" && url.startsWith("file://") ? pathOf(url) : undefined;
-	return path === undefined ? null : `${FILE_LINK}${encodeURIComponent(path)}`;
+function addressOf(_url: string, _kind: "link" | "image", address: string | null, href: LinkHref): string | null {
+	// Only a web or mail address links; a `file:` link stays its words (an answer's paths are its code spans').
+	return address === null ? null : linked(address, href);
 }
-
-// Elanor accepts same-site paths but not file: links. Carry the encoded file path here until AnswerLink
-// consumes it as a chip or literal text; never render the reserved path as an href.
-const FILE_LINK = "/_p4/answer-file/";
 
 // A framing host takes the path and query, not the fragment. Without a link base, keep the original address.
 function linked(address: string, href: LinkHref): string {
@@ -108,22 +101,17 @@ function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
 	);
 }
 
+/** A web or mail address as Elanor's link; a local one (a path, a `#fragment`) as its words: no link to a file. */
 function AnswerLink(props: MarkdownLinkProps) {
-	const mentions = use(KnownMentionsContext);
-	const asWritten = use(AsWritten);
-	const { target, children } = props;
-	const words = <AsWritten value={true}>{children}</AsWritten>;
-	if (target.kind === "web" && !target.href.startsWith(FILE_LINK)) return <ElanorLink {...props}>{words}</ElanorLink>;
-	const path = target.kind === "local" ? pathOf(target.raw) : decodeURIComponent(target.href.slice(FILE_LINK.length));
-	if (mentions === undefined || asWritten || path === undefined) return words;
-	return <PathChip label={labelOf(textOf(children), path)} path={path} where={mentions.where} written={words} />;
+	const words = <InLinkWords value={true}>{props.children}</InLinkWords>;
+	return props.target.kind === "web" ? <ElanorLink {...props}>{words}</ElanorLink> : words;
 }
 
 const ElanorLink = markdownComponents.link;
 
 function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	const mentions = use(KnownMentionsContext);
-	const reads = use(AsWritten) ? undefined : mentions;
+	const reads = useAsWritten() ? undefined : mentions;
 	const labels = useSyncExternalStore(reads?.subscribe ?? NOT_FOLLOWED, () => reads?.labels() ?? NO_LABELS);
 	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels });
 }
@@ -131,7 +119,7 @@ function AnswerCode({ code }: MarkdownInlineCodeProps) {
 // Highlight only after the block settles or the answer is committed. Highlighting complete lines in the
 // growing block would repeat work on every delta until Elanor can color them incrementally.
 function AnswerCodeBlock(props: MarkdownCodeBlockProps) {
-	return <CodeBlock {...props} language={use(AsWritten) ? null : props.language} />;
+	return <CodeBlock {...props} language={useMarkdownBlockOpen() ? null : props.language} />;
 }
 
 function AnswerMention({ name }: MarkdownMentionProps) {
@@ -155,7 +143,7 @@ function withChips<Props extends MarkdownContentProps>(Part: ComponentType<Props
 // Read adjacent text as one run, but never cross code, links or other nodes. Only @ text follows label changes.
 function useChips(children: ReactNode): ReactNode {
 	const mentions = use(KnownMentionsContext);
-	const asWritten = use(AsWritten);
+	const asWritten = useAsWritten();
 	const pieces = mentions === undefined || asWritten ? undefined : piecesOf(children, []);
 	const byLabel = pieces?.some((piece) => piece.kind !== "node" && piece.text.includes("@")) === true;
 	const follows = byLabel ? mentions : undefined;
@@ -181,7 +169,7 @@ function elementPiece(element: ReactElement): Piece {
 	const written = writtenOf(element);
 	if (written !== undefined) return { kind: "text", text: written };
 	// Elanor keeps the last two words in a span keyed `together` with a string child.
-	// answer-markdown.test.ts pins matching a label across this boundary.
+	// answer-markdown.stand-ins.test.tsx pins matching a label across this boundary.
 	if (element.type === "span" && element.key === "together") {
 		const { children } = element.props as { readonly children: string };
 		return { kind: "together", text: children, element };
@@ -194,16 +182,6 @@ function writtenOf(element: ReactElement): string | undefined {
 	if (element.type === AnswerMention) return AnswerMention(element.props as MarkdownMentionProps);
 	if (element.type === AnswerFileReference) return AnswerFileReference(element.props as MarkdownFileReferenceProps);
 	return undefined;
-}
-
-/** A link's words as written (a code span's code, a mention's `@` and name), for its chip's label. */
-function textOf(node: ReactNode): string {
-	if (typeof node === "string" || typeof node === "number") return String(node);
-	if (Array.isArray(node)) return node.map(textOf).join("");
-	if (!isValidElement(node)) return "";
-	// SAFETY: an element of the answer's code span has its props; any other part's content is its children.
-	if (node.type === AnswerCode) return (node.props as MarkdownInlineCodeProps).code;
-	return writtenOf(node) ?? textOf((node.props as { readonly children?: ReactNode }).children);
 }
 
 function drawn(pieces: readonly Piece[], mentions: AnswerMentions): ReactNode[] | undefined {

@@ -1,17 +1,20 @@
-// The names the harness installs tools under (target §6, "Names"): each must be what a code-mode script calls, as it is
-// (a fixed point of pi-codemode's `toCodemodeIdentifier`: `pi__x__y__a-b` would alias `pi__x__y__a_b`); a tool behind
-// code mode that a part gives is named under its kind's or interface's agent form, one kebab-case verb after it, or,
-// in a namespace of its own, under that namespace (`mcp__github__list_issues` in `mcp__github`): the one exception
-// names.md makes, so such a namespace is an MCP server's, `mcp__<server>`, as pi names them; a kind's tool (`thingTools`) gives a kebab-case verb, which
-// the harness installs under the kind's agent form. Direct tools (Durable's `read`, `bash`) and an always-installed
-// extension's keep their names, checked by the first rule only. A tool that fails is left out of its extension,
+// The names the harness installs tools under (target §6, "Names").
+// Each must be what a code-mode script calls, as it is: a fixed point of pi-codemode's `toCodemodeIdentifier`
+// (`pi__x__y__a-b` would alias `pi__x__y__a_b`). A part's tool may have a namespace of its own only as an MCP server's
+// (`mcp__<server>`) or as the one its part declares (`ownNamespace`: tools that kept their names when a kind came to
+// give them, `pi__things__workspace`): its tools are named under it. A tool that fails is left out of its extension,
 // reported once.
 
 import { agentTool, toolOfAgent } from "@earendil-works/p4/v1";
 import { toCodemodeIdentifier } from "@earendil-works/p4/v1/worker";
 
-/** Whom a tool's name is checked for: a direct or always-installed tool, a part's tool behind code mode under `name`. */
-export type ToolNaming = { readonly kind: "free" } | { readonly kind: "under"; readonly name: string };
+/**
+ * Whom a tool's name is checked for: a direct or always-installed tool, a part's tool behind code mode under `name`
+ * (the part's declared namespace of its own `own`, if it declares one).
+ */
+export type ToolNaming =
+	| { readonly kind: "free" }
+	| { readonly kind: "under"; readonly name: string; readonly own?: string };
 
 /** A tool as its name is checked: its name, and its own namespace's name when it has one. */
 export type NamedTool = { readonly name: string; readonly namespace?: { readonly name: string } };
@@ -23,8 +26,8 @@ export function toolNameRefusal(tool: NamedTool, naming: ToolNaming): string | u
 	if (naming.kind === "free") return undefined;
 	const own = tool.namespace?.name;
 	if (own !== undefined) {
-		if (!own.startsWith(MCP_FORM))
-			return `the namespace ${own} of a tool's own is no MCP server's (${MCP_FORM}<server>)`;
+		if (!own.startsWith(MCP_FORM) && own !== naming.own)
+			return `the namespace ${own} of a tool's own is no MCP server's (${MCP_FORM}<server>), nor its part's own`;
 		if (name.startsWith(`${own}__`)) return undefined;
 		return `the tool ${name} is not named under its own namespace ${own} (<namespace>__<tool>)`;
 	}

@@ -2,12 +2,18 @@
 // (being ordered in sends no resize); a full-screen transition belongs to the window it began in, so a window the
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
-// once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
-// no resize measure the window again.
+// once, a window followed again after `detach` from anew; a change of the content's layout with no resize measures the
+// window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a change of its frame alone
+// (its width follows the Pi's name) measures the window again. The window's bar has Back and Forward first, after the
+// window buttons, then Home, then the switcher: each a region in that order, the titlebar area after the switcher.
+// Downloads comes at the bar's trailing end once the app has a download: a region last, the titlebar area ending before
+// it, the window measured again as it comes and as it goes.
 
 import AppKit
 import QuartzCore
+import SwiftUI
 import Testing
+import WebKit
 
 @testable import PiKit
 
@@ -166,23 +172,6 @@ extension OnScreen {
 			#expect(reported().first == reported().last)
 		}
 
-		@Test func `a defaults change measures the window again`() async throws {
-			// The Debug menu's full-screen bar is a default; any default changing measures anew, here a key of the
-			// test's own, so the value changes whatever the domain held.
-			let window = windowWithButtons()
-			let (tracker, reported) = following(window)
-			defer { tracker.detach() }
-			// The buttons drawn half opaque: nothing tells of it.
-			try #require(window.standardWindowButton(.closeButton)?.superview).alphaValue = 0.5
-			try #require(reported().count == 1)
-			let defaults = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-			UserDefaults.standard.setVolatileDomain(
-				defaults.merging(["ChromeTrackerTests-\(UUID())": true]) { $1 },
-				forName: UserDefaults.argumentDomain)
-			defer { UserDefaults.standard.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain) }
-			try await until("measured again") { reported().count == 2 }
-		}
-
 		@Test func `a change of the content's layout with no resize measures the window again`() throws {
 			// A toolbar makes the title bar taller and moves the window buttons, the window's frame as it was.
 			let window = windowWithButtons()
@@ -198,6 +187,158 @@ extension OnScreen {
 			defer { now.detach() }
 			#expect(reported().count > 1)
 			#expect(reported().last == now.current)
+		}
+
+		/// The frame of `view` in the content view of `window`, from its top-left corner, as the page measures.
+		private func pageRect(of view: NSView, in window: NSWindow) throws -> CGRect {
+			let content = try #require(window.contentView)
+			var rect = content.convert(view.convert(view.bounds, to: nil), from: nil)
+			if !content.isFlipped { rect.origin.y = content.bounds.height - rect.maxY }
+			return rect.quantized
+		}
+
+		@Test func `the switcher's toolbar item is a region, the titlebar area after it, and its frame followed`()
+			async throws
+		{
+			// The app's switcher in a SwiftUI toolbar, its Pi named by a directory the test changes.
+			let source = StandInSource(.loaded([.standIn("dev")]))
+			let directory = PiDirectory(sources: [source])
+			let window = windowWithButtons()
+			let host = NSHostingController(
+				rootView: Color.clear
+					.toolbar {
+						ToolbarItem(placement: .navigation) {
+							PiSwitcher(value: .constant(PiWindow.Value(pi: .local(name: "dev"))))
+						}
+						ToolbarSpacer(.flexible)
+					}
+					.toolbar(removing: .title)
+					.environment(directory))
+			host.sceneBridgingOptions = [.toolbars]
+			window.contentViewController = host
+			window.setContentSize(CGSize(width: 800, height: 400))
+			window.orderBack(nil)
+			defer {
+				window.orderOut(nil)
+				window.contentViewController = nil
+			}
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			try await until("the item laid out and measured") {
+				guard let item = window.toolbarItemView(holding: .piSwitcher), item.frame.width > 0 else {
+					return false
+				}
+				return try tracker.current?.regions.last?.rect == pageRect(of: item, in: window)
+			}
+			let item = try #require(window.toolbarItemView(holding: .piSwitcher))
+			let switcher = try pageRect(of: item, in: window)
+			#expect(tracker.current?.regions.map(\.id) == ["window-controls", "pi-switcher"])
+			#expect(tracker.current?.titlebarArea.minX == switcher.maxX + SafeAreas.gap)
+			// Its width alone changes, with a longer name: no resize, no layout change of the content.
+			source.listing = .loaded([
+				Pi(
+					id: .local(name: "dev"), name: "a much longer name", state: .running,
+					routes: Pi.standIn("dev").routes)
+			])
+			try await until("measured again as AppKit laid it out") {
+				guard let item = window.toolbarItemView(holding: .piSwitcher),
+					try pageRect(of: item, in: window).width > switcher.width
+				else {
+					return false
+				}
+				return try reported().last?.regions.last?.rect == pageRect(of: item, in: window)
+			}
+			let wider = try pageRect(of: try #require(window.toolbarItemView(holding: .piSwitcher)), in: window)
+			#expect(reported().last?.titlebarArea.minX == wider.maxX + SafeAreas.gap)
+		}
+
+		@Test
+		func `the window's bar has Back and Forward first, then Home, then the switcher, each a region in that order`()
+			async throws
+		{
+			let directory = PiDirectory(sources: [StandInSource(.loaded([.standIn("dev")]))])
+			let window = windowWithButtons()
+			let host = NSHostingController(
+				rootView: Color.clear
+					.toolbar {
+						WindowToolbar(
+							windowPage: WindowPage(), value: .constant(PiWindow.Value(pi: .local(name: "dev"))),
+							downloads: nil)
+					}
+					.toolbar(removing: .title)
+					.environment(directory))
+			host.sceneBridgingOptions = [.toolbars]
+			window.contentViewController = host
+			window.setContentSize(CGSize(width: 800, height: 400))
+			window.orderBack(nil)
+			defer {
+				window.orderOut(nil)
+				window.contentViewController = nil
+			}
+			let (tracker, _) = following(window)
+			defer { tracker.detach() }
+			try await until("all laid out and measured") {
+				tracker.current?.regions.count == 4 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+			}
+			let regions = try #require(tracker.current?.regions)
+			#expect(regions.map(\.id) == ["window-controls", "back-forward", "home", "pi-switcher"])
+			let backForward = try pageRect(of: try #require(window.toolbarItemView(holding: .backForward)), in: window)
+			let home = try pageRect(of: try #require(window.toolbarItemView(holding: .home)), in: window)
+			#expect(regions[1].rect == backForward)
+			#expect(regions[2].rect == home)
+			#expect(regions[0].rect.maxX < backForward.minX)
+			#expect(backForward.maxX <= home.minX)
+			#expect(home.maxX <= regions[3].rect.minX)
+			#expect(tracker.current?.titlebarArea.minX == regions[3].rect.maxX + SafeAreas.gap)
+		}
+
+		@Test func `Downloads comes at the bar's trailing end with a download, the titlebar area ending before it`()
+			async throws
+		{
+			let directory = PiDirectory(sources: [StandInSource(.loaded([.standIn("dev")]))])
+			let folder = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+			defer { try? FileManager.default.removeItem(at: folder) }
+			let downloads = Downloads(folder: folder, finished: { _ in })
+			let window = windowWithButtons()
+			let host = NSHostingController(
+				rootView: Color.clear
+					.toolbar {
+						WindowToolbar(
+							windowPage: WindowPage(), value: .constant(PiWindow.Value(pi: .local(name: "dev"))),
+							downloads: downloads)
+					}
+					.toolbar(removing: .title)
+					.environment(directory))
+			host.sceneBridgingOptions = [.toolbars]
+			window.contentViewController = host
+			window.setContentSize(CGSize(width: 800, height: 400))
+			window.orderBack(nil)
+			defer {
+				window.orderOut(nil)
+				window.contentViewController = nil
+			}
+			let (tracker, _) = following(window)
+			defer { tracker.detach() }
+			try await until("the bar laid out and measured") {
+				tracker.current?.regions.count == 4 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+			}
+			#expect(tracker.current?.titlebarAreaInsetRight == 0, "nothing at the trailing end yet")
+			await downloads.started(
+				try #require(URL(string: "data:text/plain,hi")), in: WKWebView(frame: .zero, configuration: .init()))
+			try await until("Downloads laid out and measured") {
+				guard let item = window.toolbarItemView(holding: .downloads), item.frame.width > 0 else { return false }
+				return try tracker.current?.regions.last?.rect == pageRect(of: item, in: window)
+			}
+			let button = try pageRect(of: try #require(window.toolbarItemView(holding: .downloads)), in: window)
+			let areas = try #require(tracker.current)
+			#expect(areas.regions.map(\.id) == ["window-controls", "back-forward", "home", "pi-switcher", "downloads"])
+			#expect(areas.titlebarArea.maxX == button.minX - SafeAreas.gap)
+			#expect(areas.titlebarAreaInsetRight == 800 - button.minX + SafeAreas.gap)
+			try await until("the download ended") { downloads.canClear }
+			downloads.clear()
+			try await until("measured again without it") {
+				tracker.current?.regions.count == 4 && tracker.current?.titlebarAreaInsetRight == 0
+			}
 		}
 	}
 }

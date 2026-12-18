@@ -1,16 +1,13 @@
-// The agents' `rename` tool (target §6, "What the agent can reach"), behind code mode beside `things`, `workspaces`
-// and `remove`: renames the session itself, a place, or a thing living at a place, as the agents, through the place's
-// `Workspace` (`setName`, `renameThing`), so their role there decides (the Rename tick) and the name rule is the
-// method's. A place they aren't present at and a thing they can't reach living there are one refusal each, naming
-// no place beyond the id they gave. A session named from its first message keeps an agent's name: that naming renames
-// only while the name is still its stand-in (the sessions plugin's `first-message-name.ts`).
+// The agents' `rename` tool (target §6, "What the agent can reach"): renames the session, a place or a thing there.
+// It goes through the place's `Workspace` as the agents, so their role there decides (the Rename tick) and the name
+// rule is the method's. A place they aren't present at and a thing they can't reach there are one refusal each,
+// naming no place beyond the id they gave. A session named from its first message keeps an agent's name: that naming
+// renames only while the name is still its stand-in.
 
 import {
-	agentTool,
 	type Ctx,
 	forbidden,
 	Locate,
-	thingsMessages as messages,
 	NAME_MAX,
 	NOT_ASKED,
 	obj,
@@ -24,7 +21,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
-import { unlessNotGiven } from "./get-thing.ts";
+import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { RENAME_TOOL } from "./rename-card.ts";
 
@@ -69,11 +66,7 @@ async function renamed(name: string, at: WorkspaceId, thing: ThingId | undefined
 async function livingThere(at: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace: at, thing })))?.located.value;
 	if (answer?.kind === "ready" && answer.placement === "here" && answer.row.letIn) return;
-	throw forbidden(
-		`${thing} is no thing living in ${at} that you can reach (${agentTool(Workspace.name, "things")} lists ` +
-			'what lives there: a row with `from: "here"`)',
-		{ message: messages.message("notReachable") },
-	);
+	throw notLivingAt(thing, at);
 }
 
 /** The refusal of a rename where the agents' role doesn't give Rename. */

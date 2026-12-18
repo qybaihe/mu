@@ -1,15 +1,18 @@
-// The `subagent` tool's card (target §18 "Tool cards"; ERNDL-1428): its words by action (`card-words.ts`), the same for a
-// script's nested calls, "Starting subagent reviewer" while a spawn runs, and its
-// summary ("3 subagent calls"); a call that names a subagent (or main) shows its name, which opens the conversation the
-// call resolved (its result's details keep it, whoever has the name later) in place of the main conversation's (the
-// host's `useOpenConversation`); plain text while the call runs, for a result that keeps none, or where no host opens
-// conversations.
+// The `subagent` tool's card (target §18 "Tool cards").
+// A spawn is a row of its own (`standalone` for a spawn's arguments only), its item card the subagent it started (Elanor's
+// `FileCard`, as a shown thing's): its name, "Started", and a press opening the conversation the call resolved (its
+// result's details keep it), in its tab (the host's opener, as the summary's list opens it). A settled script's calls
+// keep no details: their card finds the subagent by its name, the one not archived that has it now. The other actions
+// (send, answer, configure, stop, archive) name their subagent in the run's line alone: a script archiving twelve put
+// twelve rows under its line.
 
+import { FileCard, IconButton } from "@earendil-works/elanor-react";
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { type ToolCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { wordsOf } from "./card-words.ts";
+import { OpenInFullIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { type ItemCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
+import { spawns, wordsOf } from "./card-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
@@ -17,41 +20,82 @@ import styles from "./subagents.module.css";
 export const subagentCard: ToolCard = {
 	describe: (call) => {
 		const { verb, name } = wordsOf(call);
-		return { label: { kind: "agent", verb, object: name } };
+		return { kind: "agent", verb, object: name };
 	},
 	running: (call) => {
 		const { verb, name, spawn } = wordsOf(call);
 		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
-	hasResult: (call) => (wordsOf(call).name === undefined ? false : "inline"),
-	result: SubagentName,
+	standalone: spawns,
+	item: ({ call }) => <Spawned call={call} />,
 };
 
-/** The subagent a call names, opening its transcript where the host can. */
-function SubagentName({ call }: { readonly call: ToolCall }) {
-	const { t } = useMessages(messages);
-	const open = useOpenConversation();
+/**
+ * A spawn's row: the subagent it started as an item card, opening its tab where the host opens subagents and its
+ * conversation is known: the call's details, else (a settled script's call) the subagent not archived that has its
+ * name now; its name alone otherwise.
+ */
+function Spawned({ call }: { readonly call: ItemCall }) {
 	const { name } = wordsOf(call);
 	if (name === undefined) return null;
 	const conversation = resolved(call);
-	if (open === undefined || conversation === undefined) return <span className={styles.cardName}>{name}</span>;
-	return (
-		<button
-			{...PANE_OPENS}
-			aria-label={t("openAgent", name)}
-			className={styles.cardName}
-			data-subagent-card-open={name}
-			onClick={() => open(conversation)}
-			type="button"
-		>
-			{name}
-		</button>
+	return conversation === undefined ? (
+		<Named name={name} session={call.session} />
+	) : (
+		<SpawnedCard conversation={conversation} name={name} />
 	);
 }
 
-/** The conversation the call resolved, from its result's details (none while it runs). */
-function resolved(call: ToolCall): ConversationKey | undefined {
+/** A spawn's card whose call kept no conversation: the subagent now named `name` (names are unique among those not archived). */
+function Named({ session, name }: { readonly session: SessionId; readonly name: string }) {
+	const hold = useSessionAgent(session, NAMED_READ);
+	const conversation =
+		hold.kind === "ready" ? hold.held.data.subagents.rows.find((row) => row.name === name)?.conversation : undefined;
+	return <SpawnedCard conversation={conversation} name={name} />;
+}
+
+/** The card of subagent `name`: opening `conversation` where it is known and the host opens subagents. */
+function SpawnedCard({
+	name,
+	conversation,
+}: {
+	readonly name: string;
+	readonly conversation: ConversationKey | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const open = useOpenConversation();
+	const press = open === undefined || conversation === undefined ? undefined : () => open(conversation);
+	return (
+		<FileCard.Root className={styles.card} data-subagent-card={name}>
+			<FileCard.Icon>
+				<SmartToyIcon />
+			</FileCard.Icon>
+			<FileCard.Title render={press === undefined ? undefined : <button onClick={press} type="button" />}>
+				{name}
+			</FileCard.Title>
+			<FileCard.Description>{t("itemStarted")}</FileCard.Description>
+			{press === undefined ? null : (
+				<FileCard.Actions>
+					<IconButton
+						aria-label={t("openAgent", name)}
+						data-subagent-card-open={name}
+						hierarchy="tertiary"
+						onClick={press}
+					>
+						<OpenInFullIcon />
+					</IconButton>
+				</FileCard.Actions>
+			)}
+		</FileCard.Root>
+	);
+}
+
+/** What a spawn's card reads of A: its subagents not archived (one hold the page shares). */
+const NAMED_READ = ["subagents"] as const;
+
+/** The conversation the call resolved, from its result's details (none while it runs, nor for a settled script's). */
+function resolved(call: ItemCall): ConversationKey | undefined {
 	// Stored with the result: read as unknown.
 	const conversation = (call.details as { readonly conversation?: unknown } | null | undefined)?.conversation;
 	return typeof conversation === "string" ? (conversation as ConversationKey) : undefined;
