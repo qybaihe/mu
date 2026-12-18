@@ -4,6 +4,27 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.16] - 2026-12-18
+
+**In 0.3.16 `models.json` can set up decision and image models on any provider, the model list adds DeepSeek V4.1 Flash 1214, Mistral 5 Flash and Nano, Cloudflare Clef 2 and Jev 1.16, and dependencies get security updates for `semver` and `ws`.** Resizing the terminal in fullscreen mode keeps your place in the conversation, fuzzy model search finds the right version and `Ctrl+G` shows the full transcript while your external editor is open. mu is built on pi 1.10.0 plus upstream changes after it through `636f5fa032`. The desktop app's own code is unchanged from 0.3.15. The desktop app carries mu-agent 0.3.16.
+
+### Added
+
+- **Decision and image models in `models.json`.** Custom providers and models can declare `"type": "classifier"` or `"type": "image"` with their own `api`, and tune them with `classifierModelOverrides` and `imageModelOverrides`. Every built-in decision and image API works on providers without an implementation of their own.
+- **A refreshed model list.** DeepSeek V4.1 Flash 1214 is available across Baseten, Cloudflare, Fireworks, MiniMax, OpenRouter, Qwen Token Plan, Radius and more. Mistral 5 Flash and Mistral 5 Nano join Mistral, OpenRouter, Radius and the Vercel AI Gateway, and GitHub Copilot adds Kimi K3.1 Pro. Decision models for `mu judge` and extensions include Cloudflare's Clef 2 (up to 32 images per request), Gemini Decision 2, TypeSafe's Jev 1.16 and NVIDIA's Nemotron 3.5 Decision 8B. Models their providers retired leave the list; where one was your model, mu uses another until you choose again.
+
+### Changed
+
+- **Clearer image reads and script-only tool errors.** Reading an image names the file (`Read image file shots/a.png [image/png]`), so the model can tell several images apart. While codemode is active, calling a script-only tool directly tells the model to call it from a codemode script as `await tools.X(args)` instead of saying the tool was not found.
+- **Sign-in pages and `User-Agent`.** The browser sign-in page follows your system's light or dark appearance, and ChatGPT sign-in says "Signed in to ChatGPT" like the other providers. Requests to model providers and mu's own requests identify as `mu-agent`, including calls from mu's judge.
+- **Built on pi 1.10.0 plus post-1.10.0 upstream changes and the 2026-12-18 model catalog.** `semver` (7.8.6), `ws` (8.23.2) and `minimatch` (11.0.13) are updated for security advisories. mu's judgment kernel and decision points are unchanged from 0.3.15.
+
+### Fixed
+
+- **Model search and fullscreen scrolling.** Searching `/model` with `opus55`, `55opus` or `opus5` now finds Claude Opus 5.5 ahead of Claude Sonnet 5.5. Resizing the terminal in fullscreen mode keeps the text at the top in view instead of jumping, and resizing back returns to the same row.
+- **External editor in fullscreen mode.** Opening your editor with `Ctrl+G` clears terminal scrollback and prints the full transcript instead of leaving only the first line visible while the editor is open.
+- **Custom provider routing and overrides.** A custom chat model on llama.cpp's API uses llama.cpp's own request handling right away instead of falling back to the generic client, and a decision model with an API its provider doesn't implement fails with a clear error instead of running the wrong classifier. `headers` in `models.json` overrides now win over headers of the same name on an extension's model.
+
 ## [0.3.15] - 2026-12-14
 
 **In 0.3.15 mu moves up to pi 1.10.0: long sessions in the terminal redraw about 7x faster, codemode scripts no longer wait on MCP servers they don't use, and the model list adds GPT-6.3 Astra.** llama.cpp models offer the thinking levels their own templates declare, MCP servers shut down more cleanly on Windows, and exported sessions count the same token and cost totals as `/session`. The desktop app's own code is unchanged from 0.3.14. The desktop app carries mu-agent 0.3.15.
