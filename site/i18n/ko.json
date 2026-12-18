@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 전체 변경 기록(영어)",
     "entries": [
       {
+        "version": "v0.3.16",
+        "date": "2026-12-18",
+        "agent": "mu-agent 0.3.16",
+        "items": [
+          "<b><code>models.json</code>에서 어떤 공급자에도 판정 모델과 이미지 모델을 설정할 수 있고, 모델 목록을 2026-12-18 기준으로 새로 고쳤어요.</b> 사용자 지정 모델에 <code>\"type\": \"classifier\"</code> 또는 <code>\"type\": \"image\"</code>와 각자의 <code>api</code>를 선언하고 <code>classifierModelOverrides</code>와 <code>imageModelOverrides</code>로 덮어쓸 수 있어요. 내장 판정·이미지 API는 자체 구현이 없는 공급자에서도 그대로 동작해요. DeepSeek V4.1 Flash 1214, Mistral 5 Flash와 Nano, GitHub Copilot의 Kimi K3.1 Pro와 함께 Cloudflare Clef 2(요청당 최대 이미지 32장), Gemini Decision 2, TypeSafe Jev 1.16 같은 판정 모델이 추가됐어요. 공급자가 중단한 채팅 모델 26개와 판정 모델 4개는 목록에서 빠졌어요. mu는 pi 1.10.0과 <code>636f5fa032</code>까지의 업스트림 후속 변경을 기반으로 해요. 데스크톱 앱 자체 코드는 0.3.15와 같고 mu-agent 0.3.16을 담고 있어요.",
+          "<b>이미지 읽기와 스크립트 전용 도구 오류가 더 명확해지고, 요청은 <code>mu-agent</code>로 식별돼요.</b> 이미지를 읽은 결과에 파일 이름이 붙어서(예: <code>Read image file shots/a.png [image/png]</code>) 여러 이미지를 읽어도 모델이 구분할 수 있어요. codemode가 켜져 있을 때 스크립트에서만 쓸 수 있는 도구를 직접 호출하면 <code>await tools.X(args)</code>로 스크립트에서 호출하라는 안내를 돌려줘요. 브라우저 로그인 페이지는 시스템의 라이트·다크 모드를 따르고, ChatGPT 로그인 완료 페이지도 다른 공급자처럼 「Signed in to ChatGPT」라고 표시해요. 모델 공급자로 전송하는 요청, mu 자체의 요청, 판정 모델 호출 모두 <code>User-Agent</code> 끝에 <code>mu-agent</code>를 붙여요.",
+          "<b>모델 퍼지 검색, 전체 화면 크기 조절, 외부 편집기 표시를 고쳤어요.</b> <code>/model</code>에서 <code>opus55</code>, <code>55opus</code>, <code>opus5</code>를 검색하면 이제 Claude Sonnet 5.5보다 Claude Opus 5.5가 먼저 나와요. 전체 화면에서 터미널 너비를 바꿔도 맨 위에 보이던 텍스트 위치가 유지되고, 다시 원래 너비로 돌리면 같은 행으로 돌아가요. <code>Ctrl+G</code>로 외부 편집기를 열 때는 스크롤백을 지우고 전체 대화를 출력해서 편집기가 열린 동안 첫 줄만 남는 문제가 사라졌어요.",
+          "<b>사용자 지정 공급자 라우팅과 의존성 보안 업데이트.</b> <code>models.json</code>이나 확장에서 llama.cpp API로 설정한 채팅 모델은 처음부터 llama.cpp 자체 요청 처리를 써요. 공급자가 구현하지 않은 API를 지정한 판정 모델은 다른 분류기로 잘못 실행되는 대신 「has no classifier implementation」 오류를 내요. <code>models.json</code> 오버라이드의 <code>headers</code>는 확장 모델 정의의 같은 이름 헤더보다 우선해요. 보안 권고에 따라 <code>semver</code> 7.8.6, <code>ws</code> 8.23.2, <code>minimatch</code> 11.0.13으로 업데이트했어요. mu의 판정 커널과 판정 지점은 0.3.15와 같아요."
+        ]
+      },
+      {
         "version": "v0.3.15",
         "date": "2026-12-14",
         "agent": "mu-agent 0.3.15",

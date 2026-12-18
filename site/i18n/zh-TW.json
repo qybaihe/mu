@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 的完整更新紀錄（英文）",
     "entries": [
       {
+        "version": "v0.3.16",
+        "date": "2026-12-18",
+        "agent": "mu-agent 0.3.16",
+        "items": [
+          "<b><code>models.json</code> 可為任意供應商設定判定模型和圖像模型，模型目錄更新至 2026-12-18。</b>自訂模型可宣告 <code>\"type\": \"classifier\"</code> 或 <code>\"type\": \"image\"</code> 及各自的 <code>api</code>，並透過 <code>classifierModelOverrides</code> 和 <code>imageModelOverrides</code> 覆寫參數；內建的判定和圖像 API 也可用於沒有自有實作的供應商。目錄新增 DeepSeek V4.1 Flash 1214、Mistral 5 Flash 和 Nano、GitHub Copilot 的 Kimi K3.1 Pro，以及 Cloudflare Clef 2（單次最多 32 張圖）、Gemini Decision 2、TypeSafe Jev 1.16 等判定模型；供應商下架的 26 個對話模型和 4 個判定模型從清單移除。mu 以 pi 1.10.0 及截至 <code>636f5fa032</code> 的上游後續提交為基礎；桌面版自身程式碼與 0.3.15 一致，內建 mu-agent 0.3.16。",
+          "<b>圖像讀取和腳本專用工具的錯誤訊息更清楚，請求統一標識為 <code>mu-agent</code>。</b>讀取圖片的結果會帶上檔名（如 <code>Read image file shots/a.png [image/png]</code>），連續讀多張圖時模型能分清來源。codemode 開啟時，直接呼叫只能由腳本存取的工具會提示改用 <code>await tools.X(args)</code>，不再只報「Tool not found」。瀏覽器登入頁跟隨系統深淺色外觀，ChatGPT 登入完成頁顯示「Signed in to ChatGPT」。發往模型供應商的請求、mu 自身的網路請求以及判定器的呼叫都在 <code>User-Agent</code> 末尾標識為 <code>mu-agent</code>。",
+          "<b>模型模糊搜尋、全螢幕縮放和外部編輯器顯示修復。</b>在 <code>/model</code> 中輸入 <code>opus55</code>、<code>55opus</code> 或 <code>opus5</code> 現在會優先匹配 Claude Opus 5.5，不再錯排到 Claude Sonnet 5.5 後面。全螢幕模式下調整終端機寬度會保持頂部可見內容不跳動，調回原來的寬度也回到同一行；按 <code>Ctrl+G</code> 開啟外部編輯器時會清掉回捲緩衝並印出完整工作階段，不再只剩第一行。",
+          "<b>自訂供應商路由和依賴安全更新。</b><code>models.json</code> 或擴充套件在 llama.cpp API 上設定的對話模型會立即使用 llama.cpp 自己的請求處理，不再先退回通用用戶端；判定模型設定了供應商不支援的 API 時會明確報「has no classifier implementation」，不再誤跑別的分類器；<code>models.json</code> 中覆寫的 <code>headers</code> 現在優先於擴充套件模型定義裡的同名請求標頭。依賴安全更新包括 <code>semver</code> 7.8.6、<code>ws</code> 8.23.2 和 <code>minimatch</code> 11.0.13。mu 的判定核心和各判定點與 0.3.15 相同。"
+        ]
+      },
+      {
         "version": "v0.3.15",
         "date": "2026-12-14",
         "agent": "mu-agent 0.3.15",

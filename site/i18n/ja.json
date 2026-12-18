@@ -307,6 +307,17 @@
     "full_agent": "mu-agent の詳しい変更履歴（英語）",
     "entries": [
       {
+        "version": "v0.3.16",
+        "date": "2026-12-18",
+        "agent": "mu-agent 0.3.16",
+        "items": [
+          "<b><code>models.json</code> で任意のプロバイダーに判定モデルと画像モデルを設定でき、モデル一覧を 2026-12-18 時点に更新しました。</b>カスタムモデルで <code>\"type\": \"classifier\"</code> または <code>\"type\": \"image\"</code> とそれぞれの <code>api</code> を宣言でき、<code>classifierModelOverrides</code> と <code>imageModelOverrides</code> で上書きできます。組み込みの判定・画像 API は、独自実装を持たないプロバイダーでもそのまま使えます。DeepSeek V4.1 Flash 1214、Mistral 5 Flash と Nano、GitHub Copilot の Kimi K3.1 Pro に加え、Cloudflare Clef 2（1 リクエスト最大 32 枚の画像）、Gemini Decision 2、TypeSafe Jev 1.16 などの判定モデルが加わりました。提供終了した 26 のチャットモデルと 4 の判定モデルは一覧から外れます。mu は pi 1.10.0 と <code>636f5fa032</code> までの上流の後続変更をベースにしています。デスクトップアプリ自体のコードは 0.3.15 から変わらず、mu-agent 0.3.16 を内蔵しています。",
+          "<b>画像の読み取り結果とスクリプト専用ツールのエラーがわかりやすくなり、リクエストは <code>mu-agent</code> として識別されます。</b>画像を読んだ結果にファイル名が入るため（例: <code>Read image file shots/a.png [image/png]</code>）、複数の画像を続けて読んでもモデルが区別できます。codemode の有効中にスクリプト専用ツールを直接呼ぶと、<code>await tools.X(args)</code> でスクリプトから呼ぶよう促すメッセージが返ります。ブラウザのサインインページはシステムのライト／ダーク表示に追従し、ChatGPT のサインイン完了ページも「Signed in to ChatGPT」と表示します。モデルプロバイダーへのリクエスト、mu 自身の通信、判定モデルの呼び出しのいずれも <code>User-Agent</code> の末尾を <code>mu-agent</code> とします。",
+          "<b>モデルのあいまい検索、フルスクリーン時のリサイズ、外部エディターの表示を修正しました。</b><code>/model</code> で <code>opus55</code>、<code>55opus</code>、<code>opus5</code> と入力したとき、Claude Sonnet 5.5 より Claude Opus 5.5 が上位に来るようになりました。フルスクリーンでターミナルの幅を変えても先頭の表示位置が保たれ、元の幅に戻すと同じ行に戻ります。<code>Ctrl+G</code> で外部エディターを開いたときはスクロールバックを消して全会話を表示するため、エディターが開いている間に先頭の 1 行だけが残ることはなくなりました。",
+          "<b>カスタムプロバイダーのルーティングと依存関係のセキュリティ更新。</b><code>models.json</code> や拡張機能で llama.cpp の API に設定したチャットモデルは、最初から llama.cpp 独自のリクエスト処理を使います。プロバイダーが実装していない API を指定した判定モデルは「has no classifier implementation」で失敗し、別の分類器で誤って実行されることはなくなりました。<code>models.json</code> のオーバーライドの <code>headers</code> は拡張機能の同名ヘッダーより優先されます。セキュリティ更新として <code>semver</code> 7.8.6、<code>ws</code> 8.23.2、<code>minimatch</code> 11.0.13 を取り込みました。mu の判定カーネルと各判定ポイントは 0.3.15 と同じです。"
+        ]
+      },
+      {
         "version": "v0.3.15",
         "date": "2026-12-14",
         "agent": "mu-agent 0.3.15",
