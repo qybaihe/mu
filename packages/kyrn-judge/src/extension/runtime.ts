@@ -499,6 +499,7 @@ export class KyrnRuntime {
 				{
 					signal,
 					maxRetries: 0,
+					identity: { client: "mu-agent" },
 					...(apiKey ? { apiKey } : {}),
 					...(this.judgeHttp ? { fetch: this.judgeHttp.fetch } : {}),
 				},
@@ -535,6 +536,7 @@ export class KyrnRuntime {
 					},
 					{
 						signal,
+						identity: { client: "mu-agent" },
 						// The reasoning comes out of the same budget: thinking on mu's questions, Nemotron 3 Ultra
 						// used up to 4,400 tokens, and an always-thinking model behind an OpenAI-compatible relay
 						// spends max_tokens on reasoning even when thinking is off.

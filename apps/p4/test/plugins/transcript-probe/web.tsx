@@ -13,7 +13,7 @@ import { Message } from "@earendil-works/elanor-react";
 import { defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { PageRoot } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import {
 	type CardCall,
 	Composer,
@@ -61,19 +61,22 @@ export default defineFacet((_host, self) => {
 			window.describeCalls ??= [];
 			window.describeCalls.push(call);
 			return {
-				label: {
-					kind: "tool",
-					verb: messages.message("probed"),
-					object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
-				},
+				kind: "tool",
+				verb: messages.message("probed"),
+				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 			};
 		},
 		summary: (count) => ({ message: messages.message("probes", count), count }),
-		// A call of `what` "in place" shows its result right after it; any other after its turn's answer.
-		hasResult: (call) => (call.args.kind === "object" && call.args.value.what === "in place" ? "inline" : "after"),
+		// Every call shows its result right after it.
+		hasResult: () => true,
 		result: ProbeResult,
 	});
-	entryRenderer(self, ProbeNote, ({ entry }) => <p data-probe-note="">{`${entry.data.from}: ${entry.data.text}`}</p>);
+	entryRenderer(self, ProbeNote, ({ entry, committed }) => (
+		// Whether Durable placed it yet: a queued drawn input has no entry of its own.
+		<p data-probe-note="" data-probe-placed={committed === undefined ? "no" : "yes"}>
+			{`${entry.data.from}: ${entry.data.text}`}
+		</p>
+	));
 });
 
 /** The probe card's result: the call's status and output; its renders and the `call` objects it got kept by call. */
@@ -151,7 +154,7 @@ function ControlledComposer({ session }: { readonly session: SessionId }) {
 							return new Promise(() => undefined);
 						}
 			}
-			send={(parts, whenBusy) =>
+			send={(parts, { whenBusy }) =>
 				new Promise((resolve, reject) => {
 					const text = parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 					window.sentAs[text] = whenBusy;

@@ -1,6 +1,4 @@
-// The ssh plugin's texts people see: the SSH host's title and Edit tick, its Make and Settings forms (address,
-// sign-in, host key), Test connection's steps and findings, what a failed connection says, and the refusals a person
-// can cause. Imported by the contract and by every facet that renders.
+// The ssh plugin's texts people see.
 
 import { sshPlugin } from "./plugin.ts";
 
@@ -23,6 +21,7 @@ export const messages = sshPlugin.messages({
 		signInSystem: "This machine's SSH setup",
 		password: "Password",
 		passwordSaved: "Password saved.",
+		passwordEntered: "Password entered: it is kept once you save.",
 		passwordHint: "Kept in Pi's vault; never shown again.",
 		replacePassword: "Replace password",
 		publicKey: "Public key",
@@ -55,6 +54,8 @@ export const messages = sshPlugin.messages({
 		factSystem: "System",
 		factHome: "Home",
 		factRoundTrip: "Round trip",
+		addressPort: (address: string, port: string) => `${address}, port ${port}`,
+		milliseconds: (ms: string) => `${ms} ms`,
 		trust: "Trust this key",
 		trustNew: "Trust the new key",
 		keyNew: "First contact. Compare this fingerprint with the host's own before you trust it:",
@@ -67,6 +68,9 @@ export const messages = sshPlugin.messages({
 		testFirst: "Test the connection first.",
 		saveAnyway: "Save anyway",
 		saveAnywayHint: "The test didn't pass. Save anyway to add a host that is offline now.",
+		installAtTest:
+			"Pi's key is installed with the password when you test the connection: test it before saving, or turn installing off.",
+		draftUnavailable: "Test connection isn't available to you here.",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "The host changed: test the connection and trust its key before saving.",
 		noMake: "You may not add SSH hosts here.",
@@ -103,6 +107,6 @@ export const messages = sshPlugin.messages({
 		details: "Details",
 		duplicateKeyType: "Two trusted keys of one type: trust the keys the host presents now.",
 		testTimedOut: "The test took too long and was stopped: test again.",
-		notOnWindows: "SSH hosts aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059).",
+		notOnWindows: "SSH hosts aren't available on Windows yet: Pi Roam on Windows is in progress (ERNDL-1059).",
 	},
 });

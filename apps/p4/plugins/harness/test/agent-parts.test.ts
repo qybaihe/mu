@@ -267,20 +267,20 @@ describe("the kinds' extensions", () => {
 		assert.equal(registry.snapshot().extension("a"), installed);
 	});
 
-	it("keeps the extension for an equivalent prompt: a section and a list of it, no prompt and an empty list", () => {
+	it("keeps the extension for an equivalent prompt: the same sections in a new list, no prompt and an empty list", () => {
 		const parts = agentParts();
 		const section = { key: "hello", render: () => "" };
-		const prompts: HarnessPart["prompt"][] = [section, [section], section, undefined, [], undefined];
+		const prompts: HarnessPart["prompt"][] = [[section], [section], undefined, [], undefined];
 		let i = 0;
 		const table = partsOf({ a: () => ({ prompt: prompts[i] }) });
 		parts.apply(holdingOf({ a: [held("0")] }), tablesOf(table, NO_INTERFACES));
 		const first = registry.snapshot().extension("a");
-		for (i = 1; i < 3; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
+		parts.apply(holdingOf({ a: [held(String(++i))] }), tablesOf(table, NO_INTERFACES));
 		assert.equal(registry.snapshot().extension("a"), first);
-		parts.apply(holdingOf({ a: [held("3")] }), tablesOf(table, NO_INTERFACES));
+		parts.apply(holdingOf({ a: [held(String(++i))] }), tablesOf(table, NO_INTERFACES));
 		const none = registry.snapshot().extension("a");
 		assert.notEqual(none, first);
-		for (i = 4; i < 6; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
+		for (i = 3; i < 5; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
 		assert.equal(registry.snapshot().extension("a"), none);
 	});
 
@@ -1020,7 +1020,10 @@ describe("one owner per name, departures before arrivals", () => {
 		const installed = registry.snapshot().extension("p")!;
 		const [hidden, offered] = installed.tools!;
 		assert.deepEqual([hidden!.deferred, hidden!.callers], [true, ["tools"]]);
-		assert.deepEqual(offered, direct);
+		const { execute, ...offeredFields } = offered!;
+		const { execute: original, ...directFields } = direct;
+		assert.notEqual(execute, original, "the harness binds the invocation when the tool executes");
+		assert.deepEqual(offeredFields, directFields);
 		// The same contribution again: the same installed object, nothing published (Installs compares by identity).
 		publications = 0;
 		parts.plugins(pluginsOf(plugin));
@@ -1036,6 +1039,24 @@ describe("one owner per name, departures before arrivals", () => {
 		})();
 		parts.plugins(pluginsOf());
 		assert.ok(await collected([installed]));
+	});
+});
+
+describe("a part given anew by its plugin", () => {
+	// Hot swap: a slot whose build was kept (nothing it is built from changed) kept the build's whole part result, that
+	// plugin's first generation, for good.
+	it("keeps nothing of its old result when its slot's extension stays the same", async () => {
+		const parts = agentParts();
+		const holding = holdingOf({});
+		const first = (() => {
+			const result = { ready: async () => {} };
+			parts.apply(holding, tablesOf(partsOf({ a: () => result }), NO_INTERFACES));
+			return new WeakRef(result);
+		})();
+		const installed = registry.snapshot().extension("a");
+		parts.apply(holding, tablesOf(partsOf({ a: () => ({ ready: async () => {} }) }), NO_INTERFACES));
+		assert.equal(registry.snapshot().extension("a"), installed, "the same extension: the build kept");
+		assert.ok(await collected([first]), "the old result collected");
 	});
 });
 
@@ -2103,6 +2124,105 @@ describe("reports: once while a failure lasts, again once it worked in between",
 		});
 		for (const broken of [true, true, false, true])
 			parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(entry(broken)) }));
+		assert.equal(reports("tools broke now"), 2, "the declaration broken again after working: reported again");
+	});
+
+	it("reports an install refusal again after its part threw, recovered and installed (Astra r2)", () => {
+		const parts = agentParts();
+		const a = () => ({ tasks: [task("test.shared")] });
+		const clashing = () => ({ tasks: [task("test.shared")] });
+		const working = () => ({});
+		for (const b of [clashing, fails("part broke now"), working, clashing]) {
+			parts.apply(holdingOf({}), tablesOf(partsOf({ a, b }), NO_INTERFACES));
+			assert.equal(names().includes("b"), b === working);
+		}
+		assert.equal(reports("session s1: b") - reports("part broke now"), 2);
+	});
+
+	it("reports a kind's name taken again once the kind was installed in between", () => {
+		const parts = agentParts();
+		const p = defineExtension({ name: "b" });
+		const working = () => ({});
+		const step = (b: KindPart, plugins: Plugins) => {
+			parts.plugins(plugins);
+			parts.apply(holdingOf({}), tablesOf(partsOf({ b }), NO_INTERFACES));
+		};
+		// The name is p's: b waits. p goes: b gets in. b's part throws (it leaves the registry), p takes the name back,
+		// and b, working again, waits again.
+		step(working, pluginsOf(p));
+		step(working, pluginsOf());
+		assert.ok(names().includes("b"));
+		step(fails("part broke now"), pluginsOf());
+		step(fails("part broke now"), pluginsOf(p));
+		step(working, pluginsOf(p));
+		assert.equal(reports("session s1: b") - reports("part broke now"), 2);
+	});
+
+	it("reports a refused tool name of an always-installed extension again when a cached good one came in between (Astra r2)", () => {
+		const good = defineExtension({ name: "p", tools: [directTool("valid")] });
+		const parts = agentParts({}, pluginsOf(good));
+		const bad = () => defineExtension({ name: "p", tools: [directTool("bad-x")] });
+		for (const p of [bad(), good, bad()]) parts.plugins(pluginsOf(p));
+		assert.equal(reports("bad-x "), 2, "a cached good extension in between: the bad name reported again");
+	});
+
+	it("reports a cached always-installed extension's refused tool name again when it comes back (Astra r2)", () => {
+		const p = defineExtension({ name: "p", tools: [directTool("bad-x")] });
+		const parts = agentParts({}, pluginsOf(p));
+		parts.plugins(pluginsOf());
+		parts.plugins(pluginsOf(p));
+		assert.equal(reports("bad-x "), 2, "back after leaving: the cached bad name reported again");
+	});
+
+	it("reports a cached kind's refused verb again when the same holding is applied after a withdrawal (Astra r2)", () => {
+		const parts = agentParts();
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("Read")],
+		};
+		const holding = holdingOf({});
+		const tables = tablesWith({ tools: kindToolsOf(entry) });
+		parts.apply(holding, tables);
+		parts.withdraw();
+		parts.apply(holding, tables);
+		assert.equal(reports("Read "), 2);
+	});
+
+	it("reports a part's refused tool name again after a reload without the part, the kind's tools staying (Astra r2)", () => {
+		const parts = agentParts();
+		const tools = kindToolsOf({ kind: ids.kind("test.board"), description: "Boards.", tools: () => [tool("read")] });
+		const broken = () => ({ tools: [directTool("bad-x")] });
+		for (const table of [partsOf({ "test.board": broken }), partsOf({}), partsOf({ "test.board": broken })])
+			parts.apply(holdingOf({}), tablesWith({ parts: table, tools }));
+		assert.equal(reports("bad-x "), 2);
+	});
+
+	it("reports a kind's refused verb again after a reload with the part alone (Astra r2)", () => {
+		const parts = agentParts();
+		const entry = (): KindToolsEntry => ({
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("Read")],
+		});
+		const table = partsOf({ "test.board": () => ({}) });
+		for (const tools of [kindToolsOf(entry()), kindToolsOf(), kindToolsOf(entry())])
+			parts.apply(holdingOf({}), tablesWith({ parts: table, tools }));
+		assert.equal(reports("Read "), 2);
+	});
+
+	it("reports a cached kind's tools' failure again when the same holding is applied after a withdrawal", () => {
+		const parts = agentParts();
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: fails("tools broke now"),
+		};
+		const holding = holdingOf({});
+		const tables = tablesWith({ tools: kindToolsOf(entry) });
+		parts.apply(holding, tables);
+		parts.withdraw();
+		parts.apply(holding, tables);
 		assert.equal(reports("tools broke now"), 2);
 	});
 

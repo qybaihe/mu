@@ -1,18 +1,18 @@
-// An answer's mentions drawn (`answer-mentions.ts` reads them): a mention known by label as its chip, a path as the
-// chip of what the conversation's path reader found it names (`path-mentions.ts`; the words as written until then),
-// the rest as written. A transcript gives its answers its conversation's `KnownMentions` (`KnownMentionsContext`) and
-// `PathMentions`; outside one (a row drawn alone) an answer's words stay as written. The chips show in the
-// transcript's place: a click opens what they name. The contract's `PathChip` draws a path the same way for what
-// other plugins draw in a transcript (the write tool's result).
+// An answer's mentions drawn as chips (`answer-mentions.ts` reads them); what names nothing known stays as written.
+// A path's chip draws from its form alone and asks its machine only when pressed (`PathChip`). Outside a transcript (a
+// row drawn alone) an answer's words stay as written.
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { createContext, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { createContext, type ReactNode, use } from "react";
+import styles from "./answer-chips.module.css";
 import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
 import type { PathChipProps } from "./contract.web.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
-import { PathMentionsContext } from "./path-mentions.ts";
+import { messages } from "./messages.ts";
+import { checked, usePathShown } from "./path-mentions.ts";
 
 /** The mentions a transcript's answers know by label; none outside a transcript. */
 export const KnownMentionsContext = createContext<KnownMentions | undefined>(undefined);
@@ -20,15 +20,13 @@ export const KnownMentionsContext = createContext<KnownMentions | undefined>(und
 /** What an answer's mentions are read against and shown at: where the conversation shows, and the labels known. */
 export type AnswerMentions = { readonly where: MentionWhere; readonly labels: KnownLabels };
 
-/** Draws a run as text or as the chip for its mention or path. */
+/** Draws a run as text or as the chip for its mention. */
 export function runView(run: Run, mentions: AnswerMentions): ReactNode {
 	switch (run.kind) {
 		case "words":
 			return run.text;
 		case "mention":
 			return <KnownChip known={run.known} where={mentions.where} />;
-		case "path":
-			return <PathChip path={run.path} label={run.label} written={run.text} where={mentions.where} />;
 	}
 }
 
@@ -49,8 +47,9 @@ function KnownChip({ known, where }: { readonly known: Known; readonly where: Me
 }
 
 /**
- * Path `path`, its chip labelled `label`: the chip of what the conversation's path reader found it names
- * (`PathMentions`), else `written`, also while it is read and outside a transcript.
+ * Path `path`, its chip labelled `label` as its reader labels what it names (`PathFound.label`), drawn from its form
+ * alone, asking nothing (`path-mentions.ts`): a press asks what it names now and opens that; one found naming nothing
+ * shows `written`, marked as missing. `written` too where no reader places it and outside a transcript.
  */
 export function PathChip(props: {
 	readonly path: string;
@@ -58,15 +57,27 @@ export function PathChip(props: {
 	readonly written: ReactNode;
 	readonly where: MentionWhere;
 }) {
-	const paths = use(PathMentionsContext);
 	const { path, label, written, where } = props;
-	const follow = useCallback(
-		(changed: () => void) => (paths === undefined ? NOT_FOLLOWED : paths.follow(path, changed)),
-		[paths, path],
+	const { t } = useMessages(messages);
+	const chip = usePathShown(path);
+	if (chip === undefined) return written;
+	if (chip.shown.kind === "missing")
+		return (
+			<span className={styles.missing} data-path-missing="" title={t("pathMissing", path)}>
+				{written}
+			</span>
+		);
+	const { found } = chip.shown;
+	return (
+		<MentionChipView
+			check={chip.shown.kind === "placed" ? checked(chip.check, label) : undefined}
+			label={found.label(label)}
+			place="transcript"
+			subject={found.subject}
+			type={found.type}
+			where={where}
+		/>
 	);
-	const found = useSyncExternalStore(follow, () => paths?.found(path));
-	if (found === undefined) return written;
-	return <MentionChipView label={label} place="transcript" subject={found.subject} type={found.type} where={where} />;
 }
 
 /**
@@ -79,6 +90,3 @@ export function PathChipPart({ path, label = path }: PathChipProps) {
 	if (mentions === undefined) return written;
 	return <PathChip label={label} path={path} where={mentions.where} written={written} />;
 }
-
-/** The end of no following. */
-const NOT_FOLLOWED = () => {};

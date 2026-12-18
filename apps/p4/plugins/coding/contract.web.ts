@@ -1,19 +1,15 @@
-// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19 "an app's own
-// registries", §20). Page-only: entries carry components. Any plugin contributes:
-// - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
-// - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
-// - `CodingRailActions`: menu items on rows of any kind.
-// The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
-// (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
-// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
-// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does, and so
-// is the session frame (`SessionFrame`), so another app shows a session the way the coding app does.
+// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19, §20).
+// Page-only: entries carry components. The rail's look is two component tokens that only render a headless model
+// (`rail-model.ts`), so every rule lives in the model; a plugin replaces one through `Components`, the first in plugin
+// order winning. The start composer and the session frame are tokens too, so another app starts and shows sessions
+// the way the coding app does.
 
 import type {
 	ChildPresence,
 	Context,
 	KindName,
 	MessageData,
+	RowAccess,
 	SessionId,
 	ThingId,
 	WorkspaceId,
@@ -25,6 +21,7 @@ import type { RailModel } from "./rail-model.ts";
 
 export type {
 	HeldLevel,
+	LevelAnswer,
 	LevelFacts,
 	LevelModel,
 	LevelSource,
@@ -32,13 +29,20 @@ export type {
 	MenuLevels,
 	RailMenus,
 	RailModel,
+	RailSelection,
 	RowMenu,
 } from "./rail-model.ts";
+
+/** How the reader stands at a place a rail row shows: a children list's, its own access apart (`RailRow.access`). */
+export type RowPresence =
+	| Exclude<ChildPresence, { readonly kind: "present" }>
+	| Omit<Extract<ChildPresence, { readonly kind: "present" }>, "access">;
 
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
  * (`workspace`: that level; `from`: where it comes from, `null` living there; `letIn: false` a row the reader only
- * manages; `path`: the ids from Pi down to the row's own workspace, or to its level for a thing).
+ * manages; `path`: the ids from Pi down to the row's own workspace, or to its level for a thing; a session a Selection
+ * lists, which names only its parent, `[parent, session]`: what its menu reads, its level and Move's place).
  */
 export type RailRow =
 	| {
@@ -47,7 +51,12 @@ export type RailRow =
 			readonly workspaceKind: KindName;
 			readonly name: string;
 			readonly path: readonly WorkspaceId[];
-			readonly presence: ChildPresence;
+			readonly presence: RowPresence;
+			/**
+			 * The place's own access (`RowAccess`: Private, how many it gives a role itself), as its level's children list
+			 * shows it; `undefined` where none says it: an inert place, a session a Selection lists (Pinned).
+			 */
+			readonly access: RowAccess | undefined;
 	  }
 	| {
 			readonly kind: "thing";
@@ -55,25 +64,33 @@ export type RailRow =
 			readonly thing: ThingId;
 			readonly thingKind: KindName;
 			readonly name: string;
+			/**
+			 * Its kind's own title (not its group's heading), shown at its end where another of its level's things has
+			 * the same name (the rail's model sets it); left out: none.
+			 */
+			readonly kindTitle?: string;
 			readonly from: WorkspaceId | null;
 			readonly letIn: boolean;
 			readonly fixed: boolean;
+			/** Kept from a config file (target §8, "Kept things"): no Move or Delete, as a fixed one. */
+			readonly kept: boolean;
 			readonly hidden: boolean;
 			readonly path: readonly WorkspaceId[];
 	  };
 
 /**
- * A group of the rail, in order: the tree of places, Active, a plugin's own. `section` draws it from the rail's model
+ * A group of the rail, such as Inbox, Pinned or the tree of places. `section` draws it from the rail's model
  * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
  * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
- * held and its drawer reopens with nothing sent.
+ * held and its drawer reopens with nothing sent. `model.level(held)` gives every row: the tree alone leaves out
+ * sessions shown in Pinned. A refused Pinned list draws nothing and the menus offer neither Pin nor Unpin.
  */
 export type CodingRailSection = {
-	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
+	/** Its id: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly id: string;
-	/** Its heading; none: no heading. */
+	/** Its heading, drawn above it whatever it draws; none: no heading (Pinned draws its own, only with pins). */
 	readonly title?: MessageData;
-	/** Its slot: Active 10, Places 50; ties in plugin order. */
+	/** Its slot: Inbox 4, Pinned 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
@@ -88,7 +105,12 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 	{ version: 1 },
 );
 
-/** A menu item of the rail's rows: on every row, or where `appliesTo` holds; `order` 50-89 sits between the base's. */
+/**
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Pin or
+ * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after
+ * the base's), 70-89 its usual place, between Share and Settings. Archive and Delete… always end the menu, apart:
+ * they have no undo.
+ */
 export type RailAction = {
 	readonly id: string;
 	readonly title: MessageData;
@@ -107,9 +129,15 @@ export type RailAction = {
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */
 export type CodingRailRow = {
 	readonly kind: KindName;
-	/** Its icon; left out: the kind's own (`workspacePage` / `thingPage`). */
+	/** Its icon (its lead, its sheet's head); left out: the kind's own (`workspacePage` / `thingPage`). */
 	readonly icon?: ComponentType<{ readonly row: RailRow }>;
-	/** The row's end: a count, a status, a time. */
+	/**
+	 * Its status mark (nothing while it has none): drawn at the row's end in its line's place while it draws one (no
+	 * box kept for it otherwise), so marks and lines end at one edge; given, a row that doesn't fold (a session's) has
+	 * no lead, starting with its name, where a present place keeps its fold as its lead (a fold needs one).
+	 */
+	readonly mark?: ComponentType<{ readonly row: RailRow }>;
+	/** The row's end: a count, a time. */
 	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];
@@ -132,19 +160,27 @@ const codingWeb = plugin("pi.coding");
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");
 
-/** One rail row over the model: its icon, name (a link), line, fold, ⚙ and "+", and its menu. */
+/** One rail row over the model. Pin and Unpin belong to the built-in row view, not a replacement's menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
 
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
+	/**
+	 * Called with the session its first message made, once sent while the composer still shows; left out, the session
+	 * opens (`useLinks().open`).
+	 */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 
 /**
  * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
- * works, the first-login ask, and the composer whose first message makes the session there.
+ * works, the first-login ask, and the composer whose first message makes the session there (its files held until
+ * then, uploaded into that session). Layout for the placing view: it brings its own column, the conversation's
+ * (`TranscriptColumn`), so it fills its place's width (a place sized to its content gives it none) and its composer
+ * stands where a session's does when its place is as wide as a session's view and adds no side inset of its own (the
+ * coding app's start screen; a project's view in the app keeps the app's inset under its header, 16px in at each side
+ * in a narrow view).
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 

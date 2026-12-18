@@ -1,24 +1,31 @@
 // German catalog for pi.tools.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/tools";
 
 export const catalog = {
 	namespace: "pi.tools",
 	locale: "de",
 	messages: {
-		plugin: "Programmierwerkzeuge",
 		kindTitle: "Programmierwerkzeuge",
 		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Programmierwerkzeuge.",
-		tickRead: "Ansehen, welche Werkzeuge aktiv sind",
+		tickRead: "Ansehen, welche Werkzeuge aktiv sind und ihre Grenzen",
 		tickUse: "Aktive Werkzeuge verwenden",
-		tickEdit: "Werkzeuge ein- und ausschalten",
-		toolsNote: "Welche Werkzeuge die Agenten hier verwenden dürfen.",
+		tickEdit: "Werkzeuge schalten und ihre Grenzen ändern",
+		toolsNote:
+			"Agenten lesen, schreiben und bearbeiten Dateien und führen Befehle auf dem Rechner aus, auf dem ihre Sitzung arbeitet.",
 		toolRead: "Dateien lesen",
 		toolWrite: "Dateien schreiben",
 		toolEdit: "Dateien bearbeiten",
 		toolBash: "Befehle ausführen",
 		toolBashLine: "Kann auch Dateien ändern.",
+		maxLines: "Ausgabezeilen",
+		maxLinesLine: "Die meisten Zeilen, die ein Lesen oder ein Befehl liefert; ein Befehl behält seine letzten.",
+		maxBytes: "Ausgabegröße",
+		maxBytesLine:
+			"Das Meiste, was ein Lesen oder ein Befehl liefert; die ganze Ausgabe eines Befehls kommt in eine Datei.",
+		lines: (count: number) => `${formatNumber(count)} Zeilen`,
+		kilobytes: (count: number) => `${formatNumber(count)} KB`,
 		toolsSection: "Werkzeuge",
 		toolsLine: "Die Werkzeuge, mit denen die Agenten der Sitzungen hier arbeiten.",
 		cardRunning: "Wird ausgeführt",
@@ -45,6 +52,7 @@ export const catalog = {
 		content: "Inhalt",
 		error: "Fehler",
 		copy: "Kopieren",
+		openLine: (line: number) => `Zeile ${formatNumber(line)} öffnen`,
 		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${count} Zeilen anzeigen`),
 		showFirstLines: (count: number) => `Die ersten ${count} Zeilen anzeigen`,
 		showLastLines: (count: number) => `Die letzten ${count} Zeilen anzeigen`,

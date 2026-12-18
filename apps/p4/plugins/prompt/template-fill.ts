@@ -1,13 +1,8 @@
-// The prompt templates at a send on the session's worker (target §6, "Mentions"; §18, the prompt templates paragraph):
-// the slash rewrite (`SlashRewrites`) of a said text starting with `/name`, as pi's `expandPromptTemplate`. The
-// templates thing in effect (the nearest the agents hold, `held-switches.ts`) and its switches decide: with none, or
-// none it may read, no template is used. The list of the location the conversation's tools work at (`TemplatesList`)
-// is held for this send only, as the agents (its first look awaited, released when the call settles), and the name
-// looked up in what the switches offer there (`offered.ts`: a name clash settled after the switches); the template's
-// file is read through the conversation's tools' environment at every send (a change on disk reaches the next one) and
-// filled in (`template-args.ts`), replacing the whole text. A chip in the arguments moves to where the fill put it. No
-// template of that name, no machine for the tools, a list the agents may not hold, or a file that can't be read: the
-// text is sent as typed, as pi sends a name it doesn't know.
+// The prompt templates at a send on the session's worker (target §6, §18): the `/name` rewrite, as pi's
+// `expandPromptTemplate`. The list is held for this send only, as the agents (released when the call settles); the
+// file is read at every send, so a change on disk reaches the next one. No template of that name, no machine for the
+// tools, a list the agents may not hold, or a file that can't be read: the text is sent as typed, as pi sends a name
+// it doesn't know.
 
 import {
 	type Ctx,
@@ -21,8 +16,8 @@ import type { PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { Holding } from "@earendil-works/p4/v1/worker/harness";
 import type { ExpandAt, Said, SlashRewrite, ToolsAt } from "@earendil-works/p4/v1/worker/mentions";
 import { TemplatesKind } from "./contract.ts";
+import { offeredTemplates } from "./found-search.ts";
 import { heldSwitches } from "./held-switches.ts";
-import { offered } from "./offered.ts";
 import { fillTemplate } from "./template-args.ts";
 import { templateFile } from "./template-file.ts";
 import { TemplatesList } from "./templates-list.ts";
@@ -71,9 +66,11 @@ async function templateAt(
 		if (isChordError(error, "forbidden")) return undefined;
 		throw error;
 	}
-	const found = await until(list.templates, (value) => value.kind !== "reading", ctx);
-	if (found.kind !== "found") return undefined;
-	const template = offered(found.templates, switches).offered.find((one) => one.name === name);
+	const status = await until(list.status, (value) => value !== "reading", ctx);
+	if (status !== "found") return undefined;
+	// A snapshot of the list, inside this call: a watch follows it until the value comes.
+	const templates = await until(list.templates, () => true, ctx);
+	const template = offeredTemplates(templates.rows, switches).find((one) => one.name === name);
 	return template === undefined ? undefined : { path: template.path, env: tools.env };
 }
 

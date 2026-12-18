@@ -68,16 +68,24 @@ async function page(
 				draw = options.render;
 			},
 		},
-		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider" },
+		"@earendil-works/chord/react": { HostProvider: "HostProvider", useHost: () => ({}) },
 		"../api/v1/web/route.ts": { startPageHistory: () => {} },
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },
 		"./engines.ts": { pageEngines: () => ({}) },
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
+		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
+		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
+		"./quiet-reports.ts": {
+			QuietReports: class {
+				started() {}
+			},
+		},
 		"./web-modules.ts": { WEB_MODULES: {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
+		"./no-root.tsx": { NoRoot: "NoRoot" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },
 		"react-dom/client": {
 			createRoot: () => {
@@ -262,9 +270,9 @@ async function signedIn(name: string, look: Look, fn: (page: OpenedPage) => Prom
 }
 
 /**
- * What a page runs before its own scripts to see its own sign-in checks (the page's `fetch` of `/_p4/signed-in`, which
- * the browser's resource timing leaves out, and `Browser` follows no network events): each one's bearer token and the
- * status it was answered, kept in the tab's `sessionStorage` (`CHECKS`) across the page's loads.
+ * What a page runs before its own scripts to see its own sign-in checks (the page's `fetch` of `/_pi-roam/signed-in`,
+ * which the browser's resource timing leaves out, and `Browser` follows no network events): each one's bearer token and
+ * the status it was answered, kept in the tab's `sessionStorage` (`CHECKS`) across the page's loads.
  */
 const SIGNED_IN_CHECKS = `const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -294,7 +302,9 @@ async function signIns(page: OpenedPage): Promise<readonly SignInId[]> {
 	);
 }
 
-/** Revokes Anna's sign-in `signIn` as server code does (`/me` on another device alike): its links close. */
+/**
+ * Revokes Anna's sign-in `signIn` as server code does (her own modal route on another device alike): its links close.
+ */
 function revoke(page: OpenedPage, signIn: SignInId): Promise<boolean> {
 	return page.server.host.root(
 		async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ids.person("anna"), signIn }, ctx),
@@ -302,7 +312,7 @@ function revoke(page: OpenedPage, signIn: SignInId): Promise<boolean> {
 	);
 }
 
-/** What `/_p4/signed-in` answers for `token`. */
+/** What `/_pi-roam/signed-in` answers for `token`. */
 async function signedInStatus(page: OpenedPage, token: string): Promise<number> {
 	const response = await fetch(`${page.origin}${SIGNED_IN_PATH}`, { headers: { Authorization: `Bearer ${token}` } });
 	await response.body?.cancel();

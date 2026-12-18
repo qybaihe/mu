@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
 // code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -15,9 +15,34 @@ const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 const CONTRACT = [`${H}/test/contract.test.ts`];
 const SENDERS = [`${H}/test/senders.test.ts`];
+const REQUEST_TOOLS = [`${H}/test/request-tools.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "agent asks: a reused tool-call id on another task does not reuse the request",
+		file: "src/api/v1/worker/request-raise.ts",
+		find: "invocation: String(api.taskId),",
+		replace: 'invocation: "1",',
+		tests: REQUEST_TOOLS,
+		fails: "distinct durable invocations must have different request ids",
+	},
+	{
+		rule: "agent asks: an installed tool receives its Durable invocation",
+		file: `${H}/installed-tool.ts`,
+		find: "given.execute(args, api, withRequestInvocation(api, context))",
+		replace: "given.execute(args, api, context)",
+		tests: REQUEST_TOOLS,
+		fails: "needs an active harness tool invocation",
+	},
+	{
+		rule: "agent asks: the origin is the calling conversation, not the main conversation",
+		file: "src/api/v1/worker/request-raise.ts",
+		find: "conversation: String(api.conversationId)",
+		replace: 'conversation: "1"',
+		tests: ["plugins/sessions/test/request-delivery.test.ts"],
+		fails: "the request stores the active subagent conversation",
+	},
 	{
 		rule: "subagents: every subagent keeps the subagent tool, whatever its allowlist",
 		file: `${H}/tool-allowlist.ts`,
@@ -51,9 +76,17 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no code mode section either",
 	},
 	{
+		rule: "hot swap: the base selection is kept only while its registry state lives",
+		file: `${H}/settings.ts`,
+		find: "new WeakMap<RegistrySnapshot, Selections>()",
+		replace: "new Map<RegistrySnapshot, Selections>()",
+		tests: SETTINGS,
+		fails: "keeps none the registry replaced since the last selection and follow",
+	},
+	{
 		rule: "subagents: a change of the installed tools reaches an allowlist at the next follow",
 		file: `${H}/settings.ts`,
-		find: "(from.installed === done.installed || !this.allowlists())",
+		find: "(from.installed === done.installed.deref() || !this.allowlists())",
 		replace: "true",
 		tests: SETTINGS,
 		fails: "a tool installed later in its namespace",
@@ -69,8 +102,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "who is main: the session's location is the main conversation's",
 		file: `${H}/settings.ts`,
-		find: "wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;",
-		replace: "wanted[conversationKey(ROOT_CONVERSATION_ID)] = mainOwn === undefined ? known.location : mainOwn;",
+		find: "if (main !== null) located[settings.main] = main;",
+		replace: "if (main !== null) located[conversationKey(ROOT_CONVERSATION_ID)] = main;",
 		tests: SETTINGS,
 		fails: "the session's location goes to the main conversation the settings name",
 	},
@@ -113,8 +146,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: a part that throws gives its kind nothing",
 		file: `${H}/agent-parts.ts`,
-		find: 'this.#reports.failed(kind, "part", error);\n\t\t\tgiven.failed = true;\n\t\t\treturn given;',
-		replace: 'this.#reports.failed(kind, "part", error);\n\t\t\tgiven.failed = true;\n\t\t\treturn old ?? given;',
+		find: "\t\t\tgiven.failed = true;\n\t\t\treturn given;",
+		replace: "\t\t\tgiven.failed = true;\n\t\t\treturn old ?? given;",
 		tests: PARTS,
 	},
 	{
@@ -169,16 +202,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§2: a give with no stop clears no stop's failure",
 		file: `${H}/agent-parts.ts`,
-		find: "if (given.stop !== undefined)\n\t\t\ttry {\n\t\t\t\tgiven.stop();",
-		replace: "if (true)\n\t\t\ttry {\n\t\t\t\tgiven.stop?.();",
+		find: "if (given.stop !== undefined) {\n\t\t\ttry {\n\t\t\t\tgiven.stop();",
+		replace: "if (true) {\n\t\t\ttry {\n\t\t\t\tgiven.stop?.();",
 		tests: PARTS,
 	},
 	{
 		rule: "§2: a failure is reported again once it worked in between: the kind's tools",
 		file: `${H}/agent-parts.ts`,
-		find: 'this.#reports.worked(kind, "kind tools");',
-		replace: "",
+		find: 'if (built.failure === undefined) this.#reports.worked(kind, "kind tools");',
+		replace: "if (built.failure === undefined) {}",
 		tests: PARTS,
+		fails: "the declaration broken again after working: reported again",
 	},
 	{
 		rule: "§2: a failure is reported again once it worked in between: namespace",
@@ -219,6 +253,49 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "§2: an install refused is reported again once installed in between",
 		file: `${H}/installs.ts`,
 		find: 'this.#reports.worked(entry.source, entry.name, "install");',
+		replace: "",
+		tests: PARTS,
+	},
+	{
+		rule: "§2: a name taken is reported again once the extension was installed in between",
+		file: `${H}/installs.ts`,
+		find: 'this.#reports.worked(entry.source, entry.name, "name");',
+		replace: "",
+		tests: PARTS,
+	},
+	{
+		rule: "§2: an always-installed extension new under its name reports what it refuses as of now, cached or not",
+		file: `${H}/agent-parts.ts`,
+		find: 'this.#reports.refused(slotKey("plugin", name), "tools", installed.refused);',
+		replace: "{}",
+		tests: PARTS,
+		fails: "a cached good extension in between: the bad name reported again",
+	},
+	{
+		rule: "§2: a slot whose part is gone refuses none of its tools",
+		file: `${H}/agent-parts.ts`,
+		find: 'if (part === undefined) {\n\t\t\tthis.#reports.refused(kind, "tools", NO_REFUSALS);\n\t\t\treturn given;',
+		replace: "if (part === undefined) {\n\t\t\treturn given;",
+		tests: PARTS,
+	},
+	{
+		rule: "§2: a slot whose kind's tools' declaration is gone refuses none of them",
+		file: `${H}/agent-parts.ts`,
+		find: 'this.#reports.refused(kind, "kind tools", NO_REFUSALS);\n\t\t\tthis.#reports.worked(kind, "kind tools");',
+		replace: 'this.#reports.worked(kind, "kind tools");',
+		tests: PARTS,
+	},
+	{
+		rule: "§2: a kind's tools, built or cached, report what they refuse as of now",
+		file: `${H}/agent-parts.ts`,
+		find: 'this.#reports.refused(kind, "kind tools", built.refused);',
+		replace: "",
+		tests: PARTS,
+	},
+	{
+		rule: "§2: a kind's tools' declaration that threw, built or cached, reports as of now",
+		file: `${H}/agent-parts.ts`,
+		find: 'else this.#reports.failed(kind, "kind tools", built.failure.error);',
 		replace: "",
 		tests: PARTS,
 	},
@@ -405,10 +482,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PARTS,
 	},
 	{
-		rule: "§3: a section and a list of that section are the same prompt",
+		rule: "§3: the same sections in a new list are the same prompt",
 		file: `${H}/agent-parts.ts`,
-		find: "if (count !== sectionCount(b)) return false;",
-		replace: "if (count !== sectionCount(b) || Array.isArray(a) !== Array.isArray(b)) return false;",
+		find: "sameList(a.prompt, b.prompt)",
+		replace: "a.prompt === b.prompt",
 		tests: PARTS,
 	},
 	{
@@ -449,8 +526,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a send is refused at its write once the work ended during its lookup",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\trefuseEnded();\n\t\t\treturn (await target.submit(",
-		replace: "\t\t\treturn (await target.submit(",
+		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
+		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry, chat);",
 		tests: RUNTIME,
 	},
 	{
@@ -910,29 +987,29 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a kind tool not marked direct is deferred (not named in the codemode section)",
 		file: `${H}/installed-tool.ts`,
-		find: '{ ...given, deferred: true, callers: ["tools"] }',
-		replace: '{ ...given, callers: ["tools"] }',
+		find: '{ ...bound, deferred: true, callers: ["tools"] }',
+		replace: '{ ...bound, callers: ["tools"] }',
 		tests: CODEMODE,
 	},
 	{
 		rule: "code mode: a kind tool not marked direct is for scripts only",
 		file: `${H}/installed-tool.ts`,
-		find: '{ ...given, deferred: true, callers: ["tools"] }',
-		replace: "{ ...given, deferred: true }",
+		find: '{ ...bound, deferred: true, callers: ["tools"] }',
+		replace: "{ ...bound, deferred: true }",
 		tests: INSTALLED,
 	},
 	{
 		rule: "code mode: a direct tool is installed as it is (offered to the model)",
 		file: `${H}/installed-tool.ts`,
-		find: "return tool.direct === true ? given :",
-		replace: "return false ? given :",
+		find: "if (tool.direct !== true) return",
+		replace: "if (true) return",
 		tests: CODEMODE,
 	},
 	{
-		rule: "code mode: a direct tool loses a given deferred and callers (the harness owns both)",
+		rule: "code mode: a direct tool loses a given deferred (the harness owns it)",
 		file: `${H}/installed-tool.ts`,
-		find: "const { deferred: _deferred, callers: _callers, ...given } =",
-		replace: "const given =",
+		find: "const { deferred: _deferred, callers, ...given } =",
+		replace: "const callers = undefined; const given =",
 		tests: INSTALLED,
 	},
 	{
@@ -959,9 +1036,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };",
-		replace:
-			"const own = { before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode] };",
+		find: "before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)]",
+		replace: "before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode]",
 		tests: RUNTIME,
 	},
 	{
@@ -975,7 +1051,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: an always-installed extension's tools are installed as a part's",
 		file: `${H}/agent-parts.ts`,
-		find: "changes.set(name, this.#installedPlugin(value));",
+		find: "changes.set(name, installed.extension);",
 		replace: "changes.set(name, value);",
 		tests: [...INSTALLED, ...PARTS],
 	},
@@ -1062,8 +1138,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a submit places the input as a pi.harness.input entry with its author",
 		file: `${H}/runtime.ts`,
-		find: "target.submit({ ...inputDraft(author, expanded.text, placed), requestId",
-		replace: 'target.submit({ type: "input", content: inputDraft(author, expanded.text, placed).content, requestId',
+		find: "target.submit({ ...draft, requestId",
+		replace: 'target.submit({ type: "input", content: draft.content, requestId',
 		tests: SENDERS,
 		fails: "placed as pi.harness.input with its author, the block first",
 	},
@@ -1111,10 +1187,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: readers drop the sender block by position",
 		file: `${H}/contract.ts`,
-		find: "return parts.slice(1, parts.length - expansions);",
-		replace: "return parts.slice(0, parts.length - expansions);",
+		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+		replace: "return parts.slice(inputChat(entry) === undefined ? 0 : 1, parts.length - expansions);",
 		tests: CONTRACT,
 		fails: "the block dropped, the typed words kept",
+	},
+	{
+		rule: "chat mode: readers drop the chat digest by position, right after the sender block",
+		file: `${H}/contract.ts`,
+		find: "return parts.slice(inputChat(entry) === undefined ? 1 : 2, parts.length - expansions);",
+		replace: "return parts.slice(1, parts.length - expansions);",
+		tests: CONTRACT,
+		fails: "only the said text",
 	},
 	{
 		rule: "ERNDL-1485: the senders section is installed right after code mode's",
@@ -1166,8 +1250,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a kind's tools are built once per declaration and objects",
 		file: `${H}/agent-parts.ts`,
-		find: "if (built?.objects === objects) return built.tools;",
-		replace: "",
+		find: "if (built?.objects !== objects) {",
+		replace: "if (true) {",
 		tests: PARTS,
 	},
 	{
@@ -1322,22 +1406,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PARTS,
 		fails: "started once the pair is live again",
-	},
-	{
-		rule: "ERNDL-1417: a run keeps the location it started with",
-		file: `${H}/settings.ts`,
-		find: "if (run !== undefined && pinned?.run === run) return pinned.location;",
-		replace: "",
-		tests: RUNTIME,
-		fails: "the run under way keeps its folder after the move",
-	},
-	{
-		rule: "ERNDL-1417: a run's pin goes when the run ends",
-		file: `${H}/settings.ts`,
-		find: "this.#pinned.delete(conversation);\n\t\tthis.#published();",
-		replace: "this.#published();",
-		tests: RUNTIME,
-		fails: "unpinned",
 	},
 ];
 

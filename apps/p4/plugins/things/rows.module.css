@@ -24,9 +24,10 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
+/* The space above it sets each group apart. */
 .heading {
 	margin: 0;
-	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	padding-block: var(--semantic-dimension-space-padding-xxx-large) var(--semantic-dimension-space-padding-x-small);
 	padding-inline: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -144,7 +145,7 @@ a.row:hover {
 	white-space: nowrap;
 }
 
-/* A label with its muted line under it (a switch row's `description`). */
+/* A label with its muted line under it (a row's `description`). */
 .labelLines {
 	display: flex;
 	flex-direction: column;
@@ -196,6 +197,11 @@ a.row:hover {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.row:not(button, a) :is(.value, .text) {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* A text row's text: muted, up to two lines (all of them with `whole`, below). */
@@ -293,10 +299,11 @@ a.row:hover {
 	font: var(--semantic-typography-heading-app-5);
 }
 
-/* The one search field: full width, with room around it for its focus ring. */
+/* The one search field: full width, with room around it for its focus ring (a sheet's scrolling body would cut it).
+ * `--search-field-ring-room` sets that room, for a place giving it already on some sides (the coding rail's inset). */
 .search {
 	align-self: stretch;
-	padding: var(--semantic-dimension-border-width-focus-halo);
+	padding: var(--search-field-ring-room, var(--semantic-dimension-border-width-focus-halo));
 }
 
 .search > * {
@@ -306,6 +313,34 @@ a.row:hover {
 /* A row with a ⋯ of its own (`more`): room at its end for the button, which sits over it, centred. */
 .row[data-more] {
 	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-medium));
+}
+
+/* A linked switch row (`SwitchRow` with `href`): its switch over the row's end, before the row's own ›. */
+.row[data-aside] {
+	padding-inline-end: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-gap-medium) +
+		var(--semantic-dimension-size-large)
+	);
+}
+
+.aside {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-gap-medium)
+	);
+	display: flex;
+	align-items: center;
+}
+
+.row[data-aside] > .end {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--semantic-dimension-space-padding-small);
 }
 
 .more {

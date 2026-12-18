@@ -26,10 +26,13 @@ import {
 	binds,
 	canonicalJson,
 	checkParams,
+	handedOut,
 	identityKey,
 	invalid,
+	keptError,
 	principalJson,
 	principalKey,
+	stackless,
 } from "../data/internal.ts";
 import type { TransactionCancelled } from "../documents/internal.ts";
 import type { JsonValue } from "../json.ts";
@@ -781,7 +784,8 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			given.add(plugin.name);
 			const error = twice ? loadedTwice(plugin.name) : this.#stageInto(staged, plugin);
 			if (error === undefined) loaded.set(plugin.name, plugin.facet);
-			else failed.push({ plugin: plugin.name, error });
+			// The report is the app's to keep: an inert copy (a setup's error keeps its rejected facet's code).
+			else failed.push({ plugin: plugin.name, error: keptError(error) });
 		}
 		this.#types = staged.types;
 		// The publication: the types and registries served, the facets' contributions and the first composition of
@@ -924,7 +928,8 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 				for (const [name, error] of kept) failed.set(name, error);
 				continue;
 			}
-			const failures = [...failed].map(([plugin, error]) => ({ plugin, error }));
+			// The report is the app's to keep: inert copies (a setup's error keeps its rejected facet's code).
+			const failures = [...failed].map(([plugin, error]) => ({ plugin, error: keptError(error) }));
 			return { ...pass.plan, failed: [...twice, ...failures] };
 		}
 	}
@@ -1034,10 +1039,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	/**
 	 * The commit (slice 7b §3), one batch: the served types become the staged ones (an unchanged plugin's stay as
 	 * they were), the removed plugins' registry providers go and the reloaded ones' are replaced, their facet
-	 * contributions replaced by plugin, every changed registry composed once; a removed type's presence list goes.
-	 * Then each object takes its fate (`#startFates`), host-lifetime objects of new types start, and the publication
-	 * wakes the requests waiting for the names the reload serves. Every step after the batch is contained per item
-	 * (`#containedStep`): the commit stands, so a reload never rejects halfway after it.
+	 * contributions replaced by plugin, every changed served registry composed once; a removed type's presence list
+	 * goes. Then each object takes its fate (`#startFates`), host-lifetime objects of new types start, and the
+	 * publication wakes the requests waiting for the names the reload serves. Every step after the batch is contained
+	 * per item (`#containedStep`): the commit stands, so a reload never rejects halfway after it.
 	 */
 	#commit(plan: ReloadPlan<P>, context: Context): readonly StartedFate[] {
 		const { staged, changed, removed } = plan;
@@ -1337,8 +1342,9 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		const key = canonicalJson(revocation, context);
 		const revoked = (principal: Principal): boolean =>
 			!this.#isOwn(principal, context) && this.#revocationKeys.revokes(principal, key, context);
+		// Made where something ends, for whoever still waits on it: no stack, inert as it is (an end copies nothing).
 		const error = (label: string): ChordError =>
-			new ChordError({ code: "forbidden", reason: "revoked", message: `${label}: revoked` });
+			stackless({ code: "forbidden", reason: "revoked", message: `${label}: revoked` });
 		for (const object of [...this.#objects.values()]) {
 			if (object.principal === undefined || !revoked(object.principal)) continue;
 			object.end(error(object.label));
@@ -1632,8 +1638,13 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		this.#references.get(object.served.contract.name)?.remove(holders, context);
 	}
 
-	/** Reports a background failure to `onError`; a throwing `onError` has nowhere left to report to. */
+	/**
+	 * Reports a background failure to `onError`, its error's stack (and its causes') made text first: an app may keep
+	 * what it is told (a log, a queue), and the frames would keep the code that ran when it was raised. A throwing
+	 * `onError` has nowhere left to report to.
+	 */
 	report(error: HostError): void {
+		handedOut(reportedError(error));
 		try {
 			this.#onError(error);
 		} catch {
@@ -1800,14 +1811,19 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	}
 
 	/**
-	 * The path a remote reference of `Type` with `params` acting as `principal` goes over now: `ref.retry()` places a
-	 * reference failed for a part past the limits anew (a route may have forgotten its old path). Throws as
-	 * `Destination.reference` does, and `unavailable` for a type placed here now.
+	 * Where a remote reference of `Type` with `params` acting as `principal` goes now, its path and the address its
+	 * holds name, both from one placement: `ref.retry()` places a reference failed for a part past the limits anew
+	 * with its own contract (a route may have forgotten its old path, its `hostAddress` may compute another address).
+	 * Throws as `Destination.reference` does, and `unavailable` for a type placed here now.
 	 */
-	pathOf(Type: Contract, params: ParamsOf<Contract>, principal: Principal | undefined): Path {
+	placementOf(
+		Type: Contract,
+		params: ParamsOf<Contract>,
+		principal: Principal | undefined,
+	): Extract<Placed, { readonly kind: "path" }> {
 		// A retry has no context of its own: its admission checks count on none.
 		const placed = this.#destination.reference(Type, params, principal, BACKGROUND_CONTEXT);
-		if (placed.kind === "path") return placed.path;
+		if (placed.kind === "path") return placed;
 		throw new ChordError({ code: "unavailable", message: `${Type.name} is placed here now` });
 	}
 
@@ -2046,20 +2062,11 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		const identity = this.#identity(served, params, principal, context);
 		let object = this.#objects.get(identity);
 		if (object === undefined) {
-			// Shared by every getter: one getter's cancellation does not cancel it.
+			// Shared by every getter: one getter's cancellation does not cancel it (its context drops the signal, and keeps
+			// the rest of the creator's only for its first activation: `CreatorContext`).
 			const owner = served.kind === "local" ? undefined : principal;
 			const created = dependent?.activationChain() ?? chain;
-			object = new ChordObject(
-				this,
-				served,
-				checked,
-				owner,
-				key,
-				identity,
-				trigger,
-				withoutAbortSignal(context),
-				created,
-			);
+			object = new ChordObject(this, served, checked, owner, key, identity, trigger, context, created);
 			this.#objects.set(identity, object);
 			try {
 				if (!this.backoff.waiting(identity)) object.attempt();
@@ -2241,11 +2248,33 @@ function reloadAborted(): ChordError {
 
 /** The error of a plugin name given twice: the second is refused. */
 function loadedTwice(name: string): Error {
-	return new Error(`plugin "${name}" is loaded twice`);
+	// Kept in a report the app may keep: an inert copy (its frames would be the staging's, and keep the facets given).
+	return keptError(new Error(`plugin "${name}" is loaded twice`));
 }
 
 /** Whether registry provider `served` serves readers of `version`: its own, or an older one its `accepts` maps back. */
 function registryServes(served: StagedRegistry, version: number): boolean {
 	const provided = served.registry.version;
 	return provided === version || (provided > version && served.provider.accepts?.[version]?.value !== undefined);
+}
+
+/** The error a report carries (a failure's cause's), `undefined` for a report of a state with none. */
+function reportedError(error: HostError): unknown {
+	switch (error.kind) {
+		case "activation_failed":
+		case "object_failed":
+			return error.failure.error;
+		case "registry_conflict":
+		case "contribution_refused":
+		case "registry_undeclared":
+		case "close_timeout":
+		case "drain_timeout":
+		case "link_closed":
+		case "job_interrupted":
+		case "job_dropped":
+		case "parked_long":
+			return undefined;
+		default:
+			return error.error;
+	}
 }

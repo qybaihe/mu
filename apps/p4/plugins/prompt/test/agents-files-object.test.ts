@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	followMembers,
 	type Host,
 	type KindName,
 	type P4Principal,
@@ -35,7 +36,8 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { type AgentsFilesFound, AgentsFilesList } from "../agents-files-list.ts";
+import { eventually } from "../../../test/until.ts";
+import { AgentsFilesList, type FileRow } from "../agents-files-list.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 
 /** One case's world: the server, the project, This device, the owner and the folders. */
@@ -62,8 +64,8 @@ beforeEach(async () => {
 	home = process.env.HOME;
 	// The server's machine's global file is found through Node's home folder, which reads `HOME`.
 	process.env.HOME = join(folder, "home");
-	await mkdir(join(folder, "home/.pi/p4"), { recursive: true });
-	await writeFile(join(folder, "home/.pi/p4/AGENTS.md"), "Answer briefly.");
+	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
+	await writeFile(join(folder, "home/.config/pi/AGENTS.md"), "Answer briefly.");
 	const work = join(folder, "work");
 	await mkdir(work);
 	await writeFile(join(work, "AGENTS.md"), "Use npm.");
@@ -105,27 +107,27 @@ function held(
 /** Waits until the list is found and `done` takes its files; those files. */
 async function listed(ref: Reference<typeof AgentsFilesList>, done: (files: Listed) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	const found = (await until(
-		ref.files,
-		(value) => value.kind === "found" && done(filesOf(value)),
-		within(what, context),
-	)) as Extract<AgentsFilesFound, { kind: "found" }>;
-	return filesOf(found);
+	followMembers(ref, ["files"]);
+	return eventually(() => {
+		const files = ref.status.value === "found" ? filesOf(ref.files.value.rows) : undefined;
+		if (files === undefined || !done(files)) throw new Error(`not yet: ${what}`);
+		return files;
+	});
 }
 
 /**
  * A found list's files in the case's folder as `[path, switch]`. The walk from `/` also finds a file in a folder above
  * it, outside the case (`~/AGENTS.md` when the temporary folder is under the home).
  */
-function filesOf(found: Extract<AgentsFilesFound, { kind: "found" }>): Listed {
-	return found.files
+function filesOf(files: readonly FileRow[]): Listed {
+	return files
 		.filter((file) => file.path.startsWith(`${w!.folder}${sep}`))
 		.map((file) => [file.path, file.source] as const);
 }
 
 /** The server's global file's full path. */
 function global(): string {
-	return join(w!.folder, "home/.pi/p4/AGENTS.md");
+	return join(w!.folder, "home/.config/pi/AGENTS.md");
 }
 
 /** Whether `files` lists `path`. */

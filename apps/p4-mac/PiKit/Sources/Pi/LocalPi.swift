@@ -1,81 +1,101 @@
-// The model that gets this Mac's Pi running (ERNDL-1198, part A): it runs the effects of the start's table
-// (LocalPiState.swift) and tells their results as its events. One per Pi the app shows, made with the app: the windows
-// showing that Pi share it, and their covers show its state while they wait for the Pi (WindowCover.swift).
+// The model that gets one Pi of this Mac running: it runs the effects of the start's table (LocalPiState.swift) and
+// tells their results as its events. One per Pi of This Mac, the app's starts (LocalPis.swift) making each when first
+// needed: the windows showing the Pi share it, their covers showing its state while they wait for the Pi
+// (WindowCover.swift); the directory of Pis refreshes once it started (PiDirectory.swift).
 //
 // The effects:
 // - `ask`: the Pi's command channel (CommandChannel.swift): only a running Pi is used as it is;
-// - `copy`: `copyRuntime` of the bundle's payload into the runtime root, off the main actor (decision 3, owner
-//   2026-12-09: a start runs the copy of the app's own payload; `Current`, backups and pruning are the updater's,
-//   ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift, decision 2: about a second,
-//   measured);
+// - `copy`: the copy of the bundle's payload in the runtime root, made once per run and shared with the p4 that lists
+//   this Mac's Pis (RuntimeCopies.swift: a start runs the copy of the app's own payload; `Current`, backups and pruning
+//   are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about a
+//   second, measured);
 // - `warm`: the copy's `node --version`;
-// - `start`: the copy's `p4 start` in that environment, from the home folder; the default Pi without `--dir`, as a
-//   person's `p4` starts it (ERNDL-1538 may lay its files out apart from a `--dir` Pi's), a chosen data directory with
-//   it, as given. Its standard output carries an owner link: never read. A failure shows p4's last line, and the log
-//   it names (`… see <path>`): the app hardcodes no path of the Pi's files.
+// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
+//   home folder as `HOME` (P4Command.swift's `p4Environment`), from the home folder, as a person's `pi-roam` starts it.
+//   Its standard output carries an owner link: never read. A failure shows p4's last line, and the log it names (`… see
+//   <path>`): the app hardcodes no path of the Pi's files;
+// - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
+//   the Pi off or answers Stop to the question whether to keep the Pis running (LocalPis.swift); `stop()` returns once
+//   it ended, for the quit that waits for it.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 
 import Foundation
 import OSLog
 
-/// The app's start of the Pi it shows.
+/// The app's start of one Pi of this Mac.
 @MainActor
 @Observable
-public final class LocalPi {
+final class LocalPi {
+	/// The Pi's name, as p4 names it (`default` for the default Pi).
+	@ObservationIgnored let name: String
 	/// The start's table.
 	private(set) var machine: LocalPiMachine
 
 	/// Where the start is.
 	var state: LocalPiState { machine.state }
 
-	@ObservationIgnored private let choice: PiChoice
-	@ObservationIgnored private let channel: CommandChannel
-	/// Where the runtime's copies live.
-	@ObservationIgnored private let root: URL
+	/// The Pi's command channel; the default Pi's is the one the Radius source asks too (the same Pi by construction).
+	@ObservationIgnored let channel: CommandChannel
+	/// The runtime's copies, which the p4 that lists this Mac's Pis shares.
+	@ObservationIgnored private let copies: RuntimeCopies
 	@ObservationIgnored private let environment: @Sendable () async -> [String: String]
-	/// How long `p4 start` may take.
+	/// How long `pi-roam start` may take.
 	@ObservationIgnored private let startDeadline: Duration
+	/// The stop under way, if any: `stop()` waits for it.
+	@ObservationIgnored private var stopping: Task<Void, Never>?
 	/// Who follows the state, in the order they began.
 	@ObservationIgnored private var followers: [(id: UUID, handler: @MainActor (LocalPiState) -> Void)] = []
 
 	/// How long the copy's first `node --version` may take: 1.6 s on a new copy, 0.03 s after.
 	static let warmDeadline = Duration.seconds(30)
 
-	/// How long `p4 start` may take by default: p4 gives its server 30 s itself.
+	/// How long `pi-roam start` may take by default: p4 gives its server 30 s itself.
 	static let defaultStartDeadline = Duration.seconds(60)
 
-	/// The start of the Pi `choice` names (its data directory `dataDirectory`), from the bundle's payload `payload`
-	/// (nil: none), its copies in `root`; `p4 start` runs in what `environment` gives, at most `startDeadline`.
+	/// How long `pi-roam stop` may take: p4 gives the server 10 s, kills what is left and waits for it again.
+	static let stopDeadline = Duration.seconds(30)
+
+	/// The start of the Pi `name` (the default Pi's unless given), its data directory `dataDirectory`.
+	///
+	/// From the bundle's payload `payload` (nil: none), its copies `copies`; `pi-roam start` runs in what `environment`
+	/// gives, at most `startDeadline`.
 	init(
-		choice: PiChoice, dataDirectory: URL, payload: URL?, root: URL,
+		name: String = Pi.defaultName, dataDirectory: URL, payload: URL?, copies: RuntimeCopies,
 		startDeadline: Duration = LocalPi.defaultStartDeadline,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
-		self.choice = choice
+		self.name = name
 		channel = CommandChannel(dataDirectory: piDataDirectory(dataDirectory))
-		self.root = root
+		self.copies = copies
 		self.startDeadline = startDeadline
 		self.environment = environment
 		machine = LocalPiMachine(payload: payload)
 	}
 
-	/// The start of the Pi the app shows, from this app's bundle, its copies in
-	/// `~/Library/Application Support/Pi/Runtime/` (ERNDL-1375, decision 3).
-	public static func forApp() -> LocalPi {
-		let runtime = Bundle.main.resourceURL?.appending(path: "runtime", directoryHint: .isDirectory)
-		let payload = runtime.flatMap {
-			FileManager.default.fileExists(atPath: $0.appending(path: "MANIFEST").path(percentEncoded: false))
-				? $0 : nil
-		}
-		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-		return LocalPi(
-			choice: PiWindowModel.choice, dataDirectory: PiWindowModel.dataDirectory, payload: payload,
-			root: support.appending(path: "Pi/Runtime", directoryHint: .isDirectory))
+	/// Whether the app can start the Pi: it carries a runtime (a Debug build does not).
+	var canStart: Bool { machine.payload != nil }
+
+	/// A start, unless a start or a stop runs: at the app's launch, and at the person's pick of the Pi in a menu, its
+	/// switch, Start Pi or Try Again.
+	func startAsked() {
+		apply(.startAsked)
 	}
 
-	/// A start, unless one runs: at the app's launch, and at the person's Start Pi or Try Again.
-	public func startAsked() {
-		apply(.startAsked)
+	/// The app launched with the Pi left switched off: it is not started, and its cover offers Start Pi.
+	func leftOff() {
+		apply(.leftOff)
+	}
+
+	/// A stop, unless a start or a stop runs: the person's switch.
+	func stopAsked() {
+		apply(.stopAsked)
+	}
+
+	/// A stop, unless a start runs: the person's Stop answer; returns once the stop under way, this one or an earlier
+	/// one, ended.
+	func stop() async {
+		apply(.stopAsked)
+		await stopping?.value
 	}
 
 	/// Calls `handler` at each change of state, on the main actor as it happens, after the followers before it, until
@@ -97,7 +117,9 @@ public final class LocalPi {
 		let effects = next.take(event)
 		machine = next
 		if state != before {
-			Logger.localPi.info("local Pi: \(self.state.description, privacy: .public)")
+			// The state first: AppTests' LaunchTests reads each by its line's start.
+			Logger.localPi.info(
+				"local Pi: \(self.state.description, privacy: .public) (\(self.name, privacy: .public))")
 			for follower in followers { follower.handler(state) }
 		}
 		for effect in effects { run(effect) }
@@ -108,18 +130,17 @@ public final class LocalPi {
 		case .ask:
 			let channel = channel
 			Task {
-				// Only a running Pi is used as it is. Anything else is `p4 start`'s: it waits for a Pi that is starting
-				// (its server, or its supervisor between two starts) and names one that does not answer, or a directory
-				// that is not the owner's.
+				// Only a running Pi is used as it is. Anything else is `pi-roam start`'s: it waits for a Pi that is
+				// starting (its server, or its supervisor between two starts) and names one that does not answer, or a
+				// directory that is not the owner's.
 				apply(.asked(answered: (try? await channel.origin()) != nil))
 			}
 		case .copy(let payload):
-			let root = root
 			let environment = environment
 			Task {
 				async let read = environment()
 				do {
-					let copy = try await Self.copy(payload, into: root)
+					let copy = try await copies.copy(of: payload)
 					apply(.copied(copy, environment: await read))
 				} catch {
 					Logger.localPi.error(
@@ -136,16 +157,17 @@ public final class LocalPi {
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
-			let arguments = Self.startArguments(copy, choice)
+			let arguments = Self.arguments(copy, name, "start")
 			let startDeadline = startDeadline
 			Task {
 				let outcome: ChildOutcome
 				do {
 					outcome = try await ChildProcess.run(
-						copy.node, arguments, environment: environment, directory: .homeDirectory,
+						copy.node, arguments, environment: p4Environment(environment), directory: .homeDirectory,
 						deadline: startDeadline)
 				} catch {
-					Logger.localPi.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
+					Logger.localPi.error(
+						"local Pi: pi-roam did not start: \(String(describing: error), privacy: .public)")
 					return apply(.failed(.notSpawned))
 				}
 				switch outcome.end {
@@ -156,27 +178,43 @@ public final class LocalPi {
 				case .exited, .signalled:
 					let line = outcome.lastErrorLine
 					Logger.localPi.error(
-						"local Pi: p4 start ended \(String(describing: outcome.end), privacy: .public)")
+						"local Pi: pi-roam start ended \(String(describing: outcome.end), privacy: .public)")
 					apply(.failed(.p4(line: line, log: line.flatMap(Self.logNamed(in:)))))
 				}
+			}
+		case .stop(let payload):
+			stopping = Task {
+				await runStop(payload)
+				stopping = nil
+				apply(.stopEnded)
 			}
 		}
 	}
 
-	/// `copyRuntime` of `payload` into `root`, off the main actor (`@concurrent`): it takes the lock, clones and hashes
-	/// every file, blocking its thread.
-	@concurrent private static func copy(_ payload: URL, into root: URL) async throws -> RuntimeCopy {
-		try copyRuntime(from: payload, into: root)
+	/// Runs the copy's `pi-roam stop`, at most `stopDeadline`; returns once it ended, also when it failed (logged).
+	private func runStop(_ payload: URL) async {
+		let name = name
+		do {
+			let copy = try await copies.copy(of: payload)
+			let outcome = try await ChildProcess.run(
+				copy.node, Self.arguments(copy, name, "stop"),
+				environment: p4Environment(ProcessInfo.processInfo.environment), directory: .homeDirectory,
+				deadline: Self.stopDeadline)
+			Logger.localPi.info(
+				"local Pi \(name, privacy: .public): pi-roam stop ended \(String(describing: outcome.end), privacy: .public)"
+			)
+		} catch {
+			let why = String(describing: error)
+			Logger.localPi.error(
+				"local Pi \(name, privacy: .public): pi-roam stop did not run: \(why, privacy: .public)")
+		}
 	}
 
-	/// The arguments of `p4 start`: the copy's p4, the command, and the Pi as `choice` names it, its directory as given
-	/// (p4 resolves it as `p4 --dir` does).
-	nonisolated static func startArguments(_ copy: RuntimeCopy, _ choice: PiChoice) -> [String] {
-		let command = [copy.p4.path(percentEncoded: false), "start"]
-		switch choice {
-		case .defaultPi: return command
-		case .directory(let directory): return command + ["--dir", directory.path(percentEncoded: false)]
-		}
+	/// The arguments of the copy's p4 running `command` on the Pi `name`: plain for the default Pi, as a person's
+	/// `pi-roam` runs it; with `--pi <name>` for another.
+	nonisolated static func arguments(_ copy: RuntimeCopy, _ name: String, _ command: String) -> [String] {
+		let pi = name == Pi.defaultName ? [] : ["--pi", name]
+		return [copy.p4.path(percentEncoded: false)] + pi + [command]
 	}
 
 	/// The log a line of p4's names: an absolute path after its last `; see` and the space after it.

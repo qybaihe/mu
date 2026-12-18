@@ -1,24 +1,26 @@
-// What the Pi adds on sign-in: the linked model provider and the MCP server. Only the owner turns either switch.
+// What the Pi adds on sign-in: Radius's models and the MCP server. Only the owner turns either switch, and neither one a
+// lock from the config files fixes (`fixed`).
 
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { Managed } from "./account-settings.tsx";
+import type { AccountSwitch } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The two independent switches in Global → Radius. */
 export function AccountSwitches({
-	held,
 	manage,
 	owner,
+	fixed,
 }: {
-	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly owner: boolean;
+	readonly fixed: (field: AccountSwitch) => boolean;
 }) {
 	const { t } = useMessages(messages);
 	const models = useWatch(manage.models);
 	const tools = useWatch(manage.tools);
-	const setModels = useAction(held);
-	const setTools = useAction(held);
+	const setModels = useAction(manage);
+	const setTools = useAction(manage);
 	if (models === undefined || tools === undefined) return null;
 	return (
 		<>
@@ -30,7 +32,9 @@ export function AccountSwitches({
 					description={t("modelsHint")}
 					disabled={setModels.pending}
 					label={t("modelsSwitch")}
-					onChange={owner ? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx)) : undefined}
+					onChange={
+						owner && !fixed("models") ? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx)) : undefined
+					}
 				/>
 				<SwitchRow
 					checked={tools}
@@ -38,7 +42,9 @@ export function AccountSwitches({
 					description={t("toolsHint")}
 					disabled={setTools.pending}
 					label={t("toolsSwitch")}
-					onChange={owner ? (on) => setTools.run((ctx) => manage.setTools({ on }, ctx)) : undefined}
+					onChange={
+						owner && !fixed("tools") ? (on) => setTools.run((ctx) => manage.setTools({ on }, ctx)) : undefined
+					}
 				/>
 			</RowList>
 			<ErrorLine text={setModels.error} />

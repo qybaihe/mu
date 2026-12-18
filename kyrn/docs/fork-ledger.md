@@ -115,7 +115,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `packages/ai/src/utils/oauth-page.ts`
   - `packages/ai/src/index.ts`
 - **Why**: The page a browser sign-in ends on (ChatGPT, Claude, OpenRouter, Radius) shows mu's tile and glyph, also as the tab icon, white in light mode and black in dark mode, headed "Signed in" or "Sign-in did not complete". pi-ai's index exports `oauthSuccessHtml` and `oauthErrorHtml`, so mu's Google sign-ins render the same page.
-- **In a merge**: Keep mu's `renderPage()` and `MU_MARK_SVG`, and take upstream's changes to the messages the flows pass in. If upstream moves the file, move mu's page with it and point the export in `src/index.ts` at the new place.
+- **In a merge**: Keep mu's colours in `OAUTH_PAGE_STYLE`, `MU_MARK_SVG` and `MU_FAVICON` in `oauthPageHtml()`, the "Signed in" and "Sign-in did not complete" headings in `oauthSuccessHtml()` and `oauthErrorHtml()`, and take upstream's changes to the messages the flows pass in. Keep upstream's `oauthPageHtml()` and `OAUTH_PAGE_STYLE` exports. If upstream moves the file, move mu's page with it and point the export in `src/index.ts` at the new place.
 - **Tests**
   - `packages/ai/test/oauth-page.test.ts`
   - `packages/ai/test/oauth-callback-server.test.ts`
@@ -407,7 +407,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `scripts/check-pinned-deps.mjs`
   - `scripts/check-ts-relative-imports.mjs`
 - **Why**: The desktop app in `desktop/` keeps its own dependency rules, lockfile and TypeScript setup, with `.js` import specifiers, so the pinned-deps and relative-import checks skip it. Agent worktrees under `.claude` hold a second root configuration, which stops biome from running at all, and a second source tree, so biome and both checks skip `.claude`.
-- **In a merge**: Keep `!!.claude` in biome's `files.includes`, and `.claude` in `ignoredDirectories` and `desktop` in `ignoredPaths` in both scripts.
+- **In a merge**: Keep `!!.claude` in biome's `files.includes`, `.claude` in `ignoredDirectories` and `desktop` in `ignoredPaths` in `check-pinned-deps.mjs`, and `.claude/` and `desktop/` in `ignoredPrefixes` in `check-ts-relative-imports.mjs` (upstream lists candidates with `git ls-files`, which does not skip tracked `desktop/` files).
 
 ### M39 The docs reference pages come from the judgment layer's manifest
 
@@ -445,7 +445,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/build-binaries.yml`
   - `.github/workflows/nix.yml`
   - `.github/workflows/p2-mac-nightly.yml`
-  - `.github/workflows/p4-mac.yml`
+  - `.github/workflows/p4-build.yml`
   - `.github/workflows/p4-mac-build.yml`
   - `.github/workflows/p4-mac-ci.yml`
   - `.github/workflows/p4-mac-release.yml`
@@ -453,7 +453,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/preview-packages.yml`
   - `.github/workflows/publish-model-catalog.yml`
 - **Why**: They build and publish pi's releases: its binaries, Nix package, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
-- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as `p4-mac.yml`) is removed with `git rm` too.
+- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as `p4-build.yml`, which replaced `p4-mac.yml` for the p4 Mac CI and release callers) is removed with `git rm` too.
 
 ### M43 mu's CI and release workflows
 
@@ -567,15 +567,12 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Why**: Upstream's `28e57fcbe` (ERNDL-1297) counts statement compiles with `DatabaseSync.setAuthorizer`, assuming the authorizer fires only when a statement is prepared. Node 24.22 bundles SQLite 3.54.1, which adds `setAuthorizer` and also re-prepares a cached `SELECT ... WHERE col = ? ORDER BY ...` on a non-unique index inside `sqlite3_step()`, firing the authorizer on every run even with zero `prepare()` calls. That makes the D83 compile-count tests fail on Node 24.22 although `NodeSqliteExecutor` caches the statement. `compileCounting()` prepares `SELECT`s with `= +?` (the same unary-plus rule as `BOUND_LIMIT`), which produces the identical plan without re-preparing, so the authorizer counts only real compiles.
 - **In a merge**: Keep the `database.prepare` wrapper in `compileCounting()`. Reverting `BOUND_LIMIT` to `LIMIT ?` must still fail these tests. Drop this entry once upstream's helper handles SQLite 3.54.1.
 
-### M53 ws is pinned at 8.23.1 until upstream raises it
+### M53 ws is pinned at 8.23.2 until upstream raises miniflare's pin
 
 - **Files**
   - `package.json`
-  - `apps/p2/package.json`
-  - `apps/p4/package.json`
-  - `packages/chord/package.json`
-- **Why**: `ws` before 8.23.0 has GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded automatic pong responses), which `scripts/npm-audit.mjs` fails on. Upstream 1.8.0 raised `cross-spawn` and `minimatch` but still pins `ws` at 8.21.0 in p2 and p4. The root `overrides` pin `ws` at 8.23.1 (which also covers transitive pins such as `miniflare`'s), and the workspace manifests that pin `ws` exactly name 8.23.1 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it.
-- **In a merge**: Take whichever side has the newer `ws` version, keeping the root override and the workspace pins in agreement. Once upstream pins `ws` at 8.23.1 or newer everywhere, drop the override and retire this entry.
+- **Why**: `ws` before 8.23.0 has GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded automatic pong responses), which `scripts/npm-audit.mjs` fails on. Upstream now pins `ws` at 8.23.2 in p2, p4 and chord, so those workspace manifests match upstream; `miniflare` still pins `ws` at `8.23.1` exactly, which resolves the root `node_modules/ws` to 8.23.1 without an override. The root `overrides` pin `ws` at 8.23.2 so every resolved copy is 8.23.2.
+- **In a merge**: Take whichever side has the newer `ws` version; if a workspace's exact direct pin still needs the bump, keep it in agreement with the override and listed here. Once every resolved `ws` (including `miniflare`'s transitive pin) is at that version or newer without the override, drop the override and retire this entry.
 
 ### M54 The root vitest run includes mu's judgment layer
 
@@ -583,6 +580,26 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `vitest.config.ts`
 - **Why**: Upstream replaced `npm test` (`npm run test --workspace packages --if-present`) with `scripts/test-all.mjs`, which runs the projects listed in `vitest.config.ts`. Without `packages/kyrn-judge` there, `npm test`, `./test.sh` and CI's `harness` job would skip mu's judgment-layer tests. `scripts/test-suite.sh other` picks up every project outside coding-agent, durable and chord, so it runs `@kyrn/judge` too once listed.
 - **In a merge**: Keep `"packages/kyrn-judge"` in `projects`.
+
+### M55 semver is pinned at 7.8.6 until upstream raises it
+
+- **Files**
+  - `package.json`
+  - `apps/p4/package.json`
+  - `packages/coding-agent/package.json`
+- **Why**: `semver >=7.0.0 <7.8.6` has GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), which `scripts/npm-audit.mjs` fails on. Upstream still pins `semver` at `7.8.5` in coding-agent and p4. The root `overrides` pin `semver` at 7.8.6, and both workspace manifests name 7.8.6 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it, and `packages/coding-agent/install-lock/package-lock.json` checks coding-agent's exact pin against its resolved version.
+- **In a merge**: Take whichever side has the newer `semver` version, keeping the root override and both workspace pins in agreement, then refresh both lockfiles (M47). Once upstream pins `semver` at 7.8.6 or newer in both workspaces and transitive ranges resolve to it, drop the override and retire this entry.
+
+### M56 Under another name, the User-Agent's client token is <app>-agent
+
+- **Files**
+  - `packages/coding-agent/src/core/client-identity.ts`
+  - `packages/coding-agent/src/utils/pi-user-agent.ts`
+- **Why**: Upstream appends `client: "pi-coding-agent"` to the `User-Agent` of provider requests (`getClientIdentity()`) and of pi's own requests (`getPiUserAgent()`). When `APP_NAME` is not `"pi"` (mu's launcher sets `piConfig.name` to `"mu"`), both send `<app>-agent` (`mu-agent`) instead of `pi-coding-agent`. mu's judge classifier and LLM calls (`packages/kyrn-judge/src/extension/runtime.ts`) pass `identity: { client: "mu-agent" }` too. Under the name pi, nothing changes.
+- **In a merge**: Keep the `APP_NAME === "pi" ? "pi-coding-agent" : `${APP_NAME}-agent`` client token in both `getClientIdentity()` and `getPiUserAgent()`.
+- **Tests**
+  - `packages/coding-agent/test/client-identity-mu.test.ts`
+  - `packages/kyrn-judge/test/classifier-provider.test.ts`
 
 ## Retired
 

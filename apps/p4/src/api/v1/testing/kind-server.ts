@@ -1,11 +1,6 @@
-// A kind's tests' server (`/v1/testing`'s `kindServer`; testing.md, "What runs where: the tiers"): the kind's server facet
-// beside the things plugin's on a test host (`thingsHost`: a SQLite store, counted work), the places test plugin's
-// (`Place`: the workspaces a case makes) and the facets the kind needs beside it, with what
-// a kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the
-// kind, ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the
-// kind's facet, and the kind's harness part (its worker facet, built as a session's worker builds it) given real
-// references held as the session's worker: its things, and the session's `Workspace` (this tier serves no agent thing:
-// a part reading `agent` is tested with `testHarness`).
+// A kind's tests' server (`/v1/testing`'s `kindServer`; testing.md, "What runs where: the tiers").
+// The kind's harness part gets real references held as the session's worker, but this tier serves no agent thing: a
+// part reading `agent` is tested with `testHarness`.
 
 import assert from "node:assert/strict";
 import type { TestedPlugin } from "@earendil-works/chord/plugins";
@@ -48,7 +43,7 @@ import { Place } from "./places/contract.ts";
 import placesServer from "./places/server.ts";
 import { ids } from "./test-ids.ts";
 import { testPlugin } from "./test-server.ts";
-import { type Recording, type ThingsHost, thingsHost } from "./things-host.ts";
+import { type Recording, type ThingsHost, type ThingsHostOptions, thingsHost } from "./things-host.ts";
 import { type TestThings, thingsStore } from "./things-store.ts";
 
 /** The places test plugin, loaded as a module: `workspace` makes its places. */
@@ -147,7 +142,8 @@ export function kindServer<K extends ThingKind>(
 
 /**
  * `kindServer` for the built-ins' helpers (not `/v1/testing`'s): its host's telemetry `recorded` (counted work) or
- * `none` (a bench's memory and timing passes: `count` then throws), and the whole test host (its stored rows read).
+ * `none` (a bench's memory and timing passes: `count` then throws), and the whole test host (its stored rows read);
+ * with `admin`, a real config reader of the host's own `pi.json` and that device policy folder.
  */
 export async function kindServerOn<K extends ThingKind>(
 	plugin: KindPlugin,
@@ -155,8 +151,10 @@ export async function kindServerOn<K extends ThingKind>(
 	context: Context,
 	beside: readonly PluginFacet<P4Principal>[],
 	recording: Recording,
+	{ admin }: Pick<ThingsHostOptions, "admin"> = {},
 ): Promise<KindServer<K> & { readonly world: ThingsHost }> {
-	const w = await thingsHost(context, [PLACES, ...beside, { name: plugin.name, facet: plugin.server }], { recording });
+	const facets = [PLACES, ...beside, { name: plugin.name, facet: plugin.server }];
+	const w = await thingsHost(context, facets, { recording, ...(admin === undefined ? {} : { admin }) });
 	const { host } = w;
 	// A start that fails leaves nothing behind: the host closed again.
 	const things = await thingsStore(host, context).catch(async (error: unknown) => {
@@ -239,7 +237,8 @@ export async function kindServerOn<K extends ThingKind>(
 						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
 						held.push({
-							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
+							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a
+							// generic `K`.
 							thing: thing as IdOfEither<K>,
 							workspace,
 							depth,
@@ -250,7 +249,8 @@ export async function kindServerOn<K extends ThingKind>(
 						});
 					}
 					const objects = await workerObjects(workspace, ctx);
-					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
+					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves
+					// has a part).
 					return fn(entry.part!(held as unknown as readonly HeldThing[], objects), ctx, held);
 				},
 				context,
@@ -329,7 +329,10 @@ export async function refused(promise: Promise<unknown>, code = "forbidden", key
 	});
 }
 
-/** A refusal's message key: its details are the refusal's own, `{ message }` as the plugin built it (a message as data). */
+/**
+ * A refusal's message key: its details are the refusal's own, `{ message }` as the plugin built it (a message as
+ * data).
+ */
 export function messageKey(error: ChordError): string | undefined {
 	return (error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key;
 }

@@ -1,21 +1,9 @@
-// What a session's agent gets from what it holds and the kinds' tools (target §6; decisions 135, 142): one Durable
-// registry, one `Models` and the execution environments, kept in step with the holding (`HeldThings`: the held things
-// and the session's objects), the shaping kinds' parts on this worker (`ThingHarnessParts`), the interface-wide parts
-// (`InterfaceHarnessParts`), the acting kinds' tools (`KindTools`) and the always-installed extensions
-// (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
-// `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
-// the session's objects, each plugin's interface-wide part with the things the holding lists at its slot
-// (`<interface>@<plugin>`: those implementing its interface, whatever their kind, at the binding selected for the
-// part; also none); a kind with tools gets them built once per declaration and objects, renamed under its agent form
-// (`agentTool`). Each slot's extension is installed under its kind's name or its slot (`installs.ts`: one owner per
-// name and per tool name, departures before arrivals, never reordered but image fitting kept last): its part's tools
-// first, then the kind's, behind code mode unless direct (`installed-tool.ts`), each name checked (`tool-names.ts`);
-// its part's hooks only while one of its things is held, its tools' hooks always; its namespace named after the kind's
-// (or interface's) agent form with the declaration's (or the part's; an interface's owner plugin's) description. A part
-// is another plugin's code: every call into it is guarded per kind. An effect runs once per kind, part function and
-// objects, after the extension that holds the part's new tasks back is installed; once it ran, those tasks are
-// installed. Providers of the installed kinds compose into a new `Models` when they change. A tool waiting for its
-// thing to be given (`SessionObjects.given`) is answered from the installed gives (`given-waits.ts`).
+// What a session's agent gets from what it holds and the kinds' tools (target §6): one Durable registry, one `Models`
+// and the execution environments, kept in step with the holding.
+// A part is another plugin's code: every call into it is guarded per kind. A kind's tools are built once per
+// declaration and objects. A part's hooks run only while one of its things is held, its tools' hooks always. An effect
+// runs once per kind, part function and objects, after the extension holding the part's new tasks back is installed;
+// once it ran, those tasks are installed.
 import {
 	agentKind,
 	agentTool,
@@ -30,7 +18,6 @@ import {
 	type ExecutionEnv,
 	type Extension,
 	type Models,
-	type PromptSection,
 	type Registry,
 } from "@earendil-works/p4/v1/worker";
 import type { Holding } from "./contract.worker.ts";
@@ -96,14 +83,15 @@ export type AgentPartsOptions = {
 	readonly readyMs: number;
 };
 
-/**
- * What one slot gives now, and what it was given from: its held things, its part and the objects (its identity), and
- * the kind's tools' declaration its extension was last built with.
- */
+/** What one slot gives now, and what it was given from. */
 type Given = {
+	/** Its held things. */
 	readonly things: readonly HeldThing[];
+	/** Its part; with `objects`, the give's identity. */
 	readonly part: KindPart | undefined;
+	/** The session's objects it was given with; with `part`, the give's identity. */
 	readonly objects: SessionObjects;
+	/** The kind's tools' declaration its extension was last built with. */
 	entry: KindToolsEntry | undefined;
 	/** The part's tools, their names checked once for the give (those failing left out). */
 	partTools: readonly HarnessTool[];
@@ -132,7 +120,11 @@ type Built = {
 	readonly tools: readonly HarnessTool[];
 	readonly hooks: Extension["hooks"];
 	readonly tasks: HarnessPart["tasks"];
-	readonly result: HarnessPart;
+	/**
+	 * Its part's prompt sections. Only these of the part's result: a build kept across a reload of the part's plugin
+	 * (nothing it is built from changed) would keep the whole result, that plugin's old code, for good.
+	 */
+	readonly prompt: HarnessPart["prompt"];
 	/** Whether a tool of it is behind code mode (its namespace groups them): found once, when the tools are built. */
 	readonly codeMode: boolean;
 };
@@ -157,14 +149,15 @@ type Effect = {
 /** What the parts were last given: the holding and the tables. */
 type Inputs = { readonly holding: Holding; readonly tables: Tables };
 
-/**
- * What one slot is to be given: its part (if any), the held things it is called with, its kind's tools (a kind's slot),
- * and the declared name its namespace and its part's code-mode tools are named after (the kind's or the interface's).
- */
+/** What one slot is to be given. */
 type Wanted = {
+	/** Its part, if any. */
 	readonly part: KindPart | undefined;
+	/** The held things its part is called with. */
 	readonly things: readonly HeldThing[];
+	/** Its kind's tools (a kind's slot). */
 	readonly entry: KindToolsEntry | undefined;
+	/** The declared name (the kind's or interface's) its namespace and its part's code-mode tools are named after. */
 	readonly name: string;
 	/** A kind's slot, or an interface's, with its owner plugin's slot (whose part's description names the namespace). */
 	readonly slot: { readonly kind: "kind" } | { readonly kind: "interface"; readonly owner: string | undefined };
@@ -173,8 +166,20 @@ type Wanted = {
 /** A kind's slot. */
 const KIND_SLOT: Wanted["slot"] = { kind: "kind" };
 
-/** A kind's tools as built for one objects value: renamed under its agent form, those failing a check left out. */
-type BuiltTools = { readonly objects: SessionObjects; readonly tools: readonly HarnessTool[] };
+/**
+ * A kind's tools as built for one objects value: renamed under its agent form, those failing a check left out; with
+ * what the build refused (each left-out name with why) and, for a declaration whose `tools` threw, the error. Kept
+ * with the build so a declaration that is active again reports as of then (`Reports`).
+ */
+type BuiltTools = {
+	readonly objects: SessionObjects;
+	readonly tools: readonly HarnessTool[];
+	readonly refused: ReadonlyMap<string, unknown>;
+	readonly failure: { readonly error: unknown } | undefined;
+};
+
+/** A contributed extension as installed (`#installedPlugin`), and the tool names it left out, each with why. */
+type InstalledPlugin = { readonly extension: Extension; readonly refused: ReadonlyMap<string, unknown> };
 
 /** No held thing (the same array for every kind not held, so it never counts as a change). */
 const NOTHING: readonly HeldThing[] = Object.freeze([]);
@@ -203,7 +208,7 @@ export class AgentParts {
 	 * check left out), by the contributed object: an unchanged contribution keeps its installed object, which `Installs`
 	 * compares by identity.
 	 */
-	readonly #installedPlugins = new WeakMap<Extension, Extension>();
+	readonly #installedPlugins = new WeakMap<Extension, InstalledPlugin>();
 	/** Each kind's tools as built for the objects last given (again for new objects or a new declaration). */
 	readonly #kindTools = new WeakMap<KindToolsEntry, BuiltTools>();
 	/** The session's objects for the holding's pair: one object per pair of references. */
@@ -299,25 +304,33 @@ export class AgentParts {
 			changes.set(name, undefined);
 			this.#reports.gone(slotKey("plugin", name));
 		}
-		for (const [name, { value }] of plugins) changes.set(name, this.#installedPlugin(value));
+		for (const [name, { value }] of plugins) {
+			const installed = this.#installedPlugin(value);
+			changes.set(name, installed.extension);
+			// A contribution new under its name (a reload, back after leaving): what it refuses is told as of now.
+			if (this.#plugins.get(name)?.value !== value)
+				this.#reports.refused(slotKey("plugin", name), "tools", installed.refused);
+		}
 		this.#plugins = plugins;
 		this.#installs.change("plugin", changes);
 		this.#installed();
 	}
 
 	/**
-	 * `extension` as the harness installs it: its tools as a part's (`installedTool`), a tool whose name is no identifier
-	 * a script calls as it is left out (reported); one object per contribution.
+	 * `extension` as the harness installs it: its tools as a part's (`installedTool`), a tool whose name is no
+	 * identifier a script calls as it is left out (kept with it, for `plugins` to report); one object per contribution.
 	 */
-	#installedPlugin(extension: Extension): Extension {
+	#installedPlugin(extension: Extension): InstalledPlugin {
 		let installed = this.#installedPlugins.get(extension);
 		if (installed === undefined) {
 			const refused = new Map<string, unknown>();
-			installed =
-				extension.tools === undefined
-					? extension
-					: { ...extension, tools: this.#named(extension.tools, { kind: "free" }, refused).map(installedTool) };
-			this.#reports.refused(slotKey("plugin", extension.name), "tools", refused);
+			installed = {
+				extension:
+					extension.tools === undefined
+						? extension
+						: { ...extension, tools: this.#named(extension.tools, { kind: "free" }, refused).map(installedTool) },
+				refused,
+			};
 			this.#installedPlugins.set(extension, installed);
 		}
 		return installed;
@@ -518,7 +531,11 @@ export class AgentParts {
 			stop: undefined,
 			readiness: undefined,
 		};
-		if (part === undefined) return given;
+		// No part, or one that throws, gives no tools of its own: none refused either.
+		if (part === undefined) {
+			this.#reports.refused(kind, "tools", NO_REFUSALS);
+			return given;
+		}
 		try {
 			const result = part(things, objects);
 			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
@@ -528,12 +545,18 @@ export class AgentParts {
 		} catch (error) {
 			// A kind's part is another plugin's code: its failure gives that slot nothing of it, the others keep theirs.
 			this.#reports.failed(kind, "part", error);
+			this.#reports.refused(kind, "tools", NO_REFUSALS);
 			given.failed = true;
 			return given;
 		}
 		const { result } = given;
 		const refused = new Map<string, unknown>();
-		given.partTools = this.#named(result.tools ?? NO_TOOLS, { kind: "under", name }, refused);
+		const naming = {
+			kind: "under" as const,
+			name,
+			...(result.ownNamespace === undefined ? {} : { own: result.ownNamespace }),
+		};
+		given.partTools = this.#named(result.tools ?? NO_TOOLS, naming, refused);
 		this.#reports.refused(kind, "tools", refused);
 		const effect = this.#running.get(kind);
 		const fresh = effect?.part !== part || effect.objects !== objects;
@@ -546,17 +569,22 @@ export class AgentParts {
 
 	/**
 	 * Builds `given`'s extension (and its `full` one while an effect holds tasks back), keeping the object it has when
-	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only while
-	 * a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give (`fresh`
-	 * false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace looked at
-	 * again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part threw and
-	 * that has no tools of its kind keeps nothing. Whether its extension changed.
+	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only
+	 * while a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give
+	 * (`fresh` false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace
+	 * looked at again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part
+	 * threw and that has no tools of its kind keeps nothing. Whether its extension changed.
 	 */
 	#extend(kind: string, given: Given, wanted: Wanted, next: ReadonlyMap<string, Given>, fresh: boolean): boolean {
 		const before = given.extension;
 		const { entry } = wanted;
 		const declared = given.entry !== entry;
 		given.entry = entry;
+		// The kind's tools' declaration gone: nothing of it refused or failing any more.
+		if (declared && entry === undefined) {
+			this.#reports.refused(kind, "kind tools", NO_REFUSALS);
+			this.#reports.worked(kind, "kind tools");
+		}
 		if (!fresh && !declared && wanted.slot.kind === "kind") return false;
 		if (given.failed && entry === undefined) {
 			given.extension = undefined;
@@ -590,29 +618,56 @@ export class AgentParts {
 	}
 
 	/**
-	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built once
-	 * per declaration and objects), its hooks.
+	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built
+	 * once per declaration and objects, unless the part withholds them), its hooks; no namespace once the part withholds
+	 * the kind's tools and gives none in it.
 	 */
 	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
-		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
+		const kindTools =
+			entry === undefined || result.kindTools === "withheld"
+				? NO_TOOLS
+				: this.#kindToolsOf(kind, entry, given.objects);
 		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
 		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
-		return { namespace, namespaces: result.namespaces, tools, hooks, tasks: given.tasks, result, codeMode };
+		return {
+			// Every switch off (the kind's own tools withheld, none of the part's left): no line for nothing to call. A
+			// kind with nothing held keeps its line, its own tools there to make one.
+			namespace: result.kindTools === "withheld" && !codeMode ? undefined : namespace,
+			namespaces: result.namespaces,
+			tools,
+			hooks,
+			tasks: given.tasks,
+			prompt: result.prompt,
+			codeMode,
+		};
 	}
 
 	/**
-	 * `entry`'s tools for `objects`, built once per declaration and objects: each verb checked and installed under
-	 * `kind`'s agent form (the refused ones reported, `Reports.refused`); a `tools` that throws gives the kind no tools
-	 * of its own, reported.
+	 * `entry`'s tools for `objects`, built once per declaration and objects (`#builtTools`), and reported as of now: the
+	 * slot's extension is being built from them, so what they refuse, or the declaration's failure, is told again where
+	 * it was let go of since (a reload, the holding withdrawn and applied again).
 	 */
 	#kindToolsOf(kind: string, entry: KindToolsEntry, objects: SessionObjects): readonly HarnessTool[] {
-		const built = this.#kindTools.get(entry);
-		if (built?.objects === objects) return built.tools;
-		let tools: readonly HarnessTool[] = NO_TOOLS;
+		let built = this.#kindTools.get(entry);
+		if (built?.objects !== objects) {
+			built = this.#builtTools(kind, entry, objects);
+			this.#kindTools.set(entry, built);
+		}
+		if (built.failure === undefined) this.#reports.worked(kind, "kind tools");
+		else this.#reports.failed(kind, "kind tools", built.failure.error);
+		this.#reports.refused(kind, "kind tools", built.refused);
+		return built.tools;
+	}
+
+	/**
+	 * `entry`'s tools for `objects`: each verb checked and installed under `kind`'s agent form, the refused ones left
+	 * out (each kept with why); a `tools` that throws gives the kind no tools of its own (its error kept).
+	 */
+	#builtTools(kind: string, entry: KindToolsEntry, objects: SessionObjects): BuiltTools {
 		try {
 			const refused = new Map<string, unknown>();
 			const verbs = entry.tools(objects).filter((tool) => {
@@ -620,21 +675,20 @@ export class AgentParts {
 				if (refusal !== undefined) refused.set(tool.name, new Error(refusal));
 				return refusal === undefined;
 			});
-			tools = this.#named(
+			const tools = this.#named(
 				verbs.map((tool) => ({ ...tool, name: agentTool(kind, tool.name) })),
 				{ kind: "free" },
 				refused,
 			);
-			this.#reports.worked(kind, "kind tools");
-			this.#reports.refused(kind, "kind tools", refused);
+			return { objects, tools, refused, failure: undefined };
 		} catch (error) {
-			this.#reports.failed(kind, "kind tools", error);
+			return { objects, tools: NO_TOOLS, refused: NO_REFUSALS, failure: { error } };
 		}
-		this.#kindTools.set(entry, { objects, tools });
-		return tools;
 	}
 
-	/** `tools` less those whose names fail `naming` (`tool-names.ts`), each one's refusal put in `refused` by its name. */
+	/**
+	 * `tools` less those whose names fail `naming` (`tool-names.ts`), each one's refusal put in `refused` by its name.
+	 */
 	#named<T extends { readonly name: string; readonly direct?: true }>(
 		tools: readonly T[],
 		naming: ToolNaming,
@@ -733,8 +787,8 @@ export class AgentParts {
 	}
 
 	/**
-	 * `given`'s readiness for `settings`: its part's `ready` called the first time it is waited for with them, in a child
-	 * of the harness's context that ends with the give (or with the next settings it is asked for: the earlier
+	 * `given`'s readiness for `settings`: its part's `ready` called the first time it is waited for with them, in a
+	 * child of the harness's context that ends with the give (or with the next settings it is asked for: the earlier
 	 * readiness ends, its waiters go round again); a failure is reported and counts as ready (also a synchronous
 	 * throw).
 	 */
@@ -770,13 +824,14 @@ export class AgentParts {
 	 * so no caller waits for a give that no longer counts.
 	 */
 	#leave(kind: string, given: Given): void {
-		if (given.stop !== undefined)
+		if (given.stop !== undefined) {
 			try {
 				given.stop();
 				this.#reports.worked(kind, "stop");
 			} catch (error) {
 				this.#reports.failed(kind, "stop", error);
 			}
+		}
 		given.readiness?.cancel();
 		given.readiness?.done.complete();
 	}
@@ -801,7 +856,8 @@ export class AgentParts {
 				models.setProvider(provider);
 			}
 		}
-		for (const [kind] of [...this.#providers, ...composed])
+		// Every slot that gave providers before or gives some now: one that no longer does refuses none.
+		for (const kind of new Set([...this.#providers, ...composed].map(([kind]) => kind)))
 			this.#reports.refused(kind, "providers", refused.get(kind) ?? NO_REFUSALS);
 		this.#providers = composed;
 		this.#models = models;
@@ -876,7 +932,7 @@ function namespaceOf(
  * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
  */
 function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): Extension {
-	const sections = sectionsOf(built.result.prompt);
+	const sections = built.prompt;
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
@@ -899,7 +955,7 @@ function sameBuilt(a: Built, b: Built): boolean {
 		sameList(a.tools, b.tools) &&
 		sameList(a.hooks, b.hooks) &&
 		sameList(a.tasks, b.tasks) &&
-		samePrompt(a.result.prompt, b.result.prompt)
+		sameList(a.prompt, b.prompt)
 	);
 }
 
@@ -914,38 +970,6 @@ function sameNamespace(a: Extension["namespace"], b: Extension["namespace"]): bo
 		a?.instructions === b?.instructions &&
 		a?.pending === b?.pending
 	);
-}
-
-/** A part's prompt sections as a list (it may give one section or several). */
-function sectionsOf(prompt: HarnessPart["prompt"]): readonly PromptSection[] | undefined {
-	return prompt === undefined || isList(prompt) ? prompt : [prompt];
-}
-
-/**
- * Whether two prompts give the same sections in the same order, without making a list of a single one: a section and
- * a list of that one section are the same, as are no prompt and an empty list.
- */
-function samePrompt(a: HarnessPart["prompt"], b: HarnessPart["prompt"]): boolean {
-	const count = sectionCount(a);
-	if (count !== sectionCount(b)) return false;
-	// A count above 0 only for a prompt given.
-	for (let i = 0; i < count; i++) if (sectionAt(a!, i) !== sectionAt(b!, i)) return false;
-	return true;
-}
-
-/** How many sections a prompt gives. */
-function sectionCount(prompt: HarnessPart["prompt"]): number {
-	return prompt === undefined ? 0 : isList(prompt) ? prompt.length : 1;
-}
-
-/** A prompt's section `i` (a single section is its section 0). */
-function sectionAt(prompt: NonNullable<HarnessPart["prompt"]>, i: number): PromptSection | undefined {
-	return isList(prompt) ? prompt[i] : prompt;
-}
-
-/** Whether a prompt is a list of sections (`Array.isArray` narrows a readonly array to `any[]`). */
-function isList(prompt: NonNullable<HarnessPart["prompt"]>): prompt is readonly PromptSection[] {
-	return Array.isArray(prompt);
 }
 
 /** Whether two lists hold the same objects in the same order (absent and empty are the same). */

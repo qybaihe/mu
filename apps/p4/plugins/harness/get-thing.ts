@@ -1,10 +1,8 @@
-// A thing for one call on a session's worker (target §6, `getThing`): a kind's tool opens what it acts on by id, as the
-// session's agents, for its call scope only (the references go with the scope; nothing stays held). It is opened
-// through the session, where it lives in it or comes down to it (rule (c): through the session never below the rung at
-// its place), else at its place (`ThingPlace`), where the agents' role there holds. The things layer's no-access denial
-// (`notGiven`) at a step goes on to the next; every other failure (`catchingUp`, a broken binding, a deadline, the
-// transport, a cancellation) is thrown as it came. Unreachable is one refusal whatever the cause (gone, of another
-// kind, no role where it is, hidden in the session and no role at its place), naming no place: no existence oracle.
+// A thing for one call on a session's worker (target §6, `getThing`), opened by id as the session's agents.
+// Its references go with the call scope; nothing stays held. Opened through the session where it lives in or comes
+// down to it (never below the rung at its place), else at its place (`ThingPlace`), where the agents' role there holds.
+// Only the no-access denial (`notGiven`) at a step goes on to the next; every other failure is thrown as it came.
+// Unreachable is one refusal whatever the cause, naming no place: no existence oracle.
 //
 // Cost: a thing the holding already holds shares its wire hold; one in or coming down to the session, one round trip;
 // one elsewhere, three (the first denial, `ThingPlace`, the hold). Known limit: a thing coming down to a third place
@@ -81,6 +79,20 @@ export async function getThingWith<K extends AnyKind, const T extends TickName<K
 function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Error {
 	const may = granted.has("read") ? `you may read ${thing} but not ${tick} it` : `you may not ${tick} ${thing}`;
 	return forbidden(`${may} (ask a person for a role there)`);
+}
+
+/**
+ * The refusal of a thing the agents can't reach living at `at` (none: at a place they can reach): one for every case
+ * (gone, unseen, living elsewhere, from above), naming no place beyond the ids they gave; the tools taking a thing at a
+ * place (`move`, `remove`, `rename`) refuse alike.
+ */
+export function notLivingAt(thing: string, at: WorkspaceId | undefined): Error {
+	const where = at === undefined ? "at a place" : `in ${at}`;
+	return forbidden(
+		`${thing} is no thing living ${where} that you can reach (${agentTool(Workspace.name, "things")} lists what ` +
+			'lives at a place: a row with `from: "here"`)',
+		{ message: messages.message("notReachable") },
+	);
 }
 
 /** What `held` answers, or `undefined` for the things layer's no-access denial; every other failure thrown. */

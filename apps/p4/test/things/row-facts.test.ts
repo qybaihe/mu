@@ -3,7 +3,8 @@
 // start publishes them again (a crash between heals); a fact asks no view; refused for a row of
 // another kind, a kind declaring no summary, a summary its schema refuses, an attention that is none of the four; a new
 // summary version reads every stored summary below it in its shape once its plugin registers it, and a `migrate` result
-// its declaration refuses, or a `migrate` that throws, or one that is no strict JSON, reads as none, reported.
+// its declaration refuses, or a `migrate` that throws, or one that is no strict JSON, reads as none, reported; a held
+// workspace's `activity` is told its summary migrated, whichever registry handler or early write judged the change.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock, type TestContext } from "node:test";
@@ -26,10 +27,11 @@ import {
 	type ThingOrWorkspaceId,
 	unknown,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, ThingKinds, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { RowFacts } from "../../src/things/row-facts.ts";
@@ -469,19 +471,19 @@ describe("a fact write and the summary in use", () => {
 	});
 });
 
-describe("a fact write while the store's registry handler is busy", () => {
+describe("a fact write while another kind's seed is being made", () => {
 	it("one staged before its kind's summary was registered anew is refused at its turn, nothing written", async (t) => {
 		const busy = await busyRegistryHandler(t);
 		const set = RowFacts.prototype.set;
 		t.mock.method(RowFacts.prototype, "set", async function (this: RowFacts, ...args: Parameters<typeof set>) {
 			const staged = await set.apply(this, args);
-			// Between the body and its commit step: v2 registered, but not judged (the handler is busy), so the
-			// summary in use and the recorded form still say v1.
+			// Between the body and its commit step: v2 registered, and judged at once though the seeding is held open
+			// (the registry handler never waits for it).
 			await busy.register(Noted.evolve((e) => e, { summary: NotedV2 }));
 			return staged;
 		});
 		await refused(setRowFacts(busy.things, Noted, { row: busy.row, summary: { title: "stale" } }, context));
-		assert.equal(busy.engine.views.summaryIn(Noted.name), NotedV1);
+		assert.equal(busy.engine.views.summaryIn(Noted.name), NotedV2);
 		assert.equal(busy.versionOf(busy.row), 0);
 	});
 
@@ -520,10 +522,10 @@ const Waiting = testNames.thing("one-waiting", {
 });
 
 /**
- * A things host whose store's registry handler is busy: a plugin's kind waits in its one thing's `making`, which the
- * handler awaits (`seeding.all`), so it folds the registries' later changes until the test ends (Chord §14). A noted
- * thing is made first (the test's own World stopped); `register` reloads the noted plugin with `kind` and waits until
- * the registry declares it.
+ * A things host whose kinds' seeding is held open: a plugin's kind waits in its one thing's `making` until the test
+ * ends (the store's seeding routine folds the later asks; its registry handler goes on). A noted thing is made first
+ * (the test's own World stopped); `register` reloads the noted plugin with `kind` and waits until the registry
+ * declares it.
  */
 async function busyRegistryHandler(t: TestContext) {
 	// The test's own World stops first: no commit of its reaches the engine captured below.
@@ -571,6 +573,76 @@ async function busyRegistryHandler(t: TestContext) {
 		},
 	};
 }
+
+/** `Chat`'s next summary: its turns as a count. */
+const ChatNext = testNames.workspace("chat", {
+	leaf: true,
+	make: { atLeast: "editor" },
+	input: obj({}),
+	summary: defineSummary({
+		version: 2,
+		schema: obj({ count: int() }),
+		fields: ["count"],
+		migrate: (old) => ({ count: (old as { turns: number }).turns }),
+	}),
+});
+
+/** The noted plugin serving its thing kind and `chat` (a plugin registering both kinds, as the sessions plugin does). */
+const bothKinds = (chat: typeof Chat) =>
+	defineFacet((host) => {
+		thingServer(host, Noted, { implement: () => ({}) });
+		workspaceServer(host, chat, {});
+	});
+
+describe("a held workspace's row facts and its kind's next summary", () => {
+	/**
+	 * Holds a chat's `activity` (its summary `{ turns: 3 }`) as the machine's owner while `change` brings `ChatNext` in,
+	 * then waits for the held summary in its new shape (`other`: a second chat, for a write after the change).
+	 */
+	async function heldAcross(change: (other: WorkspaceId) => Promise<void>): Promise<void> {
+		const make = () => store.makeWorkspace({ kind: Chat.name, workspace: pi, name: "c", input: {}, by: BY }, context);
+		const chat = await make();
+		const other = await make();
+		await setRowFacts(things, Chat, { row: chat, summary: { turns: 3 } }, context);
+		const owner = (await store.machineOwner({}, context)).person;
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Workspace, { workspace: chat });
+				const activity = ref.activity!;
+				(await activity.watch(ctx)).start(async () => {});
+				await until(activity, (facts) => facts?.summary?.turns === 3, within("the first facts", ctx));
+				const info = ref.info.value;
+				await change(other);
+				await until(activity, (facts) => facts?.summary?.count === 3, within("the migrated summary", ctx));
+				// The summary is none of `info`'s.
+				assert.ok(ref.info.value === info);
+			},
+			context,
+			{ principal: { kind: "person", person: owner, name: "Ann" } },
+		);
+	}
+
+	it("a reload of a plugin registering a thing kind and the workspace kind tells it migrated", async () => {
+		await heldAcross(async () => {
+			await w.reload(PLUGIN, context, bothKinds(ChatNext));
+		});
+	});
+
+	it("the first publication on another row, judged ahead of the store's registry handler, tells it migrated", async () => {
+		await heldAcross(async (other) => {
+			// The handler holds back the registry's news: the reloaded plugin's first publication comes first.
+			const notify = mock.method(Summaries.prototype, "notify", () => []);
+			try {
+				await w.reload(PLUGIN, context, bothKinds(ChatNext));
+				const kinds = await w.host.registry(WorkspaceKinds, context);
+				await until(kinds, (table) => table.get(Chat.name)?.value.summary === ChatNext.info.summary, context);
+				await setRowFacts(things, ChatNext, { row: other, summary: { count: 7 } }, context);
+			} finally {
+				notify.mock.restore();
+			}
+		});
+	});
+});
 
 describe("facts and the World", () => {
 	it("a fact published asks no view and computes nothing, a group view and watched workspaces below too", async (t) => {

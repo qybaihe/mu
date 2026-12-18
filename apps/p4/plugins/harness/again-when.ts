@@ -1,6 +1,5 @@
-// `againWhen` (target §6, `/v1/worker`): how a part follows live state that isn't a grant (an MCP server's tool list, a
-// skills folder's files). It builds the part's `again`: it watches each watchable, decides on each value, and calls
-// `refresh` (the part is called again) when one of those decisions changes; it answers the stop.
+// `againWhen` (target §6): how a part follows live state that isn't a grant (an MCP server's tools, a skills folder).
+// The part is called again only when a decision on a watched value changes.
 
 import { BACKGROUND_CONTEXT, type NativeWatchable, reportError, withCancel } from "@earendil-works/p4/v1";
 import type { HarnessPart } from "./harness-part.ts";
@@ -29,9 +28,30 @@ export function againWhen<T, D>(
 		// Decided now, on the values the part was just given with: a change while the watches attach still counts.
 		for (const source of watchables) {
 			watch(source, decides(source.value)).catch((error: unknown) => {
-				if (context.abortSignal?.aborted !== true) reportError("p4 harness: againWhen", error, BACKGROUND_CONTEXT);
+				if (context.abortSignal?.aborted !== true)
+					reportError("pi-roam harness: againWhen", error, BACKGROUND_CONTEXT);
 			});
 		}
 		return () => cancel("the part was given again");
+	};
+}
+
+/**
+ * One `again` of several (`againWhen`s over watchables of different types): each follows its own, the part is called
+ * again once, at the first refresh any asks for, and the stop stops them all.
+ */
+export function againAll(...agains: readonly NonNullable<HarnessPart["again"]>[]): NonNullable<HarnessPart["again"]> {
+	return (refresh) => {
+		// Two changes at once (a configure of both values) would otherwise call the part twice.
+		let refreshed = false;
+		const once = () => {
+			if (refreshed) return;
+			refreshed = true;
+			refresh();
+		};
+		const stops = agains.map((again) => again(once));
+		return () => {
+			for (const stop of stops) stop();
+		};
 	};
 }

@@ -1,10 +1,6 @@
-// The backup plugin's contract (`@earendil-works/p4/v1/backup`, target §19): the one backup thing in Pi (`BackupKind`:
-// whether the Pi is backed up, where backups go, an overview; its Settings part embeds in any app's settings screen:
-// `<ThingPart workspace={pi} thing={backup} part="Settings" />`), its state and the targets it offers. Each store (the
-// server's, one per session) uploads its outbox to the backup target. A session's row keeps only its state
-// (`BackupState`) and changes only when that state changes: what changes on every upload stays in the server's memory,
-// since the server's store is backed up too and every write to it would start another upload. The session stores'
-// backup object and the uploads' wire shapes are the plugin's own (`own.ts`).
+// The backup plugin's contract (`@earendil-works/p4/v1/backup`, target §19): the one backup thing in Pi.
+// A session's row keeps only its state and changes only when that state changes: what changes on every upload stays in
+// the server's memory, since the server's store is backed up too and every write to it would start another upload.
 
 import {
 	arr,
@@ -38,7 +34,7 @@ export type BackupTargetId = Brand<string, "pi.backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
 
 /**
- * Where a store's backup stands, version 2 (version 1 said why as an English sentence; `store.ts` migrates it). A
+ * Where a store's backup stands, version 2 (version 1 says why as an English sentence; `store.ts` migrates it). A
  * session's row stores it in a `json` column of this schema (`store.ts`), so a change here (a new reason) is a new
  * version of that column. Why it retries or stopped is a problem: the plugin's message, translated on the page, and
  * what the target, the network or the store said as details.
@@ -84,8 +80,8 @@ export const BackupStatus = obj({ state: BackupNow, syncedHead: opt(num()), repo
 export type BackupStatus = Static<typeof BackupStatus>;
 
 /**
- * What an uploader reported in version 1 of the backup thing: why it retries or stopped as an English sentence
- * (`error`), which reached the owner untranslated and without the target's own reason.
+ * What an uploader reports in version 1 of the backup thing: why it retries or stopped as an English sentence
+ * (`error`), which reaches the owner untranslated and without the target's own reason.
  */
 const BackupStatusV1 = obj({
 	state: union([
@@ -120,7 +116,7 @@ export type TargetChoice = Static<typeof TargetChoice>;
 
 /**
  * A Pi's backup at a target, as its owner tells it from the others: the name of the machine it ran on (`null` when it
- * gave none), when it last backed up (`null` when the target kept no time for it: slots from before it did), how many
+ * gave none), when it last backed up (`null` when the target kept no time for it: older slots keep none), how many
  * sessions a restore of it takes, and its device, which a restore names.
  */
 export const PiBackup = obj({
@@ -133,7 +129,7 @@ export const PiBackup = obj({
 /** A Pi's backup at a target. */
 export type PiBackup = Static<typeof PiBackup>;
 
-/** A Pi's backup at a target as version 1 of the backup thing answered it: its device and its machine's name. */
+/** A Pi's backup at a target as version 1 of the backup thing answers it: its device and its machine's name. */
 const PiBackupV1 = obj({ device: str(), name: union([str(), nul()]) });
 
 /**
@@ -195,7 +191,7 @@ const BackupKindV1 = backupPlugin.thing("backup", {
 
 /**
  * The backup thing (see version 1 above), version 2: `backupsIn` tells each Pi's backup by when it last backed up and
- * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (a page from before reloads).
+ * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (such a page reloads).
  */
 const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBackup)));
 
@@ -204,9 +200,66 @@ const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBack
  * (`BackupNow`, `null` until it first reports for the chosen target), not each upload's bookkeeping (its last commit
  * and time), and is followed only while a reader watches it (`whileFollowed`): a holder that reads none of it, as
  * Home's restore card, gets no frame per upload. A state says why it retries or stopped as a problem (`BackupState`
- * version 2). Version 2's holders are refused (a page from before reloads).
+ * version 2). Version 2's holders are refused (such a page reloads).
  */
-export const BackupKind = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
+const BackupKindV3 = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
+
+/**
+ * How a restore of this Pi stands (`BackupKind.restoring`): none under way (`idle`); pulling the backup, with how many
+ * of the sessions the target holds were looked at (`total` is 0 until its server store is in); staged, the server
+ * restarting into it; failed (or stopped), with why, the Pi still new; or stuck: it failed once its mark may have been
+ * written and the mark couldn't be removed, so the Pi stays held and its next start may become the restored Pi (kept
+ * with the things layer's gate, `Things.stuckRestore`, so it shows after a reload of the plugin too). Nothing else runs
+ * meanwhile: the things layer takes no change from the restore's start to its restart or its end
+ * (`Things.beginRestore`).
+ */
+export const RestoreProgress = union([
+	obj({ kind: lit("idle") }),
+	obj({ kind: lit("pulling"), done: int({ min: 0 }), total: int({ min: 0 }) }),
+	obj({ kind: lit("staged") }),
+	obj({ kind: lit("failed"), problem: Problem }),
+	obj({ kind: lit("stuck"), problem: Problem }),
+]);
+
+/** How a restore of this Pi stands (see `RestoreProgress`). */
+export type RestoreProgress = Static<typeof RestoreProgress>;
+
+/**
+ * The backup thing (see versions 1 to 3 above), version 4: how a restore stands (`restoring`, followed only while
+ * read), and its cancel (`cancelRestore`: a restore still pulling stops, drops what it staged and lets the Pi take
+ * changes again; refused once staged, the restart under way). Version 3's holders are refused (such a page
+ * reloads).
+ */
+const BackupKindV4 = BackupKindV3.evolve((e) =>
+	e
+		.addState("restoring", whileFollowed(RestoreProgress))
+		.addMethod("cancelRestore", obj({}), nul())
+		.changeTick("manage", {
+			gives: [
+				"enabled",
+				"target",
+				"server",
+				"counts",
+				"restoring",
+				"setEnabled",
+				"setTarget",
+				"isNew",
+				"backupsIn",
+				"restore",
+				"cancelRestore",
+			],
+		}),
+);
+
+/**
+ * The backup thing (see versions 1 to 4 above), version 5: `restore` takes the old Pi's recovery key (`key`, optional),
+ * which the restore checks against the backup's values and writes beside the data directory before the restart (the
+ * secrets plugin's `stageRecoveryKey`): the restored Pi keeps its logins; a key that opens none refuses the restore,
+ * nothing staged. Version 4's holders are refused (a page from before reloads).
+ */
+export const BackupKind = BackupKindV4.evolve((e) =>
+	e.args("restore", obj({ target: TargetChoice, device: str(), key: opt(str({ max: 200 })) })),
+);
 
 /** The backup's id: the one thing of `BackupKind` in Pi. */
 export type BackupId = IdOf<typeof BackupKind>;

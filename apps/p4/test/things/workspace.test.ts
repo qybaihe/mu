@@ -1,7 +1,7 @@
-// The `Workspace` contract (`workspace.ts`, target §8, §11): its ticks and what each gives (Move the removals, moves
-// and archives; Rename the names and what it opens with; Hide the switches; Share the people calls), its internal ticks
-// (`present`, `make`) granted by the admission; and a workspace kind's declaration: a leaf or not, its own agents
-// (`agent`), its make, its default for things from above.
+// The `Workspace` contract (`workspace.ts`, target §8, §11): its ticks and what each gives (Request the raise call;
+// Move the removals, moves and archives; Rename the names and what it opens with; Hide the switches; Share the people
+// calls), its internal ticks (`present`, `make`) granted by the admission; and a workspace kind's declaration: a leaf
+// or not, its own agents (`agent`), its make, its default for things from above.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,21 +15,13 @@ describe("the Workspace contract", () => {
 	it("gives each tick its methods", () => {
 		const gives = Object.fromEntries(ticksOf(Workspace).map(({ name, gives }) => [name, [...gives].sort()]));
 		assert.deepEqual(gives, {
-			present: ["makes"],
+			present: ["activity", "makes"],
+			request: ["raise"],
 			make: ["makeThing", "makeWorkspace"],
-			move: ["archiveWorkspace", "moveReport", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
+			move: ["archiveWorkspace", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
 			rename: ["renameThing", "setName", "setOpensWith", "setView"],
 			hide: ["hideThing", "setShowsThings"],
-			share: [
-				"invite",
-				"invitePreview",
-				"makeGroup",
-				"removeGroup",
-				"revokeInvite",
-				"setPrivate",
-				"setRole",
-				"unsetRole",
-			],
+			share: ["invite", "makeGroup", "removeGroup", "revokeInvite", "roles", "setPrivate", "setRole", "unsetRole"],
 		});
 	});
 

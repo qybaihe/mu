@@ -1,11 +1,7 @@
-// The sign-in plugin's contract (`@earendil-works/p4/v1/sign-in`, target §10), its page objects: `MySignIns`, the
-// caller's own sign-ins as `/me` shows them (each with its provider and how it reads, its label and times, never its
-// token or hash), and ending one of them; `PeopleSignIns`, every person's sign-ins counted for the owners; `signInOf`,
-// the sign-in a token names (the server's parse; a page asks `pageSignIn`, `/v1/web/sign-in`). Server code uses
-// `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+// The sign-in plugin's contract (`@earendil-works/p4/v1/sign-in`, target §10): its page objects.
+// A sign-in shown to a page never carries its token or hash.
 
 import {
-	arr,
 	bool,
 	EpochMs,
 	int,
@@ -20,7 +16,6 @@ import {
 	SignInId,
 	type Static,
 	str,
-	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
 
@@ -29,7 +24,7 @@ export { messages } from "./messages.ts";
 
 /**
  * One of the caller's sign-ins: its id, the provider it came through and that provider's title (`via`, as people read
- * it; none for a provider no longer there), its label (the browser and system it was made on, empty when its browser
+ * it; none for a provider that is gone), its label (the browser and system it was made on, empty when its browser
  * named neither, or a device's name), its kind, when made and last used.
  */
 export const MySignIn = obj({
@@ -72,17 +67,16 @@ export type PersonSignIns = Static<typeof PersonSignIns>;
 
 /**
  * Every person's sign-ins in a few words, for the owners (This Pi's All people, target §10): one row per person with
- * at least one sign-in, live, by person (a person with none has no row); and ending a person's sign-ins. Owners only
- * (`admitOwner`): any other caller is denied.
+ * at least one sign-in, live, by person id (a person with none has no row), a whole list (a sign-in's use changes
+ * its person's row alone); and ending a person's sign-ins. Owners only (`admitOwner`): any other caller is denied.
  */
 export const PeopleSignIns = signInPlugin.remote("people", {
-	// 2: `endSignIns` (the things layer's `AllPeople.endSignIns` before).
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	/** Followed: the sign-ins are read only while someone follows it. */
-	state: { people: whileFollowed(arr(PersonSignIns)) },
+	/** A list: read only while someone follows it. */
+	state: { people: listOf(PersonSignIns) },
 	methods: {
 		/**
 		 * Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link.

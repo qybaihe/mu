@@ -2,36 +2,40 @@
 // and live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to
 // expire first, under "Open invite links", nothing while there are none. A row: the inviter's note (else the thing it
 // points at, else "Invite link"), and under it its role, uses and expiry ("Participant · 1 of 1 · expires in 6 days");
-// pressing it opens its sheet (`LinkSheet`, the row's sheet of the one rule): where it points, the role, uses, expiry,
-// who made it, the group it joins, the people who came through it (each opening their page where it admits the reader,
-// `opens`), a line saying the link itself was shown once, when it was made (the server keeps only its secret's hash),
-// and Revoke… last. Revoke asks first (`RevokeConfirm`, from the live row: people who came through it meanwhile join
-// the question; a link gone closes it), with people whether to remove them too (their role rows and the memberships the
+// in Share, its Revoke at its end (Revoke's question below, at once); pressing the row opens its sheet (`LinkSheet`,
+// the row's sheet of the one rule): where it points, the role, uses, expiry, who made it, the group it joins, the
+// people who came through it (`InviteLink`, held while the sheet shows; each opening their page where it admits the
+// reader, `opens`), a line saying the link itself was shown once, when it was made (the server keeps only its secret's
+// hash), and Revoke… last. Revoke asks first (`RevokeConfirm`, once the
+// link's people are known, never guessing none while they load: people who came through it meanwhile join the
+// question; a link gone closes it), with people whether to remove them too (their role rows and the memberships the
 // link added: `removePeople`), naming those it removes from the Pi as well (the people the link made whom nothing else
 // names: `goes`).
 
-import type { GroupId, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { GroupId, LinkPerson, LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckRow,
+	DeleteIcon,
 	GroupIcon,
 	LinkIcon,
 	RowHeading,
 	RowList,
 	RowNote,
 	RowSheet,
-	useInviteLinks,
 	useLinks,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { useInviteLink, useInviteLinks } from "@earendil-works/p4/v1/web/kit";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import { ActRow } from "./rows.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
 
@@ -65,24 +69,30 @@ export function LinkRows({
 	);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [open, setOpen] = useState<LinkRow["invite"] | undefined>(undefined);
+	// The link a row's Revoke asks about, by its id: the question goes once the link leaves the list.
+	const [revoking, setRevoking] = useState<LinkRow["invite"] | undefined>(undefined);
 	// The links refused: why, under their heading, never as if there were none.
 	if (links.kind === "failed")
 		return (
 			<>
 				<RowHeading>{t("openLinks")}</RowHeading>
-				<ErrorLine failure={links.error} />
+				<ErrorLine text={links.error} />
 			</>
 		);
 	if (shown === undefined || shown.length === 0) return null;
 	const link = shown.find((row) => row.invite === open);
+	const revoked = shown.find((row) => row.invite === revoking);
 	return (
 		<>
 			<RowHeading>{t("openLinks")}</RowHeading>
 			<RowList data={{ "data-things-links": workspace }}>
 				{shown.map((row) => (
-					<LinkRowView key={row.invite} link={row} onOpen={setOpen} />
+					<LinkRowView key={row.invite} link={row} onOpen={setOpen} onRevoke={setRevoking} />
 				))}
 			</RowList>
+			{revoked === undefined ? null : (
+				<RevokeAsk link={revoked} onClose={() => setRevoking(undefined)} share={share} workspace={workspace} />
+			)}
 			{open === undefined ? null : (
 				<LinkSheet
 					gone={link === undefined}
@@ -122,33 +132,68 @@ export function useLinkLine(): (link: LinkRow) => string {
 	);
 }
 
-/** One link's row: its name, its line under it; pressing it opens its sheet. */
+/**
+ * One link's row: its name, its line under it, with `onRevoke` its Revoke at its end; pressing the row opens its
+ * sheet.
+ */
 export const LinkRowView = memo(function LinkRowView({
 	link,
 	onOpen,
+	onRevoke,
 }: {
 	readonly link: LinkRow;
 	/** Opens the link's sheet, given its id: one function for the list, so an unchanged row doesn't render. */
 	readonly onOpen: (invite: LinkRow["invite"]) => void;
+	/** Asks to revoke the link, given its id (one function for the list, as `onOpen`). */
+	readonly onRevoke?: (invite: LinkRow["invite"]) => void;
 }) {
+	const { t } = useMessages(page);
 	const name = useLinkName();
 	const line = useLinkLine();
+	const data = { "data-things-link": link.invite };
+	const label = (
+		<span className={styles.lines}>
+			<span className={styles.name} data-things-link-note="">
+				{name(link)}
+			</span>
+			<span className={styles.line}>{line(link)}</span>
+		</span>
+	);
+	const choose = () => onOpen(link.invite);
+	if (onRevoke === undefined) return <ValueRow data={data} Icon={LinkIcon} label={label} onChoose={choose} />;
 	return (
-		<ValueRow
-			data={{ ...PANE_OPENS, "data-things-link": link.invite }}
+		<ActRow
+			act={{
+				label: t("revokeLink", name(link)),
+				Icon: DeleteIcon,
+				onChoose: () => onRevoke(link.invite),
+				data: { "data-things-link-row-revoke": link.invite },
+			}}
+			data={data}
 			Icon={LinkIcon}
-			label={
-				<span className={styles.lines}>
-					<span className={styles.name} data-things-link-note="">
-						{name(link)}
-					</span>
-					<span className={styles.line}>{line(link)}</span>
-				</span>
-			}
-			onChoose={() => onOpen(link.invite)}
+			label={label}
+			onChoose={choose}
 		/>
 	);
 });
+
+/** Revoke's question asked from a link's row, once the link's people are known (`InviteLink`); why, if they can't be. */
+function RevokeAsk({
+	link,
+	workspace,
+	share,
+	onClose,
+}: {
+	readonly link: LinkRow;
+	readonly workspace: WorkspaceId;
+	readonly share: ShareTicks;
+	readonly onClose: () => void;
+}) {
+	const name = useLinkName();
+	const held = useInviteLink(workspace, link.invite);
+	if (held.kind !== "ready") return <HoldError hold={held} />;
+	return <RevokeConfirm link={link} name={name(link)} onClose={onClose} people={held.rows} share={share} />;
+}
 
 /**
  * A link's sheet over the live `link` (`undefined` while its list doesn't say: drawn as last seen), closing once it is
@@ -168,16 +213,37 @@ export function LinkSheet({
 	readonly share: ShareTicks | undefined;
 	readonly onClose: () => void;
 }) {
-	const { t } = useMessages(page);
-	const setter = useSetterText();
-	const links = useLinks();
-	const name = useLinkName();
-	const [revoking, setRevoking] = useState(false);
 	// The row's last value: the sheet closes itself once the link is gone, drawing it meanwhile.
 	const [last, setLast] = useState(link);
 	if (link !== undefined && link !== last) setLast(link);
 	const shown = link ?? last;
 	if (shown === undefined) return null;
+	return <LinkSheetOf link={link} shown={shown} gone={gone} workspace={workspace} share={share} onClose={onClose} />;
+}
+
+/** A link's sheet drawn from `shown`, its people held (`InviteLink`); see `LinkSheet`. */
+function LinkSheetOf({
+	link,
+	shown,
+	gone,
+	workspace,
+	share,
+	onClose,
+}: {
+	readonly link: LinkRow | undefined;
+	readonly shown: LinkRow;
+	readonly gone: boolean;
+	readonly workspace: WorkspaceId;
+	readonly share: ShareTicks | undefined;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const [revoking, setRevoking] = useState(false);
+	const setter = useSetterText();
+	const links = useLinks();
+	const name = useLinkName();
+	const held = useInviteLink(workspace, shown.invite);
+	const people = held.kind === "ready" ? held.rows : undefined;
 	return (
 		<RowSheet
 			data={{ "data-things-link-sheet": shown.invite }}
@@ -210,11 +276,12 @@ export function LinkSheet({
 							<ValueRow Icon={GroupIcon} label={t("linkJoins")} value={shown.group.name} />
 						)}
 					</RowList>
-					{shown.people.length === 0 ? null : (
+					<HoldError hold={held} />
+					{people === undefined || people.length === 0 ? null : (
 						<>
 							<RowHeading>{t("linkCame")}</RowHeading>
-							<RowList data={{ "data-things-link-people": String(shown.people.length) }}>
-								{shown.people.map(({ person, name: named, opens }) => (
+							<RowList data={{ "data-things-link-people": String(people.length) }}>
+								{people.map(({ person, name: named, opens }) => (
 									<PersonRow
 										data={{ "data-things-link-person": person }}
 										key={person}
@@ -236,9 +303,10 @@ export function LinkSheet({
 							/>
 						</RowList>
 					)}
-					{revoking && share !== undefined && link !== undefined ? (
+					{revoking && share !== undefined && link !== undefined && people !== undefined ? (
 						<RevokeConfirm
 							link={link}
+							people={people}
 							name={name(link)}
 							onClose={() => setRevoking(false)}
 							onDone={close}
@@ -266,22 +334,25 @@ export function GoneCloses({ gone, close }: { readonly gone: boolean; readonly c
  */
 function RevokeConfirm({
 	link,
+	people,
 	name,
 	share,
 	onClose,
 	onDone,
 }: {
 	readonly link: LinkRow;
+	/** The link's people, live (`InviteLink`), known: what the question names. */
+	readonly people: readonly LinkPerson[];
 	readonly name: string;
 	readonly share: ShareTicks;
 	readonly onClose: () => void;
-	/** Revoked: the link's sheet closes too. */
-	readonly onDone: () => void;
+	/** Revoked: the link's sheet closes too (asked from its row: nothing more). */
+	readonly onDone?: () => void;
 }) {
 	const { t } = useMessages(page);
 	const [remove, setRemove] = useState(true);
-	const count = link.people.length;
-	const names = (goes: boolean) => link.people.filter((person) => person.goes === goes).map((person) => person.name);
+	const count = people.length;
+	const names = (goes: boolean) => people.filter((person) => person.goes === goes).map((person) => person.name);
 	const stay = names(false);
 	const go = names(true);
 	return (
@@ -291,7 +362,7 @@ function RevokeConfirm({
 			onClose={onClose}
 			onConfirm={async (ctx) => {
 				await share.revokeInvite({ invite: link.invite, removePeople: count > 0 && remove }, ctx);
-				onDone();
+				onDone?.();
 			}}
 			text={t("revokeText")}
 			title={t("revokeTitle", name)}

@@ -67,7 +67,7 @@ export class ReferenceWindow {
 	#state: WindowStateName = "connecting";
 	/** An automatic recovery since the last page shown: one more failure shows the fallback instead. */
 	#recovered = false;
-	/** The last known route: path, query and fragment of the Pi's page, outside `/_p4/`. */
+	/** The last known route: path, query and fragment of the Pi's page, outside `/_pi-roam/` and `/_p4/`. */
 	#route: string | undefined;
 	/** A document of the Pi committed in this state and is there (`opening`, `loading`, `fallback`). */
 	#document = false;
@@ -75,7 +75,7 @@ export class ReferenceWindow {
 	#navigating = false;
 	#refusedOnce = false;
 	#helloOwed = false;
-	/** A failed script's fresh `hello` (D1): none owed, owed until no navigation is under way, or asked. */
+	/** A failed script's fresh `hello`: none owed, owed until no navigation is under way, or asked. */
 	#retry: "clear" | "owed" | "asking" = "clear";
 	#slow = false;
 	/**
@@ -327,7 +327,7 @@ export class ReferenceWindow {
 		}
 	}
 
-	/** A failed script (D1): aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it. */
+	/** A failed script: aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it. */
 	#scriptFailed(): WindowEffect[] {
 		if (this.#navigating) {
 			this.#retry = "owed";
@@ -370,7 +370,7 @@ export class ReferenceWindow {
 		return [];
 	}
 
-	/** Loads the last known route (the owner's amendment): `/` only when there is none. */
+	/** Loads the last known route: `/` only when there is none. */
 	#load(): WindowEffect[] {
 		this.#loading();
 		return [{ kind: "load", route: this.#route ?? "/" }];
@@ -439,7 +439,10 @@ export class ReferenceWindow {
 	}
 }
 
-/** `route` if it is one the window may load after a sign-in: not under `/_p4/`, which only the app's own steps use. */
+/**
+ * `route` if it is one the window may load after a sign-in: not under `/_pi-roam/`, nor under `/_p4/`, its old prefix
+ * the base serves too until step 3 of the rename (only the app's own steps use them).
+ */
 function known(route: string | undefined): string | undefined {
-	return route === undefined || route.startsWith("/_p4/") ? undefined : route;
+	return route === undefined || route.startsWith("/_pi-roam/") || route.startsWith("/_p4/") ? undefined : route;
 }

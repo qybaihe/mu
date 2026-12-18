@@ -1,13 +1,11 @@
-// "Add a machine", the owner's sheet from the Radius thing's Settings (Back closes it): a new enrollment code with its
-// expiry and the commands that install pi-env's agent with it (macOS and Linux, Windows), each with its copy button beside
-// its label, and "New code"; once the agent runs, the sync adds the machine to Pi. A modal on a desktop, a drawer on a
-// phone.
+// "Add a machine", the owner's sheet from the Radius thing's Settings: an enrollment code and the commands installing
+// pi-env's agent with it. A modal on a desktop, a drawer on a phone; Back closes it.
 
 import { Button, CodeSnippet, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
 import { formatTime } from "@earendil-works/p4/v1";
 import { ErrorLine, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import type { Enrollment } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { Enrollment } from "./own.ts";
 
 /** What the sheet shows: the code once it came, whether one is being asked for, why the last ask failed. */
 export type EnrollmentSheetProps = {

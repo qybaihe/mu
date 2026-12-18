@@ -3,7 +3,8 @@
 // location): a second request reads no file; an edit is read at the first request after the watcher reported it; a
 // CLAUDE.md created in a folder above after the first read is read at the next request; a move warms the new folder
 // (read before any request) and stops the old one's watcher; a subagent's own folder adds a load and its leaving
-// removes it; where the environment can't watch, every request reads; closing stops every watcher and keeps no load;
+// removes it; a watcher outlives the environment that started it without keeping it; where the environment can't
+// watch, every request reads; closing stops every watcher and keeps no load;
 // the server's global file is watched once for every load, an edit of it read by each at its next request; a request
 // with no environment (Work withdrawn) gets only the server's file, the folder's watcher stopping, and its next request
 // with one watches and reads again; a read another caller joined finishes for it when the caller that started it
@@ -25,7 +26,7 @@ import { type ConversationKey, conversationId, conversationKey, type Location } 
 import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { HeldThing, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
-import { eventually } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "../contract.ts";
 import { AgentsLoads } from "../loads.ts";
 import { projectContextSections } from "../project-context.ts";
@@ -144,6 +145,26 @@ describe("the AGENTS.md loads", () => {
 		assert.equal(readsOf(work), before, "no file read on the second request");
 	});
 
+	it("keep watching without keeping the environment that started the watch", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		const refs: WeakRef<ExecutionEnv>[] = [];
+		loads.attach({
+			location: async () => work,
+			env: async () => {
+				const env = new NodeExecutionEnv({ cwd: work.folder });
+				refs.push(new WeakRef(env));
+				return env;
+			},
+		} as unknown as OpenHarness);
+		loads.sync(locations);
+		await loads.ready(context);
+		assert.ok(refs.length > 0);
+		assert.ok(await collected(refs), "the folder's watcher lets go of its environment");
+		await writeFile(join(work.folder, "AGENTS.md"), "Use pnpm.");
+		await eventually(request, (text) => text.includes("Use pnpm."));
+	});
+
 	it("read an edit at the first request after the watcher reported it", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
@@ -211,8 +232,8 @@ describe("the AGENTS.md loads", () => {
 		await request(conversationId(SUB));
 		assert.equal(watching.get("server"), 1, "one watcher of the server's file");
 		// Read by each load at its next request (here the locations' own watchers see the folder too: one machine).
-		await mkdir(join(folder, "home", ".pi", "p4"), { recursive: true });
-		await writeFile(join(folder, "home", ".pi", "p4", "AGENTS.md"), "Global rules.");
+		await mkdir(join(folder, "home", ".config", "pi"), { recursive: true });
+		await writeFile(join(folder, "home", ".config", "pi", "AGENTS.md"), "Global rules.");
 		await eventually(request, (text) => text.includes("Global rules."));
 		await eventually(
 			() => request(conversationId(SUB)),
@@ -430,8 +451,8 @@ describe("the AGENTS.md sections over the loads", () => {
 
 	it("key a file on another machine by the machine's name and its path", async () => {
 		remote = true;
-		await mkdir(join(folder, "home", ".pi", "p4"), { recursive: true });
-		await writeFile(join(folder, "home", ".pi", "p4", "AGENTS.md"), "Global rules.");
+		await mkdir(join(folder, "home", ".config", "pi"), { recursive: true });
+		await writeFile(join(folder, "home", ".config", "pi", "AGENTS.md"), "Global rules.");
 		const work = await workIn("work", "Use npm.");
 		// The agents hold the machine they work on, named by people "gpu"; its home has the server's path.
 		const machine = { thing: MACHINE, implements: MachineV1.name, ref: { name: { value: "gpu" } } };
@@ -439,7 +460,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		locations = { [ROOT_CONVERSATION]: work };
 		loads.sync(locations);
 		await loads.ready(context);
-		const global = join(folder, "home", ".pi", "p4", "AGENTS.md");
+		const global = join(folder, "home", ".config", "pi", "AGENTS.md");
 		assert.deepEqual(
 			ownKeys(),
 			[global, `gpu:${global}`, `gpu:${join(work.folder, "AGENTS.md")}`],

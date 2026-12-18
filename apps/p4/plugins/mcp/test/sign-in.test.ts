@@ -1,13 +1,14 @@
-// An MCP server's sign-in, beside the things, secrets, environments and Auth plugins (the sign-ins and their
-// flows), against a fake MCP server with its own OAuth authorization server (`oauth-server.ts`). A server answering 401
-// waits for a sign-in, started only through the server (Edit: not a Viewer, not a page naming it); the flow follows the
+// An MCP server's sign-in, beside the things, secrets, environments and Auth plugins (the sign-ins and their flows),
+// against a fake MCP server with its own OAuth authorization server (`oauth-server.ts`). A server answering 401 waits
+// for a sign-in, started only through the server (Edit: not a Viewer, not a page naming it); the flow follows the
 // server's challenge, refuses clear text off this machine and a server without a web address, and is completed by the
-// browser's return to Pi's loopback address or by the address the person pastes; `signIn` keeps the credential in
+// browser's return to Pi's loopback address or by the address the person pastes, and stopped when the server's address
+// changes while the person is at the authorization server; `signIn` keeps the credential in
 // Secrets and the connection sends its access token. A token run out is refreshed, the rotated tokens written back to
 // Secrets; a refresh refused asks to sign in again. `signIn` refuses an attempt for another server or another flow
 // (leaving it for its own) and one at an address the server no longer has (its secret going again); signing in again
-// and out, and a new address, each take the replaced secret out of Secrets. A reload after an interrupted selection
-// keeps the committed token and removes its predecessor.
+// and out, and a new address, each take the replaced secret out of Secrets; an alias change keeps the sign-in. A reload
+// after an interrupted selection keeps the committed token and removes its predecessor.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -28,13 +29,23 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import { KeyedLine } from "../keyed-line.ts";
 import type { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
@@ -55,13 +66,25 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-sign-in-")));
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets the data directory, the connection the home.
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
-			}),
-		),
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						stateDir: dir,
+						home: dir,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
+					}) as unknown as ServerRuntime,
+			});
+		}),
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
@@ -276,7 +299,10 @@ describe("signing in", () => {
 		const server = await makeAs(ann, { kind: "http", url: "http://mcp.example.invalid/mcp" });
 		const attempt = await signInAs(ann, server, async () => assert.fail("no address to open"));
 		assert.ok(attempt.status === "ended");
-		assert.deepEqual(attempt.message.params, ["Signing in needs the server's address to start with https://."]);
+		assert.deepEqual(attempt.failure.said, {
+			kind: "theirs",
+			text: "Signing in needs the server's address to start with https://.",
+		});
 	});
 
 	// A page's start naming a thing is Auth's to refuse (its `credential-sign-ins.test.ts`).
@@ -287,6 +313,30 @@ describe("signing in", () => {
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
 		assert.ok(!(await k.granted(leo, k.pi, server)).includes("startSignIn"));
 		assert.equal(fake.registrations(), 0, "nothing reached the server");
+	});
+
+	it("stops a sign-in whose server's address changes while the person is at the authorization server", async () => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const attempt = await signInAs(ann, server, async (authorization) => {
+			const store = await k.host.get(McpStore, {}, context);
+			const elsewhere = { kind: "http", url: "https://elsewhere.example/mcp" } as const;
+			const changed = await store.setTransport(
+				{ server, transport: elsewhere, writer: { kind: "caller" } },
+				context,
+			);
+			assert.equal(changed, "written");
+			// The browser comes back after the change: too late, whether Pi still listens or not.
+			await browse(authorization)
+				.then((back) => fetch(back))
+				.catch(() => undefined);
+		});
+		assert.ok(attempt.status === "ended");
+		assert.deepEqual(attempt.failure.said, {
+			kind: "theirs",
+			text: "The server changed, or device policy held it back, while you were signing in. Sign in again.",
+		});
+		assert.equal((await stored(server)).token, "", "signed in nowhere");
 	});
 
 	it("the flow refuses a server without a web address", async () => {
@@ -336,6 +386,33 @@ describe("refreshing", () => {
 });
 
 describe("keeping the sign-in", () => {
+	it("selects nothing when its server is closed between the saved credential and the selection, and cleans it up", async (t) => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const attempt = await signedIn(ann, server);
+		// The selection's turn on the server's line comes right after the credential was saved: the thing is marked
+		// changing there first, as a change of its address would.
+		const run = KeyedLine.prototype.run;
+		let marked = false;
+		t.mock.method(KeyedLine.prototype, "run", async function (
+			this: KeyedLine<McpServerId>,
+			...args: Parameters<typeof run>
+		) {
+			if (!marked && args[0] === server) {
+				marked = true;
+				await (await k.host.get(Things, {}, context)).markRuns({ thing: server }, context);
+			}
+			return run.apply(this, args);
+		} as typeof run);
+		await assert.rejects(
+			k.holding(ann, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.signIn({ attempt }, ctx)),
+			{ code: "forbidden" },
+			"refused at the selection",
+		);
+		assert.equal((await stored(server)).token, "", "nothing selected");
+		assert.deepEqual(await bound(server), [], "the saved credential cleaned up");
+	});
+
 	it("refuses another flow's attempt", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann);
@@ -457,5 +534,16 @@ describe("keeping the sign-in", () => {
 		);
 		assert.equal((await stored(server)).token, "");
 		assert.equal(await inSecrets(server, token), false);
+	});
+
+	it("keeps the sign-in through an alias change: the alias names the tools only", async () => {
+		const ann = await k.person("Ann");
+		const server = await makeAs(ann);
+		const attempt = await signedIn(ann, server);
+		await k.holding(ann, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.signIn({ attempt }, ctx));
+		const { token } = await stored(server);
+		await k.holding(ann, k.pi, server, (ref, ctx) => withTicks(ref, "edit")!.setAlias({ alias: "work" }, ctx));
+		assert.equal((await stored(server)).token, token, "the sign-in stays the thing's");
+		assert.ok(await inSecrets(server, token));
 	});
 });

@@ -50,7 +50,7 @@ before(async () => {
 	if (DAEMON_SKIP !== false) return;
 	radius = await startRadius();
 	dir = await mkdtemp(join(tmpdir(), "p4-radius-e2e-"));
-	process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 	const people = await machineOwner(t, context);
 	owner = { kind: "person", person: people.person, name: people.name };
@@ -64,7 +64,7 @@ after(async () => {
 	} finally {
 		await t?.close(context);
 		await radius?.close();
-		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.PI_ROAM_RADIUS_GATEWAY;
 		if (dir !== undefined) await rm(dir, { recursive: true, force: true });
 	}
 });
@@ -100,6 +100,8 @@ function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 	it("is listed, synced into Pi, reached by Files, listed by the picker and worked on by the session through the server", async () => {
 		const server = radius.add("Build box");
+		// Added after the sync's first pass: a pass now lists it (the next unwoken one is a minute away).
+		await syncNow(t.host);
 		const listed = await asOwner(async (ctx) => {
 			const machines = (await ctx.get(RadiusMachines, {})).machines;
 			return (await until(machines, (now) => now.rows.length > 0, within("listed", ctx))).rows;
@@ -108,7 +110,6 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 			listed.map((machine) => machine.server),
 			[server],
 		);
-		await syncNow(t.host);
 		const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 		const box = (await machinesIn(t.host, pi)).find((one) => one.server === server)!.thing;
 
@@ -120,8 +121,8 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 			const ref = await ctx.get(RadiusMachine.contract, { workspace: h.workspace, thing: box });
 			await until(ref.status, (now) => now === "ready", within("the machine ready", ctx));
 			const machines = await ctx.get(Machines, { workspace: h.workspace });
-			const rows = await until(machines.machines, (now) => now.some((row) => row.machine === box), ctx);
-			assert.equal(rows!.find((row) => row.machine === box)?.usable, true, "the picker lists it, usable");
+			const rows = await until(machines.machines, (now) => now.rows.some((row) => row.machine === box), ctx);
+			assert.equal(rows.rows.find((row) => row.machine === box)?.usable, true, "the picker lists it, usable");
 		});
 
 		// The session's tools: the worker's own connection through the server's relay; its target holds no bearer.

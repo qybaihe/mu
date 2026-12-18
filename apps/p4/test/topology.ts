@@ -2,7 +2,7 @@
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
 // runner it contributes is asked by the start pass alone. `SessionAccess` comes from the agents probe (the answers a
-// test sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet
+// test sets) or from the sessions plugin (a real session's agent thing). `reload` renews a plugin's facet
 // object on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -30,8 +30,10 @@ import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { SERVER, workerPrincipal } from "../src/app.ts";
+import { openConfig } from "../src/config/config-reader.ts";
+import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
-import { inOneDirectory } from "../src/files.ts";
+import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
@@ -56,17 +58,14 @@ const SERVER_PLUGINS: readonly Plugin[] = [
 
 /**
  * Who serves `SessionAccess` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
- * things and sessions plugins, from a real session's agent thing.
+ * sessions plugin, from a real session's agent thing.
  */
 export type Agents = "probe" | "sessions";
 
-/** The server's plugins serving `SessionAccess` (see `Agents`). */
-const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
-	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
-	sessions: [
-		{ name: "pi.things", facet: thingsServer },
-		await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
-	],
+/** The server plugin serving `SessionAccess` (see `Agents`). */
+const AGENTS: Readonly<Record<Agents, Plugin>> = {
+	probe: { name: "p4-test-agents-probe", facet: agentsProbeServer },
+	sessions: await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
 };
 
 /** A worker's plugins, by name. */
@@ -164,10 +163,13 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const failures = new PluginFailures();
 	const used = usedRunner(server, context);
 	const dirs = inOneDirectory(dataDir);
+	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 	const runtime: ServerRuntime = {
+		config: reader,
 		dataDir,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
+		modelCatalogOrigin: null,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },
@@ -177,6 +179,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: idleMs,
 		workerScripts: async () => [],
+		excluded: () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
 		// No apply and no runner here: its workers are hosts, which report nothing.
@@ -187,16 +190,22 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		startCheck: () => Promise.reject(new Error("topology: no restart")),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
+		newPlugin: () => Promise.reject(new Error("topology: no plugin repositories")),
 	};
 	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);
 	let serverFacets: readonly Plugin[] = [
 		{ name: "chord.http", facet: http.facet },
 		{ name: "pi.server", facet: serverCoreFacet(runtime) },
+		// Part of the base even with the agents probe: control's tool switches contribute a thing value.
+		{ name: "pi.things", facet: thingsServer },
 		...SERVER_PLUGINS,
-		...AGENTS[agents],
+		AGENTS[agents],
 	];
 	throwFailed(await server.load(serverFacets, context));
 	return {
@@ -240,6 +249,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			}
 			await http.close(context);
 			await server.close(context);
+			reader.close();
 			await store.close(context);
 			await rm(root, { recursive: true, force: true });
 		},

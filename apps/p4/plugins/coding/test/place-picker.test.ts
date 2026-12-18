@@ -1,63 +1,65 @@
-// The start screen's Where (`place-picker.tsx`) at both widths: its trigger names the screen's place; it opens the one
-// picker frame (a popover on a desktop, a sheet on a phone) listing the places at and below the rail's root where the
-// person may make a session, by path and name, the chosen one current; its search (focused on a desktop only, a
-// phone's keyboard would rise) narrows the list by words; a pick closes it, names the place and moves no history; on a
-// phone Back closes the sheet first, the start screen staying.
+// The start screen's Where (`place-picker.tsx`) in a browser, at both widths: its trigger opens the command menu on the
+// place page (Global named "No project", the projects, New project…), a pick naming the place, Where's × putting no
+// project back; with no project the trigger says "without a project" while the session gets a scratch folder, and the
+// page ends with Choose a folder…, going on to the location page: a pick shows in the trigger as the folder's words,
+// the × puts the scratch folder back. Its list, search and pick on page stand-ins: `place-picker.stand-ins.test.tsx`.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
-
-/** The places the open list shows, in order. */
-const LISTED = `[...document.querySelectorAll("[data-coding-where-popup] [data-coding-where-place]")].map((row) => row.dataset.codingWherePlace).join(" ")`;
-
-/** The place the list marks as chosen. */
-const CURRENT = `document.querySelector('[data-coding-where-popup] [data-coding-where-place][aria-current="page"]')?.dataset.codingWherePlace ?? null`;
+import { commandRow, menuClosed } from "../../../test/page-tools.ts";
 
 describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`lists where a session may be made, searched by words; a pick names it and moves no history (${form})`, async () => {
+
+		it(`picks a project on the command menu's place page, the × back to no project (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
-				await browser.wait(`document.querySelector('[data-coding-where="${w.pi}"]')?.textContent === "Global"`);
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project"`);
 				const before = await browser.history();
 				await browser.click("[data-coding-where]");
-				await browser.wait(
-					`document.querySelector("[data-coding-where-popup] [data-coding-where-query]") !== null`,
-				);
-				// Pi first (nothing above it), then the project below it; the sessions are no place to make one in.
-				await browser.wait(`${LISTED} === ${JSON.stringify(`${w.pi} ${w.p3}`)}`);
-				assert.equal(await browser.evaluate(CURRENT), w.pi);
-				const focused = await browser.evaluate<boolean>(
-					`document.activeElement === document.querySelector("[data-coding-where-query]")`,
-				);
-				assert.equal(focused, !viewport.phone, "the search takes the focus on a desktop only");
-				await browser.type("[data-coding-where-query]", "p3");
-				await browser.wait(`${LISTED} === ${JSON.stringify(w.p3)}`);
-				await browser.click(`[data-coding-where-place="${w.p3}"]`);
-				await browser.wait(`document.querySelector("[data-coding-where-popup]") === null`);
-				await browser.wait(`document.querySelector('[data-coding-where="${w.p3}"]')?.textContent === "p3"`);
-				// Opened again: afresh, the whole list, the pick current.
-				await browser.click("[data-coding-where]");
-				await browser.wait(`${LISTED} === ${JSON.stringify(`${w.pi} ${w.p3}`)}`);
-				assert.equal(await browser.evaluate(CURRENT), w.p3);
-				if (viewport.phone) {
-					// A sheet: Back closes it, the start screen stays.
-					await browser.back();
-					await browser.wait(`document.querySelector("[data-coding-where-popup]") === null`);
-				} else {
-					await browser.escape();
-					await browser.wait(`document.querySelector("[data-coding-where-popup]") === null`);
-				}
-				await browser.wait(`document.querySelector('[data-coding-where="${w.p3}"]') !== null`);
+				await browser.wait(`${q(commandRow("No project"))} !== null && ${q(commandRow("p3"))} !== null`);
+				await browser.settled(commandRow("p3"));
+				await browser.click(commandRow("p3"));
+				await menuClosed(browser);
+				await browser.wait(`${q(`[data-coding-where="${w.p3}"]`)}?.textContent === "p3"`);
+				// p3 in its own folder: none named, "Change folder" beside it.
+				await browser.wait(`${q("[data-coding-start-places] [data-coding-start-change-folder]")} !== null`);
+				await browser.click(RESET);
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project" && ${q(RESET)} === null`);
 				const after = await browser.history();
-				// Back off a phone's sheet leaves its entry ahead, as Back does.
-				assert.equal(after.index, before.index, "the picker leaves the page on its entry");
-				assert.equal(after.urls[after.index], before.urls[before.index]);
+				assert.equal(after.urls[after.index], before.urls[before.index], "the start screen's address");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`picks a folder with no project through Choose a folder…, the × putting the scratch folder back (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi]));
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project"`);
+				assert.equal(await browser.evaluate<boolean>(`${q(RESET)} === null`), true, "no × at the start");
+				await browser.click("[data-coding-where]");
+				await browser.settled(commandRow("Choose a folder…"));
+				await browser.click(commandRow("Choose a folder…"));
+				const home = commandRow("Home");
+				await browser.wait(`${q(home)}?.textContent.startsWith("Home/") === true`);
+				await browser.settled(home);
+				await browser.click(home);
+				await menuClosed(browser);
+				// Still no project: the folder is Where's words, and the × shows.
+				await browser.wait(`${wordsAt(w.pi)}?.textContent === "~" && ${q(RESET)} !== null`);
+				await browser.click(RESET);
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project" && ${q(RESET)} === null`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -66,3 +68,21 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 });
+
+/** The sentence's ×. */
+const RESET = "[data-coding-start-reset]";
+
+/** `selector`'s element, in the page. */
+function q(selector: string): string {
+	return `document.querySelector(${JSON.stringify(selector)})`;
+}
+
+/** Where's "without a project" at `place` (a scratch folder), in the page. */
+function scratchAt(place: string): string {
+	return q(`[data-coding-where="${place}"] [data-coding-start-scratch]`);
+}
+
+/** The location's words in Where's trigger at `place` (no project, a folder), in the page. */
+function wordsAt(place: string): string {
+	return q(`[data-coding-where="${place}"] [data-sessions-location-words]`);
+}

@@ -1,9 +1,10 @@
 // Mentions on a page in a browser (ERNDL-1496, ERNDL-1430), a world per case (`mentionsWorld`). At both widths: a
 // workspace is offered by its name and its sent chip, in the transcript, opens it; a click on a person's sent chip opens
 // their page; Escape closes the list and cancels the running search (the list takes keys only while its anchor is in
-// view: layout); a reload of a page facet with the composer open keeps the draft and drops a retired source's report.
+// view: layout); a reload of a page facet with the composer open keeps the draft (the list closes as the page is mounted
+// anew at the apply's end, page.md "A plugin apply") and a retired source's report reaches nothing.
 // On a desktop, the real editor's picks and edits (their phone runs and every other rule of the composer's mentions are
-// `web.test.tsx`'s, on page stand-ins): a picked mention is sent as a part and its message shows its chip, drawn from
+// `web.stand-ins.test.tsx`'s, on page stand-ins): a picked mention is sent as a part and its message shows its chip, drawn from
 // the input's data (words that read `@Leo` without a mention stay words); the composer marks a mention the agent can't
 // read once the check answered; a query holds two spaces (a name of words completes) and words matching nothing after an
 // `@` show no list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send
@@ -23,6 +24,7 @@ import {
 	pick,
 } from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
+import { manifestOf } from "../../../test/support.ts";
 
 /** How many elements `selector` matches. */
 const count = (w: MentionsWorld, selector: string) =>
@@ -80,20 +82,28 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await browser.type("[data-message]", "keep &q");
 				await browser.wait(`window.lateDirect?.one?.query === "q"`);
 				await browser.evaluate(`window.lateRetired = window.lateDirect.one.report`);
+				// The apply's end mounts the page anew: the composer is another node, its open list closed, its draft back.
+				await browser.evaluate(`void (window.composerBefore = document.querySelector("[data-composer]"))`);
 				await writeLate(server.userRoot, "two");
 				await server.apply(context);
-				await browser.wait(`window.lateDirect?.two?.query === "q"`);
+				await browser.wait(
+					`window.composerBefore.isConnected === false && document.querySelector("[data-composer]") !== null`,
+				);
+				await fieldReads(w.world, "keep &q");
 				await browser.evaluate(`window.lateRetired("q", ["Ghost"])`);
-				await browser.evaluate(`window.lateDirect.two.report("q", ["Fresh"])`);
+				// Typed on: the list opens on the current source.
+				await browser.type("[data-message]", "u");
+				await browser.wait(`window.lateDirect?.two?.query === "qu"`);
+				await browser.evaluate(`window.lateDirect.two.report("qu", ["Fresh"])`);
 				await w.world.shows('[data-suggestion="Fresh"]');
 				assert.equal(await w.world.gone('[data-suggestion="Ghost"]'), true, "the retired source's report dropped");
 				await browser.escape();
-				await fieldReads(w.world, "keep &q");
+				await fieldReads(w.world, "keep &qu");
 			});
 		});
 	}
 
-	// The real editor's picks and edits, one run (desktop): their phone runs are `web.test.tsx`'s, on page stand-ins.
+	// The real editor's picks and edits, one run (desktop): their phone runs are `web.stand-ins.test.tsx`'s, on page stand-ins.
 	for (const look of MENTION_LOOKS.filter(({ name }) => name === "desktop")) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
@@ -187,6 +197,7 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
  */
 async function writeLate(root: string, generation: string): Promise<void> {
 	await mkdir(join(root, "late"), { recursive: true });
+	await writeFile(join(root, "late", "plugin.json"), manifestOf("p4-test-late"));
 	await writeFile(
 		join(root, "late", "web.tsx"),
 		`import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";

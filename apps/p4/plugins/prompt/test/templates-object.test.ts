@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	followMembers,
 	type Host,
 	type P4Principal,
 	type Reference,
@@ -26,6 +27,7 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { type FoundTemplates, TemplatesList } from "../templates-list.ts";
 
@@ -66,7 +68,12 @@ beforeEach(async () => {
 			await makeWorkspace(
 				things,
 				SessionWorkspace,
-				{ workspace: project, name: "Fix", input: { location: { machine, folder: ids.folder(work) } }, by: BY },
+				{
+					workspace: project,
+					name: "Fix",
+					input: { location: { kind: "folder", location: { machine, folder: ids.folder(work) } } },
+					by: BY,
+				},
 				ctx,
 			)
 		).workspace;
@@ -104,11 +111,16 @@ function held(
 /** Waits until the list is found and `done` takes it; what it found. */
 async function listed(ref: Reference<typeof TemplatesList>, done: (found: FoundTemplates) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	return (await until(
-		ref.templates,
-		(value) => value.kind === "found" && done(value),
-		within(what, context),
-	)) as FoundTemplates;
+	followMembers(ref, ["templates"]);
+	const found = (): FoundTemplates | undefined =>
+		ref.status.value !== "found"
+			? undefined
+			: { kind: "found", templates: ref.templates.value.rows.map(({ position: _, ...template }) => template) };
+	return eventually(() => {
+		const value = found();
+		if (value === undefined || !done(value)) throw new Error(`not yet: ${what}`);
+		return value;
+	});
 }
 
 /** The names of what `found` lists. */
@@ -121,7 +133,7 @@ describe("the prompt templates a location gives", () => {
 			"review",
 			'---\ndescription: Reviews.\nargument-hint: "[focus]"\n---\nGo.\n',
 		);
-		const user = await putTemplate(w!.t.home, "commit", "Writes commits.\n", ".pi/p4/prompts");
+		const user = await putTemplate(w!.t.home, "commit", "Writes commits.\n", ".config/pi/prompts");
 		const found = await listed(held(), (value) => value.templates.length === 2, "both templates");
 		assert.deepEqual(found.templates, [
 			{ name: "review", description: "Reviews.", argumentHint: "[focus]", path: project, source: "project" },
@@ -132,7 +144,7 @@ describe("the prompt templates a location gives", () => {
 
 	it("lists a project and a user template of one name both, for the holder to choose by its switches", async () => {
 		const project = await putTemplate(w!.work, "commit");
-		const user = await putTemplate(w!.t.home, "commit", undefined, ".pi/p4/prompts");
+		const user = await putTemplate(w!.t.home, "commit", undefined, ".config/pi/prompts");
 		const found = await listed(held(), (value) => value.templates.length === 2, "both files");
 		assert.deepEqual(
 			found.templates.map(({ path, source }) => [path, source]),
@@ -171,7 +183,7 @@ describe("the prompt templates a location gives", () => {
 
 	it("looks from the machine's home when no folder is given", async () => {
 		await putTemplate(w!.work, "review");
-		await putTemplate(w!.t.home, "commit", undefined, ".pi/p4/prompts");
+		await putTemplate(w!.t.home, "commit", undefined, ".config/pi/prompts");
 		const found = await listed(held(HOME_FOLDER), (value) => value.templates.length > 0, "the first look");
 		assert.deepEqual(names(found), ["commit"], "the home's templates, not the working folder's");
 	});
@@ -196,15 +208,15 @@ describe("who may see the prompt templates a location gives", () => {
 					machine: w!.machine,
 					folder: w!.work as FolderPath,
 				});
-				return until(
-					ref.templates,
-					(value) => value.kind === "found" && value.templates.length > 0,
-					within("found", ctx),
-				);
+				followMembers(ref, ["templates"]);
+				return until(ref.templates, (value) => value.rows.length > 0, within("found", ctx));
 			},
 			context,
 			{ principal: agents },
 		);
-		assert.deepEqual(found.kind === "found" ? names(found) : [], ["review"]);
+		assert.deepEqual(
+			found.rows.map(({ name }) => name),
+			["review"],
+		);
 	});
 });

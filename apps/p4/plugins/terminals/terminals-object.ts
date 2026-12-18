@@ -1,12 +1,8 @@
-// `Terminals { session }` on the server: a session's terminals for a person or an agent present in it (one derive
-// over what the session gives the caller, `givesTo`, as `Machines` admits). The list is the store's (`self.list`); the
-// screens a list over a private ordered source per session (`ScreenRows`), attached only while a list reads it: it
-// watches the live host's screens of the session (every held terminal's, an ended one's kept until its row goes) and
-// tells each change as the splices of the rows that changed; a host replaced (a reload) gives its screens whole. Each
-// call naming a terminal checks the machine rule on its machine in the session for the caller (`checkMachine`: Use for
-// a person), read anew; opening checks it on the machine it opens on (the place the page names, at the machine's home
-// folder unless it names one). `attach` answers the attach socket's address signed in once for the calling sign-in
-// (`SignIns.urlToken`).
+// `Terminals { session }` on the server: a session's terminals for a person or an agent present in it (`givesTo`).
+// The screens are a list over a private ordered source per session (`ScreenRows`), attached only while a list reads
+// it; it tells each change as the splices of the rows that changed, and a replaced host (a reload) gives its screens
+// whole. Each call naming a terminal checks the machine rule on its machine for the caller, read anew; opening checks
+// it on the machine it opens on. `attach` answers the socket's address signed in once for the calling sign-in.
 
 import {
 	type Admission,
@@ -136,9 +132,12 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 				close: async ({ terminal, force }, ctx) => {
 					const host = liveHost(running.value);
 					const closing = await usable(terminal, ctx);
-					// A job in front of the shell (an editor, a build) is asked about first; background jobs don't count.
-					const job = force === true ? undefined : await host.foreground(closing);
-					if (job !== undefined) return { kind: "busy", program: job };
+					// A job in front of the shell (an editor, a build) is asked about first, as is a machine that can't tell
+					// (Windows; `""`: one may be running); background jobs don't count.
+					const front = force === true ? undefined : await host.foreground(closing);
+					if (front !== undefined && front.kind !== "prompt") {
+						return { kind: "busy", program: front.kind === "job" ? front.name : "" };
+					}
 					await host.close(closing);
 					return CLOSED;
 				},

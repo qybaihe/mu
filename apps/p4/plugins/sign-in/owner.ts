@@ -1,12 +1,12 @@
-// The owner's sign-in (the `owner` provider): a one-time owner link (single use, 10 minutes; a fresh one drops the
-// previous), made for `p4` by the command `owner-link` over the data directory's socket (any process of the owner's OS
-// user may ask it: a stated non-goal). Its page posts the fragment's token; the route signs in the machine's owner
-// (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's person)
-// mapped to that person. A valid link always signs in, whoever the browser is; a refused one answers the name of the
-// person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
+// The owner's sign-in (the `owner` provider): a one-time owner link, made by the command `owner-link`.
+// Single use, 10 minutes; a fresh one drops the previous. Any process of the owner's OS user may ask for one over the
+// data directory's socket: a stated non-goal. The owner is read from the things store when the link is used. A valid
+// link always signs in, whoever the browser is; a refused one answers the name the browser is still signed in as
+// (`linkRefused`), so its page offers Pi instead of a fresh link.
 
 import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, People, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { asRequested, underOldPrefix } from "./base-routes.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
@@ -31,7 +31,10 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 			name: OWNER,
 			title: messages.message("owner"),
 			routes: {
-				"GET /": async (request) => ({ kind: "html", body: linkPage(OWNER_PATH, request.nonce) }),
+				"GET /": async (request) => ({
+					kind: "html",
+					body: linkPage(asRequested(OWNER_PATH, request.path), request.nonce),
+				}),
 				"GET /link.css": linkStylesheet,
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown } | null;
@@ -57,12 +60,12 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 				},
 			},
 		});
-		// `p4` asks it over the data directory's socket, which only the owner's processes reach.
+		// `pi-roam` asks it over the data directory's socket, which only the owner's processes reach.
 		self.contribute(ServerCommands, {
 			name: "owner-link",
 			run: async () => {
 				const listening = runtime.value.listening();
-				if (listening === undefined) throw new Error("p4: the server does not listen yet");
+				if (listening === undefined) throw new Error("pi-roam: the server does not listen yet");
 				return ownerLink.renew(`http://127.0.0.1:${listening.port}`);
 			},
 		});
@@ -74,12 +77,15 @@ class OwnerLink {
 	#hash: string | undefined;
 	#expiresAt: EpochMs | undefined;
 
-	/** A fresh link at `origin` (the previous one no longer valid), valid 10 minutes. */
+	/**
+	 * A fresh link at `origin` (the previous one invalid from then on), valid 10 minutes. Under the old prefix until
+	 * step 2 of the rename: the desktop apps released before it take an owner link there only.
+	 */
 	renew(origin: string): string {
 		const token = newToken();
 		this.#hash = hashToken(token);
 		this.#expiresAt = epochPlus(epochNow(), OWNER_LINK_MS);
-		return `${origin}${OWNER_PATH}#${token}`;
+		return `${origin}${underOldPrefix(OWNER_PATH)}#${token}`;
 	}
 
 	/** Whether `token` is the current one and has not expired; it is used up either way when it matches. */

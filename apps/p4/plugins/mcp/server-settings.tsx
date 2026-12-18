@@ -1,21 +1,18 @@
-// The MCP server's Settings face: the status line under its name (`McpServerStatus`: Connected with its tools' count,
-// Connecting…, Can't connect, Needs a sign-in), and its Settings part (`McpServerSettings`): what went wrong in plain
-// words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
-// (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
-// asks for it, Sign in again and Sign out while a sign-in is kept (Auth's sign-in form in a sheet,
-// started through the server, its finished attempt handed to `signIn`), and Reconnect; read only (shown from above),
-// how it is reached as values (`TransportRows`), nothing to press. A server signed in through a
-// sign-in source (Radius's) says so, and offers Reconnect alone: its address and sign-in are the source's.
-// A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
+// The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
+// The sign-in's rows are the server's own while it has an HTTP address, its steps in place under them. A server signed in through a sign-in
+// source (Radius's) offers Reconnect alone: its address and sign-in are the source's. A server kept from an mcp.json file
+// (`kept`) shows how it is reached read only (the face's kept line says where it is set); its alias, sign-in and
+// Reconnect stay.
+// Its alias is edited beside how it is reached, saved by the same Save. One column, desktop and phone.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import type { Context, Problem } from "@earendil-works/p4/v1";
+import type { Context, KeptFrom, Problem } from "@earendil-works/p4/v1";
+import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import {
 	type Access,
 	ActionRow,
 	ErrorLine,
-	type Held,
-	KeyIcon,
+	InputRow,
 	LogoutIcon,
 	RefreshIcon,
 	RowList,
@@ -29,21 +26,17 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { memo, useMemo, useState } from "react";
-import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
+import { memo, useCallback, useMemo, useState } from "react";
+import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW, OAUTH, sameTransport, statusProblem } from "./own.ts";
+import { asksSignIn, MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
+import { type SignInAsk, SignInRow } from "./sign-in-row.tsx";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
 import { TransportFields, TransportRows } from "./transport-fields.tsx";
 
 /** The tools' sheet. */
 const TOOLS_SHEET = "tools";
-
-/** The sign-in's sheet. */
-const SIGN_IN_SHEET = "sign-in";
 
 /** The status line under the server's name: see the file's head. */
 export function McpServerStatus({ held }: ThingSettingsProps<typeof McpServerKind>) {
@@ -70,41 +63,30 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 	return <span className={styles.dot} data-status={status} />;
 }
 
-/** The sign-in methods an HTTP page offers. */
-const HTTP_PAGE_METHODS = [OAUTH];
-
 /** The Settings part: see the file's head. */
-export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
+export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const read = held.can.read;
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	const source = useWatch(read?.source);
+	const alias = useWatch(read?.alias);
 	const text = useMessageText();
 	const editing = held.can.edit;
 	const transport = useWatch(editing?.transport);
 	const signedIn = useWatch(editing?.signedIn);
 	const edit = readOnly ? undefined : editing;
-	const action = useAction(held);
-	// A sign-in starts through the thing (Edit); the server reads the page's origin from Chord's admission of its link.
-	const forThing = useMemo(
-		() =>
-			edit === undefined
-				? undefined
-				: { thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) },
-		[edit, thing],
-	);
-	if (status === undefined || tools === undefined) return null;
+	if (status === undefined || tools === undefined || alias === undefined) return null;
 	const problem = statusProblem(status);
-	const signIn: SignInRow =
-		transport?.kind !== "http" ? "none" : status.kind === "signIn" ? "ask" : signedIn === true ? "again" : "none";
+	const signIn: SignInAsk =
+		transport?.kind !== "http" ? "none" : asksSignIn(status) ? "ask" : signedIn === true ? "again" : "none";
 	return (
 		<Stack align="stretch" data-mcp-settings gap="small">
 			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}
 			<RowList>
 				<ValueRow
-					data={{ ...PANE_OPENS, "data-mcp-tools-open": "" }}
+					data={{ "data-mcp-tools-open": "" }}
 					label={t("tools")}
 					onChoose={() => sheet.open(TOOLS_SHEET)}
 					value={String(tools.length)}
@@ -115,37 +97,22 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 					{t("signedInThrough", text(source.label))}
 				</Text>
 			)}
-			{edit === undefined || source === undefined || source === null ? null : (
-				<Reconnecting edit={edit} held={held} />
-			)}
+			{edit === undefined || source === undefined || source === null ? null : <Reconnecting edit={edit} />}
 			{readOnly && source === null && transport !== undefined && transport !== null ? (
-				<TransportRows transport={transport} />
+				<>
+					<TransportRows transport={transport} />
+					<RowList>
+						<ValueRow
+							data={{ "data-mcp-alias": "" }}
+							label={t("alias")}
+							value={alias === "" ? t("aliasPlaceholder") : alias}
+						/>
+					</RowList>
+				</>
 			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
-				<Editing
-					edit={edit}
-					held={held}
-					onSignIn={() => sheet.open(SIGN_IN_SHEET)}
-					signIn={signIn}
-					transport={transport}
-				/>
+				<Editing alias={alias} edit={edit} kept={kept} signIn={signIn} thing={thing} transport={transport} />
 			)}
-			{edit !== undefined && transport?.kind === "http" && sheet.isOpen(SIGN_IN_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("signInAction")}>
-					<SignInForm
-						flow={MCP_FLOW}
-						forThing={forThing}
-						// A page not served over HTTPS has no HTTPS return: its browser method returns locally already.
-						methods={location.protocol === "https:" ? undefined : HTTP_PAGE_METHODS}
-						name={nameOf(transport)}
-						onDone={async (attempt) => {
-							const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
-							if (signed.kind === "done") sheet.close();
-						}}
-					/>
-					<ErrorLine text={action.error} />
-				</SheetFrame>
-			) : null}
 			{sheet.isOpen(TOOLS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("tools")}>
 					<ToolList tools={tools} />
@@ -181,59 +148,84 @@ export function ProblemLines({ problem, retrying }: { readonly problem: Problem;
 /** The server as Edit gives it. */
 type Edit = Access<typeof McpServerKind.contract, "edit">;
 
-/** The server as the Settings part holds it: what its calls act on. */
-type HeldServer = Held<typeof McpServerKind.contract>;
-
 /**
- * Which sign-in rows Settings shows: Sign in (the server asks for one), Sign in again with Sign out (one is kept), or
- * none.
+ * How the server is reached (read only for one `kept` from a file) and its alias (as edited, else the server's own,
+ * followed: another editor's change shows), Save once changed, the sign-in's rows (`signIn`) with its steps in place for
+ * an HTTP server, Reconnect.
  */
-type SignInRow = "ask" | "again" | "none";
-
-/** How the server is reached, Save once changed, the sign-in's rows (`signIn`, opening with `onSignIn`), Reconnect. */
 function Editing({
+	thing,
 	edit,
-	held,
 	transport,
+	alias,
 	signIn,
-	onSignIn,
+	kept,
 }: {
+	readonly thing: McpServerId;
 	readonly edit: Edit;
-	readonly held: HeldServer;
 	readonly transport: McpTransport;
-	readonly signIn: SignInRow;
-	readonly onSignIn: () => void;
+	readonly alias: string;
+	readonly signIn: SignInAsk;
+	readonly kept: KeptFrom | null;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const [draft, setDraft] = useState(() => draftOf(transport));
+	const action = useAction(edit);
+	// What the person typed; none: the server's transport and alias, as they change.
+	const [edited, setEdited] = useState<ReturnType<typeof draftOf> | undefined>(undefined);
+	const [aliasEdited, setAliasEdited] = useState<string | undefined>(undefined);
+	const saved = useMemo(() => draftOf(transport), [transport]);
+	const draft = edited ?? saved;
+	const aliasDraft = aliasEdited ?? alias;
 	const checked = useMemo(() => checkedTransport(draft), [draft]);
-	const changed = checked.kind === "ready" && !sameTransport(checked.transport, transport);
+	const moved = kept === null && checked.kind === "ready" && !sameTransport(checked.transport, transport);
+	const renamed = aliasDraft.trim() !== alias;
 	return (
 		<Stack align="stretch" gap="small">
-			<TransportFields onChange={setDraft} value={draft} />
-			{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
+			{kept === null ? (
+				<>
+					<TransportFields onChange={setEdited} value={draft} />
+					{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
+				</>
+			) : (
+				// Read only: the Settings face's kept line says where it is set (`KeptLine`, worded by its layer).
+				<div data-mcp-kept={kept.layer}>
+					<TransportRows transport={transport} />
+				</div>
+			)}
+			<RowList>
+				<InputRow
+					data={{ "data-mcp-alias": "" }}
+					label={t("alias")}
+					onChange={setAliasEdited}
+					placeholder={t("aliasPlaceholder")}
+					value={aliasDraft}
+				/>
+			</RowList>
+			<RowNote>{t("aliasLine")}</RowNote>
 			<div>
 				<Button
 					data-mcp-save
-					disabled={!changed || action.pending}
-					onClick={() => {
-						if (checked.kind === "ready")
-							action.run((ctx) => edit.setTransport({ transport: checked.transport }, ctx));
+					disabled={!(moved || (renamed && checked.kind === "ready")) || action.pending}
+					onClick={async () => {
+						if (checked.kind !== "ready") return;
+						const sent = { edited, aliasEdited };
+						const result = await action.run(async (ctx) => {
+							if (moved) await edit.setTransport({ transport: checked.transport }, ctx);
+							if (renamed) await edit.setAlias({ alias: aliasDraft.trim() }, ctx);
+						});
+						// Saved: the fields follow the server again, unless typed on since.
+						if (result.kind !== "done") return;
+						setEdited((now) => (now === sent.edited ? undefined : now));
+						setAliasEdited((now) => (now === sent.aliasEdited ? undefined : now));
 					}}
 				>
 					{t("save")}
 				</Button>
 			</div>
+			{transport.kind !== "http" || signIn === "none" ? null : (
+				<SignIn edit={edit} signIn={signIn} thing={thing} transport={transport} />
+			)}
 			<RowList>
-				{signIn === "none" ? null : (
-					<ActionRow
-						data={{ ...PANE_OPENS, "data-mcp-sign-in": signIn }}
-						Icon={KeyIcon}
-						label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
-						onChoose={onSignIn}
-					/>
-				)}
 				{signIn === "again" ? (
 					<ActionRow
 						data={{ "data-mcp-sign-out": "" }}
@@ -256,10 +248,37 @@ function Editing({
 	);
 }
 
+/** An MCP server's sign-in row, through its Edit. */
+function SignIn({
+	thing,
+	edit,
+	transport,
+	signIn,
+}: {
+	readonly thing: McpServerId;
+	readonly edit: Edit;
+	readonly transport: Extract<McpTransport, { readonly kind: "http" }>;
+	readonly signIn: Exclude<SignInAsk, "none">;
+}) {
+	const start = useCallback((method: string, context: Context) => edit.startSignIn({ method }, context), [edit]);
+	const finish = useCallback((attempt: AttemptId, context: Context) => edit.signIn({ attempt }, context), [edit]);
+	return (
+		<SignInRow
+			finish={finish}
+			flow={MCP_FLOW}
+			name={nameOf(transport)}
+			of={edit}
+			signIn={signIn}
+			start={start}
+			thing={thing}
+		/>
+	);
+}
+
 /** Reconnect alone, for a server whose address and sign-in its source keeps. */
-function Reconnecting({ edit, held }: { readonly edit: Edit; readonly held: HeldServer }) {
+function Reconnecting({ edit }: { readonly edit: Edit }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(edit);
 	return (
 		<Stack align="stretch" gap="small">
 			<RowList>
