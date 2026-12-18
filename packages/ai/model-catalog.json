@@ -36577,13 +36577,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.074,
-        "output": 0.24,
-        "cacheRead": 0.02,
+        "input": 0.042,
+        "output": 0.184,
+        "cacheRead": 0.041,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -49395,9 +49395,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.12,
-        "output": 0.9,
-        "cacheRead": 0.108,
+        "input": 0.117,
+        "output": 0.878,
+        "cacheRead": 0.105,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -52126,13 +52126,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.074,
-        "output": 0.24,
-        "cacheRead": 0.02,
+        "input": 0.042,
+        "output": 0.184,
+        "cacheRead": 0.041,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
