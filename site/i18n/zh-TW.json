@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 的完整更新紀錄（英文）",
     "entries": [
       {
+        "version": "v0.3.17",
+        "date": "2026-12-23",
+        "agent": "mu-agent 0.3.17",
+        "items": [
+          "<b>以 pi 1.11.0 及截至 <code>24110871cb</code> 的上游後續提交為基礎，新增 Claude Opus 5.6、Claude Sonnet 5.6 和 Gemini Helium，模型目錄更新至 2026-12-23。</b>Claude Opus 5.6 和 Sonnet 5.6 在 Anthropic 及 Amazon Bedrock、Cloudflare AI Gateway、GitHub Copilot、OpenCode、OpenRouter、Radius、Vercel AI Gateway 上提供 <code>low</code> 到 <code>max</code> 的思考力度。Gemini Helium 可透過 Gemini API 金鑰以及 GitHub Copilot、OpenCode、OpenRouter、Radius、Vercel AI Gateway 使用（pi 的 Google AI Ultra 方案登入僅獲准用於 pi，mu 不提供該登入入口）。目錄從 1,946 增至 1,997 條，新增 Kimi K3.2 Flash、Kimi K3.1 Pro Fast、Qwen4 35B-A3B、DeepSeek V4.1 Flash 1214 的多個變體及 OpenCode 的 DeepSeek V4 Pro，以及 Jev 1.16（OpenCode / OpenCode Go）、Celeris 1.1 Decision、SubQ Snap 1.3 等判定模型；供應商下架的 28 個對話模型和 3 個判定模型從清單移除（含 Amazon Bedrock 的 12 個無前綴舊 ID，區域前綴版本仍保留）。桌面版自身程式碼與 0.3.16 一致，內建 mu-agent 0.3.17。",
+          "<b>Radius 會依帳戶推薦預設模型，並在頁尾標明計費方式。</b>未選過模型且不是恢復工作階段時，Radius 會使用它為目前帳戶推薦的模型，且不會把推薦結果儲存為你的選擇。使用 Radius 時，終端機頁尾在工作階段費用旁顯示 <code>(sub)</code>（會員額度）或 <code>(payg)</code>（按量付費）；一旦 Radius 將該模型切換為按量付費，mu 會立即提示，不等串流回覆結束。Radius 登入後的 MCP 設定提示也會說明用途，並在重新載入後確認寫入的伺服器和檔案。",
+          "<b>工作階段內壓縮後頂部給出提示，思考等級和 codemode 說明更準確。</b>工作階段開啟期間發生壓縮後，聊天頂部會顯示提示框，說明先前訊息已壓縮進下方摘要，並提示可用 <code>/tree</code> 檢視完整歷史，不再無聲地從保留的第一則訊息開始。<code>/thinking</code> 和 <code>/settings</code> 不再顯示多數模型並不使用的 token 預算（如 <code>high</code> 約 16k、<code>xhigh</code> 約 32k）。<code>codemode</code> 工具說明明確沙箱是純 JavaScript，沒有 <code>process</code>、<code>require</code>、<code>fs</code>、<code>fetch</code> 或計時器，檔案、指令和網路需透過工具存取。跟隨上游調整，<code>User-Agent</code> 末尾的 <code>mu-agent</code> 標識只發往 <code>pi.dev</code> 及其子網域（如 Radius）和 mu 自身請求，其他模型供應商恢復不附帶該標識。",
+          "<b>Claude 5.6、Gemini 與模型選擇器修復。</b>工具 schema 含 JSON Schema 之外的關鍵字（如 <code>nullable</code>）或觸發 <code>schema_enforcement_failed</code> 時，Claude Opus 5.6 和 Sonnet 5.6 會改用非嚴格模式重試，不再整個請求失敗。ID 不帶版本號的 Gemini 模型（如 <code>gemini-helium</code>、<code>gemini-pro-latest</code>）在 Google 和 Vertex AI 上正確使用思考等級、工具呼叫 ID 和嚴格工具；<code>gemini-flash-latest</code> 不再提供 Google 拒絕的 <code>minimal</code> 等級。登入某個供應商或取消目錄重新整理時，不再把其他供應商上帳戶不可用的模型帶進清單，也不會殘留已下架模型。shell 已退出後觸發 <code>bash</code> 逾時的執行時長改為從程序啟動時計起；載入 MCP 套件不再連帶載入 <code>undici</code>。mu 的判定核心、各判定點和設定清單與 0.3.16 相同。"
+        ]
+      },
+      {
         "version": "v0.3.16",
         "date": "2026-12-18",
         "agent": "mu-agent 0.3.16",

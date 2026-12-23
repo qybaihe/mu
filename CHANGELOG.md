@@ -4,6 +4,28 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-23
+
+**In 0.3.17 mu moves up to pi 1.11.0: the model list adds Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium, Radius recommends a default model for your account and shows whether credits come from your plan or pay-as-you-go, and the chat makes clear when earlier messages were compacted.** Thinking level selectors no longer show token budgets most models don't use, and codemode tells models up front that scripts have no Node or browser APIs. mu is built on pi 1.11.0 plus upstream changes after it through `24110871cb`. The desktop app's own code is unchanged from 0.3.16. The desktop app carries mu-agent 0.3.17.
+
+### Added
+
+- **Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium.** Claude Opus 5.6 and Sonnet 5.6 offer effort levels from `low` to `max` on Anthropic and across Amazon Bedrock, Cloudflare AI Gateway, GitHub Copilot, OpenCode, OpenRouter, Radius and the Vercel AI Gateway. Gemini Helium is available with a Gemini API key and on GitHub Copilot, OpenCode, OpenRouter, Radius and the Vercel AI Gateway (pi's Google AI Ultra plan sign-in remains approved for pi only and isn't offered in mu).
+- **Radius default model and billing status.** When you haven't chosen a model and aren't resuming a session, Radius starts on the model it recommends for your account. While you use Radius, the terminal footer shows `(sub)` for membership credits or `(payg)` for pay-as-you-go credits next to the session cost, and mu warns you as soon as Radius switches a model to pay-as-you-go credits.
+- **A refreshed model list.** The catalog grows from 1,946 to 1,997 entries. Kimi K3.2 Flash joins Kimi For Coding and OpenCode Go, Kimi K3.1 Pro Fast joins OpenCode and OpenCode Go, Qwen4 35B-A3B joins Qwen Token Plan, and DeepSeek V4.1 Flash 1214 gains fast, ultrafast and batch variants alongside DeepSeek V4 Pro on OpenCode. Decision models for `mu judge` and extensions add Jev 1.16 on OpenCode and OpenCode Go, Celeris 1.1 Decision and SubQ Snap 1.3. Models their providers retired leave the list, including 12 unprefixed legacy Amazon Bedrock IDs whose regional variants remain; where one was your model, mu uses another until you choose again.
+
+### Changed
+
+- **Clearer codemode instructions.** The `codemode` tool description now tells the model that scripts run in plain JavaScript without Node or browser APIs (`process`, `require`, `fs`, `fetch` or timers), so files, commands and network access go through tools.
+- **Sign-ins and `User-Agent`.** After a Radius sign-in, the offer to set up the Radius MCP server explains what it's for and confirms the server and file once reloaded. Following upstream, requests to `pi.dev` and its subdomains (such as Radius) and mu's own requests carry `mu-agent` in `User-Agent`, while requests to other model providers omit the client token again.
+- **Built on pi 1.11.0 plus post-1.11.0 upstream changes and the 2026-12-23 model catalog.** Loading the MCP package no longer loads `undici`, saving about 20 ms in processes that import it. mu's judgment kernel, decision points and settings manifests are unchanged from 0.3.16.
+
+### Fixed
+
+- **Compaction notice at the top of the chat.** After a compaction while a session is open, scrolling to the top shows a box saying earlier messages were compacted into the summary below and `/tree` shows the full history, instead of starting silently at the first kept message.
+- **Thinking level descriptions.** `/thinking` and `/settings` no longer label `high` as ~16k tokens or `xhigh` as ~32k, because adaptive Claude, GPT-5 and Gemini 3 models take an effort level rather than a token budget.
+- **Claude 5.6, Gemini and model selector fixes.** Claude Opus 5.6 and Sonnet 5.6 no longer reject a whole request when a tool's schema uses a keyword outside JSON Schema (such as `nullable`), and retry cleanly if schema enforcement fails. Gemini models without a version in their ID (such as `gemini-helium` and `gemini-pro-latest`) now get thinking levels, tool call IDs and strict tools on Google and Vertex AI, and `gemini-flash-latest` no longer offers a `minimal` level Google rejects. Signing in to one provider or cancelling a catalog refresh no longer shows models your account can't use on another provider or keeps retired models in `/model`. A `bash` timeout after the shell already exited now counts the shell's run time from when it started.
+
 ## [0.3.16] - 2026-12-18
 
 **In 0.3.16 `models.json` can set up decision and image models on any provider, the model list adds DeepSeek V4.1 Flash 1214, Mistral 5 Flash and Nano, Cloudflare Clef 2 and Jev 1.16, and dependencies get security updates for `semver` and `ws`.** Resizing the terminal in fullscreen mode keeps your place in the conversation, fuzzy model search finds the right version and `Ctrl+G` shows the full transcript while your external editor is open. mu is built on pi 1.10.0 plus upstream changes after it through `636f5fa032`. The desktop app's own code is unchanged from 0.3.15. The desktop app carries mu-agent 0.3.16.

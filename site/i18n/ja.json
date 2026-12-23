@@ -307,6 +307,17 @@
     "full_agent": "mu-agent の詳しい変更履歴（英語）",
     "entries": [
       {
+        "version": "v0.3.17",
+        "date": "2026-12-23",
+        "agent": "mu-agent 0.3.17",
+        "items": [
+          "<b>pi 1.11.0 と <code>24110871cb</code> までの上流の後続変更をベースに、Claude Opus 5.6、Claude Sonnet 5.6、Gemini Helium を追加し、モデル一覧を 2026-12-23 時点に更新しました。</b>Claude Opus 5.6 と Sonnet 5.6 は Anthropic をはじめ Amazon Bedrock、Cloudflare AI Gateway、GitHub Copilot、OpenCode、OpenRouter、Radius、Vercel AI Gateway で <code>low</code> から <code>max</code> までの推論 effort を選べます。Gemini Helium は Gemini API キーのほか GitHub Copilot、OpenCode、OpenRouter、Radius、Vercel AI Gateway で使えます（pi の Google AI Ultra プランのサインインは pi 向けにのみ承認されているため、mu では提供していません）。カタログは 1,946 件から 1,997 件に増え、Kimi K3.2 Flash、Kimi K3.1 Pro Fast、Qwen4 35B-A3B、DeepSeek V4.1 Flash 1214 の各バリアント、OpenCode の DeepSeek V4 Pro に加え、Jev 1.16（OpenCode / OpenCode Go）、Celeris 1.1 Decision、SubQ Snap 1.3 などの判定モデルが加わりました。提供終了した 28 のチャットモデルと 3 の判定モデルは一覧から外れます（Amazon Bedrock のプレフィックスなしの旧 ID 12 件を含み、リージョン付き ID は残ります）。デスクトップアプリ自体のコードは 0.3.16 から変わらず、mu-agent 0.3.17 を内蔵しています。",
+          "<b>Radius がアカウントに合う既定モデルを選び、フッターに課金区分を表示します。</b>モデルを選んでおらずセッションの再開でもない場合、Radius がアカウントに推奨するモデルで始まり、推奨モデルが選択として保存されることはありません。Radius の利用中は、ターミナルのフッターのセッションコストの横に <code>(sub)</code>（メンバーシップ枠）または <code>(payg)</code>（従量課金）を表示します。メンバーシップ枠から従量課金へ切り替わった場合は、ストリームの終了を待たずにすぐ知らせます。Radius サインイン後の MCP 設定の確認も用途を説明する文面になり、再読み込み後に追加・更新したサーバーとファイルを表示します。",
+          "<b>セッション中のコンパクション後に先頭へ案内を表示し、思考レベルと codemode の説明を正確にしました。</b>セッションを開いたままコンパクションが起きたあと、チャットの先頭に「それ以前のメッセージは下の要約に圧縮済みで、<code>/tree</code> で全履歴を見られる」という枠が出るようになり、残った最初のメッセージから黙って始まることはなくなりました。<code>/thinking</code> と <code>/settings</code> では、多くのモデルが使わないトークン数の目安（<code>high</code> 約 16k、<code>xhigh</code> 約 32k）を表示しなくなりました。<code>codemode</code> の説明には、サンドボックスが Node やブラウザの API（<code>process</code>、<code>require</code>、<code>fs</code>、<code>fetch</code>、タイマー）を持たないプレーンな JavaScript であることと、ファイル・コマンド・ネットワークはツール経由で使うことを明記しました。上流の変更に合わせ、<code>User-Agent</code> 末尾の <code>mu-agent</code> トークンは <code>pi.dev</code> とそのサブドメイン（Radius など）および mu 自身のリクエストにのみ付け、他のモデルプロバイダーへのリクエストでは再び付けなくなりました。",
+          "<b>Claude 5.6、Gemini、モデル選択の修正。</b>Claude Opus 5.6 と Sonnet 5.6 で、ツールのスキーマに JSON Schema 外のキーワード（<code>nullable</code> など）が含まれる場合や <code>schema_enforcement_failed</code> が返った場合に、非 strict で再試行するようになり、リクエスト全体が失敗しなくなりました。ID にバージョンを持たない Gemini モデル（<code>gemini-helium</code> や <code>gemini-pro-latest</code> など）が Google と Vertex AI で思考レベル、ツール呼び出し ID、strict ツールを正しく使うようになり、<code>gemini-flash-latest</code> が Google の拒否する <code>minimal</code> を提示する問題も直りました。別のプロバイダーへのサインインやカタログ更新のキャンセルで、アカウントが使えないモデルが表示されたり削除済みモデルが残ったりしなくなりました。シェルがすでに終了したあとの <code>bash</code> タイムアウトでは、実行時間をプロセス起動時点から数えます。MCP パッケージの読み込みで <code>undici</code> を読み込まなくなりました。mu の判定カーネル、各判定ポイント、設定マニフェストは 0.3.16 と同じです。"
+        ]
+      },
+      {
         "version": "v0.3.16",
         "date": "2026-12-18",
         "agent": "mu-agent 0.3.16",
