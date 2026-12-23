@@ -20,11 +20,7 @@ import { getEffortThinkingLevelMap } from "../reasoning.ts";
 import type { ModelsDevModel } from "../sources/models-dev.ts";
 
 // OpenAI-compatible endpoints reject the long prompt-cache retention parameter for these models.
-const LONG_CACHE_RETENTION_UNSUPPORTED_MODELS = new Set([
-	"opencode:deepseek-v4.1-flash",
-	"opencode:deepseek-v4-pro",
-	"opencode:minimax-m2.7",
-]);
+const LONG_CACHE_RETENTION_UNSUPPORTED_MODELS = new Set(["opencode:deepseek-v4.1-flash", "opencode:minimax-m2.7"]);
 
 // OpenCode serves each model on one protocol-specific endpoint. Native protocols
 // come before generic Chat Completions if models.dev ever lists several.

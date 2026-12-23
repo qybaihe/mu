@@ -89,8 +89,10 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Files**
   - `packages/ai/test/baseten-models.test.ts`
   - `packages/ai/test/image-tool-result.test.ts`
-- **Why**: These cases cover behavior whose original models left the catalog: a Baseten model whose reasoning is an off/on toggle without an effort (built from GLM 5.2, since Kimi K2.6 is gone), and a live image tool-result test on Baseten's Kimi K3. (Copilot's `claude-opus-5` left Copilot's catalog, so `github-copilot-anthropic.test.ts` is upstream's again.)
-- **In a merge**: Take upstream's model swaps where mu's snapshot has the model, and keep mu's added cases as long as the snapshot lists their models. Each case keeps the imports it needs, such as `getSupportedThinkingLevels` in the Baseten test.
+  - `packages/ai/test/cache-retention.test.ts`
+  - `packages/ai/catalog/providers/opencode.ts`
+- **Why**: These cases cover behavior whose original models left the catalog: a Baseten model whose reasoning is an off/on toggle without an effort (built from GLM 5.2, since Kimi K2.6 is gone), a live image tool-result test on Baseten's Kimi K3, and OpenCode's long-cache-retention rejection test after OpenCode dropped `deepseek-v4-pro` (`deepseek-v4.1-flash` and `minimax-m2.7` still cover `supportsLongCacheRetention: false`, as upstream's #12492 did when `kimi-k2.5`/`kimi-k2.6` left). (Copilot's `claude-opus-5` left Copilot's catalog, so `github-copilot-anthropic.test.ts` is upstream's again.)
+- **In a merge**: Take upstream's model swaps where mu's snapshot has the model, and keep mu's added cases as long as the snapshot lists their models. Each case keeps the imports it needs, such as `getSupportedThinkingLevels` in the Baseten test. Keep `LONG_CACHE_RETENTION_UNSUPPORTED_MODELS` in `opencode.ts` and the `it.each` in `cache-retention.test.ts` naming the same models.
 
 ### M7 Sign in with ChatGPT hands its callback port over between sign-ins
 
@@ -296,8 +298,9 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Files**
   - `packages/coding-agent/src/modes/interactive/interactive-mode.ts`
   - `packages/coding-agent/src/core/model-runtime.ts`
-- **Why**: When `APP_NAME` is not `"pi"`, `/login` offers no Claude subscription sign-in, which Anthropic's terms do not let other apps offer, and no `openai-codex` login, since ChatGPT signs in through the `openai` provider; a stored sign-in still works until `/logout`. Nor does `ModelRuntime` register upstream's `google-ai-ultra` provider with `PI_GOOGLE_AI_ULTRA_CLIENT`, whose Google OAuth client Google approved for pi only; an app with its own approved client can still register `google-ai-ultra` itself. The first menu leaves out the Sign in with Radius shortcut, pi's own service, and a sign-in passes `agentName: APP_NAME`, so OpenAI shows mu as its own app.
-- **In a merge**: Keep `HIDDEN_SIGN_INS` and its check in `getLoginProviderOptions()`, the `APP_NAME === "pi"` condition on `googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT)` in `ModelRuntime.create()`, the `APP_NAME !== "pi"` condition on `radiusOption` in `showLoginAuthTypeSelector()`, and the `agentName` in the login options. Under the name pi, all four change nothing.
+  - `packages/coding-agent/docs/subscriptions.md`
+- **Why**: When `APP_NAME` is not `"pi"`, `/login` offers no Claude subscription sign-in, which Anthropic's terms do not let other apps offer, and no `openai-codex` login, since ChatGPT signs in through the `openai` provider; a stored sign-in still works until `/logout`. Nor does `ModelRuntime` register upstream's `google-ai-ultra` provider with `PI_GOOGLE_AI_ULTRA_CLIENT`, whose Google OAuth client Google approved for pi only; an app with its own approved client can still register `google-ai-ultra` itself, and `docs/subscriptions.md` notes that the Google AI Ultra sign-in requires the app's own approved client under another name. The first menu leaves out the Sign in with Radius shortcut, pi's own service, and a sign-in passes `agentName: APP_NAME`, so OpenAI shows mu as its own app.
+- **In a merge**: Keep `HIDDEN_SIGN_INS` and its check in `getLoginProviderOptions()`, the `APP_NAME === "pi"` condition on `googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT)` in `ModelRuntime.create()`, the note under `### Google AI Ultra plan` in `docs/subscriptions.md`, the `APP_NAME !== "pi"` condition on `radiusOption` in `showLoginAuthTypeSelector()`, and the `agentName` in the login options. Under the name pi, the code changes nothing.
 - **Tests**
   - `packages/coding-agent/test/interactive-mode-hidden-sign-ins.test.ts`
   - `packages/kyrn-judge/test/auth.test.ts`
@@ -445,15 +448,13 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/build-binaries.yml`
   - `.github/workflows/nix.yml`
   - `.github/workflows/p2-mac-nightly.yml`
-  - `.github/workflows/p4-build.yml`
-  - `.github/workflows/p4-mac-build.yml`
-  - `.github/workflows/p4-mac-ci.yml`
-  - `.github/workflows/p4-mac-release.yml`
-  - `.github/workflows/p4-release.yml`
+  - `.github/workflows/pi-roam-mac-release.yml`
+  - `.github/workflows/pi-roam-release.yml`
+  - `.github/workflows/pi-roam-windows-release.yml`
   - `.github/workflows/preview-packages.yml`
   - `.github/workflows/publish-model-catalog.yml`
-- **Why**: They build and publish pi's releases: its binaries, Nix package, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
-- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as `p4-build.yml`, which replaced `p4-mac.yml` for the p4 Mac CI and release callers) is removed with `git rm` too.
+- **Why**: They build and publish pi's releases: its binaries, Nix package, Pi Roam releases, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
+- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as the `pi-roam-*.yml` workflows, which replaced `p4-build.yml` and `p4-*.yml` when upstream renamed `apps/p4` to `apps/roam`) is removed with `git rm` too.
 
 ### M43 mu's CI and release workflows
 
@@ -585,9 +586,9 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **Files**
   - `package.json`
-  - `apps/p4/package.json`
+  - `apps/roam/package.json`
   - `packages/coding-agent/package.json`
-- **Why**: `semver >=7.0.0 <7.8.6` has GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), which `scripts/npm-audit.mjs` fails on. Upstream still pins `semver` at `7.8.5` in coding-agent and p4. The root `overrides` pin `semver` at 7.8.6, and both workspace manifests name 7.8.6 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it, and `packages/coding-agent/install-lock/package-lock.json` checks coding-agent's exact pin against its resolved version.
+- **Why**: `semver >=7.0.0 <7.8.6` has GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), which `scripts/npm-audit.mjs` fails on. Upstream still pins `semver` at `7.8.5` in coding-agent and roam (formerly `apps/p4`). The root `overrides` pin `semver` at 7.8.6, and both workspace manifests name 7.8.6 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it, and `packages/coding-agent/install-lock/package-lock.json` checks coding-agent's exact pin against its resolved version.
 - **In a merge**: Take whichever side has the newer `semver` version, keeping the root override and both workspace pins in agreement, then refresh both lockfiles (M47). Once upstream pins `semver` at 7.8.6 or newer in both workspaces and transitive ranges resolve to it, drop the override and retire this entry.
 
 ### M56 Under another name, the User-Agent's client token is <app>-agent

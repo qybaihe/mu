@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ExecutionError.exited` (`{ exitCode, afterMs }`): on a timeout, set when the command's own process had exited before the deadline, so the call was only waiting for output from processes it left running. `NodeExecutionEnv` sets it ([#11613](https://github.com/earendil-works/pi/issues/11613))
+
+### Fixed
+
+- Fixed the `bash` and `powershell` tools reporting only "Command timed out after N seconds" for a command whose shell had exited before the timeout, while a background process it started kept writing to its output: the message now adds the shell's exit code and run time, as the coding agent's `bash` tool does, so a command that finished and failed is not taken for a slow one ([#11613](https://github.com/earendil-works/pi/issues/11613))
+
+## [1.11.0] - 2026-12-21
+
 ### Breaking Changes
 
 - `Conversation.abort()` and `ConversationHandle.abort()` resolve with `ConversationAbortResult`, `{ withdrawn }` (they resolved with nothing): the queued inputs the abort withdrew (`WithdrawnInput`, each its `pi.inbox` item with its conversation), decided in the commit that marks the run, so a host hands them back to their senders without missing one that arrived while it prepared the abort (inputs kept with `onAbort: "keep"` are not among them). A type that declares a conversation's `abort` structurally as `Promise<void>` no longer matches. Only the abort copies the withdrawn items out of its commit; a failed run's withdrawal and an abort cascade copy nothing.
@@ -20,7 +30,6 @@
 - The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
 - The `codemode` extension says how to reach a tool only scripts may call when the model calls it directly: such a call failed with the bare "Tool X is not available", and models make it, since the `codemode` section names those tools. Its `tool_unavailable` diagnostic now reads "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" while the model is offered code mode and not the tool
-- `DEFAULT_HARNESS_IDENTITY` sets `client: "pi-durable"`, so a Harness's model requests end their `User-Agent` in `pi-durable`. It overrides a `client` set on the `Models` identity; pass `HarnessOptions.identity.client` to set your own
 - The `read` tool names the file in an image result's diagnostic (`Read image file shots/a.png [image/png].` instead of `Read image file [image/png].`), so after several image reads the model can tell which image came from which file
 
 ### Fixed

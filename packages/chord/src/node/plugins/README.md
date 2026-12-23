@@ -188,7 +188,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   the runtime's last settled load or reload (a failed plugin keeps its loaded one, one never loaded has none, a reload
   aborted past its commit gives what it applied; while a reload is pending, also after its commit published, the earlier
   settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296). Turns V8's compilation cache
-  off (once per process).
+  off (once per process). With `{ codeCache }` (a `CodeCache` over the app's directory) a facet compiles from its kept
+  compiled code, and its code is kept after its first run (decision "A facet's compiled code kept on disk").
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
   roots in order, each a path or `{ path, required?, installed?, only?, stack? }`: a root marked `installed` (the app
@@ -267,7 +268,9 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
     the bytes that discovery read as installed for every plugin sharing the top at once, an excluded one too, then
     verifies: an edit while it ran still asks for an install; the chosen plugins installing at that top when it ends
     are latched dirty, not a copy that won a name meanwhile, as is every running facet whose build bundled a package
-    from that top),
+    from that top), `acceptInstall(accept, ctx)` (the same credit without npm: installs someone else ran, such as an
+    author's own `npm install` in their folder; one discovery, `accept` judging each install top a plugin of it asks an
+    install for, with all its sharers as read, excluded ones too; one verify after),
     `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The marks** (`watcher.ts`, `running-records.ts`, `base-records.ts`, on Chord's file watcher `../files/`; decision
   "One file watcher: changed is what differs from what runs"): computed by comparing disk with what runs, never latched
