@@ -31835,6 +31835,41 @@
       "type": "chat"
     },
     {
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro",
+      "api": "openai-completions",
+      "provider": "opencode",
+      "baseUrl": "https://opencode.ai/inference/openai/v1",
+      "reasoning": true,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 1.74,
+        "output": 3.48,
+        "cacheRead": 0.145,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 384000,
+      "compat": {
+        "supportsStore": false,
+        "supportsStrictMode": true,
+        "maxTokensField": "max_tokens",
+        "requiresReasoningContentOnAssistantMessages": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "type": "chat"
+    },
+    {
       "id": "deepseek-v4.1-flash",
       "name": "DeepSeek V4.1 Flash 1214",
       "api": "openai-completions",
@@ -35407,6 +35442,40 @@
       "type": "chat"
     },
     {
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro",
+      "api": "openai-completions",
+      "provider": "opencode-go",
+      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+      "reasoning": true,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.66,
+        "output": 1.98,
+        "cacheRead": 0.022,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 384000,
+      "compat": {
+        "supportsStore": false,
+        "supportsStrictMode": true,
+        "maxTokensField": "max_tokens",
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "deepseek"
+      },
+      "thinkingLevelMap": {
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "max": "max"
+      },
+      "type": "chat"
+    },
+    {
       "id": "deepseek-v4.1-flash",
       "name": "DeepSeek V4.1 Flash 1214",
       "api": "openai-completions",
@@ -36989,7 +37058,7 @@
         "cacheRead": 0.0006,
         "cacheWrite": 0
       },
-      "contextWindow": 131072,
+      "contextWindow": 1048576,
       "maxTokens": 4096,
       "compat": {
         "thinkingFormat": "openrouter",
@@ -37458,9 +37527,9 @@
         "image"
       ],
       "cost": {
-        "input": 1.41,
-        "output": 7.087,
-        "cacheRead": 0.141,
+        "input": 0.3,
+        "output": 8,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -41081,7 +41150,7 @@
         "cacheRead": 0.0006,
         "cacheWrite": 0
       },
-      "contextWindow": 131072,
+      "contextWindow": 1048576,
       "maxTokens": 4096,
       "compat": {
         "thinkingFormat": "openrouter",
@@ -41122,8 +41191,8 @@
         "image"
       ],
       "cost": {
-        "input": 0.033,
-        "output": 0.127,
+        "input": 0.035,
+        "output": 0.133,
         "cacheRead": 0.001,
         "cacheWrite": 0
       },
@@ -45260,9 +45329,9 @@
         "image"
       ],
       "cost": {
-        "input": 1.41,
-        "output": 7.087,
-        "cacheRead": 0.141,
+        "input": 0.3,
+        "output": 8,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
