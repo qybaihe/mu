@@ -13,7 +13,7 @@ permissions:
 
 # A pull request checks its newest commit only. A push (main, a release tag) is never cancelled, and each push's commit
 # has a group of its own, as GitHub keeps one waiting run per group: every push's commit gets its own verdict, which
-# p4-mac-release.yml needs of a commit to sign it.
+# pi-roam-mac-release.yml needs of a commit to sign it.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -57,11 +57,11 @@ jobs:
       - name: Test
         run: npm test
 
-  # p4's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen (2026-12-14):
-  # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
+  # Pi Roam's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen
+  # (2026-12-14): plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
-  # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
-  p4-checks:
+  # (catalogs), and the entry points export exactly what they pin (entry-points). Pi Roam needs Node 26.
+  pi-roam-checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -70,7 +70,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
+          # The newest Node 26, not the runner image's cached one, which can lag behind Pi Roam's floor
+          # (`engines.node`).
           node-version: 26
+          check-latest: true
           cache: npm
 
       - name: Install dependencies
@@ -79,20 +82,20 @@ jobs:
       - name: Build
         run: npm run build:pinned
 
-      - name: p4 repository checks
-        working-directory: apps/p4
+      - name: Pi Roam repository checks
+        working-directory: apps/roam
         run: >-
           node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
           test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
-          plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
+          plugins/translations/test/catalogs.test.ts test/entry-points.test.ts
           test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
           test/plugin-scaffold.test.ts test/plugin-check.test.ts test/plugin-commands.test.ts
           plugins/control/test/new-plugin.test.ts
 
       # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
       # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
-      - name: p4 check, recipes and the example plugin
-        working-directory: apps/p4
+      - name: Pi Roam check, recipes and the example plugin
+        working-directory: apps/roam
         run: |
           npm run check
           npm run test:recipes
@@ -101,15 +104,15 @@ jobs:
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
-  # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (p4-release.yml's NODE_VERSION),
-  # beside the current Node 26 above.
-  p4-register-floor:
-    name: p4-register-floor (${{ matrix.node }})
+  # test also runs on Pi Roam's floor (`engines.node`), which is also the release's pinned Node (pi-roam-release.yml's
+  # NODE_VERSION), beside the current Node 26 above. When the two part, list both.
+  pi-roam-register-floor:
+    name: pi-roam-register-floor (${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: [26.3.1, 26.13.1]
+        node: [26.15.1]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,7 +123,7 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: The test hook on Node ${{ matrix.node }}
-        working-directory: apps/p4
+        working-directory: apps/roam
         run: node --disable-warning=ExperimentalWarning --test test/testing-register.test.ts
 
   desktop:

@@ -9,6 +9,10 @@
  * (`AuthInteraction.catchRedirect`), else to this flow's own loopback callback server; pasting the
  * final address from the browser finishes it too.
  *
+ * An app may name its product (`RadiusOAuthOptions.product`, such as `pi-roam`). Radius reads it
+ * when the sign-in creates or finds an unfunded account and decides what to offer it; it grants
+ * nothing, and a Radius that doesn't know it ignores it.
+ *
  * NOTE: This module uses node:http (via callback-server.ts) for the OAuth callback server.
  * It is only intended for CLI use, not browser environments.
  */
@@ -47,6 +51,7 @@ type DeviceAuthorizationResponse = {
 	device_code: string;
 	user_code: string;
 	verification_uri: string;
+	verification_uri_complete?: string;
 	expires_in: number;
 	interval?: number;
 };
@@ -150,6 +155,7 @@ async function requestOAuthToken(
 async function loginWithBrowser(
 	gateway: string,
 	authorizationEndpoint: string,
+	product: string | undefined,
 	interaction: ProviderAuthInteraction,
 ): Promise<OAuthCredential> {
 	const { verifier, challenge } = await generatePKCE();
@@ -199,6 +205,7 @@ async function loginWithBrowser(
 			code_challenge_method: "S256",
 			handoff: "url",
 			state,
+			...(product === undefined ? {} : { product }),
 		}).toString();
 		if (!caught) interaction.notify({ type: "progress", message: `Listening for OAuth callback on ${redirectUri}` });
 		interaction.notify({
@@ -221,13 +228,21 @@ async function loginWithBrowser(
 	}
 }
 
-async function requestDeviceAuthorization(gateway: string, signal: AbortSignal): Promise<DeviceAuthorizationResponse> {
+async function requestDeviceAuthorization(
+	gateway: string,
+	product: string | undefined,
+	signal: AbortSignal,
+): Promise<DeviceAuthorizationResponse> {
 	let response: Response;
 	try {
 		response = await fetch(new URL("/v1/oauth/device", gateway), {
 			method: "POST",
 			headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
-			body: new URLSearchParams({ client_id: OAUTH_CLIENT_ID, scope: OAUTH_SCOPE }),
+			body: new URLSearchParams({
+				client_id: OAUTH_CLIENT_ID,
+				scope: OAUTH_SCOPE,
+				...(product === undefined ? {} : { product }),
+			}),
 			signal,
 		});
 	} catch (error) {
@@ -250,21 +265,31 @@ async function requestDeviceAuthorization(gateway: string, signal: AbortSignal):
 		throw new Error("Untrusted verification_uri in Radius OAuth device authorization response");
 	}
 
+	const verificationUriComplete = trustedHttpUrl(data.verification_uri_complete);
+
 	return {
 		device_code: data.device_code,
 		user_code: data.user_code,
 		verification_uri: verificationUri,
+		...(verificationUriComplete === null ? {} : { verification_uri_complete: verificationUriComplete }),
 		expires_in: data.expires_in,
 		interval: data.interval,
 	};
 }
 
-async function loginWithDeviceCode(gateway: string, interaction: ProviderAuthInteraction): Promise<OAuthCredential> {
-	const device = await requestDeviceAuthorization(gateway, interaction.signal);
+async function loginWithDeviceCode(
+	gateway: string,
+	product: string | undefined,
+	interaction: ProviderAuthInteraction,
+): Promise<OAuthCredential> {
+	const device = await requestDeviceAuthorization(gateway, product, interaction.signal);
 	interaction.notify({
 		type: "device_code",
 		userCode: device.user_code,
 		verificationUri: device.verification_uri,
+		...(device.verification_uri_complete === undefined
+			? {}
+			: { verificationUriComplete: device.verification_uri_complete }),
 		intervalSeconds: device.interval,
 		expiresInSeconds: device.expires_in,
 	});
@@ -309,6 +334,8 @@ async function loginWithDeviceCode(gateway: string, interaction: ProviderAuthInt
 export interface RadiusOAuthOptions {
 	name: string;
 	gateway: string;
+	/** The app signing in, as Radius names its products (`pi-roam`); Radius decides what its new accounts are offered. */
+	product?: string;
 }
 
 export function createRadiusOAuth(options: RadiusOAuthOptions): OAuthAuth {
@@ -332,11 +359,11 @@ export function createRadiusOAuth(options: RadiusOAuthOptions): OAuthAuth {
 			});
 
 			if (loginMethod === LOGIN_METHOD_DEVICE_CODE) {
-				return loginWithDeviceCode(gateway, interaction);
+				return loginWithDeviceCode(gateway, options.product, interaction);
 			}
 			if (loginMethod === LOGIN_METHOD_BROWSER) {
 				const discovery = await loadRadiusOAuthDiscovery(gateway, interaction.signal);
-				return loginWithBrowser(gateway, discovery.authorizationEndpoint, interaction);
+				return loginWithBrowser(gateway, discovery.authorizationEndpoint, options.product, interaction);
 			}
 			throw new Error(`Unknown ${options.name} sign-in method: ${loginMethod}`);
 		},

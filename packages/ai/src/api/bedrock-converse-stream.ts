@@ -53,7 +53,7 @@ import { appendAssistantMessageDiagnostic } from "../utils/diagnostics.ts";
 import { normalizeProviderError } from "../utils/error-body.ts";
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { providerHeadersToRecord } from "../utils/headers.ts";
-import { type ClientIdentity, getClientName, getClientVersion } from "../utils/identity.ts";
+import { type ClientIdentity, getClientVersion } from "../utils/identity.ts";
 import { resolveHttpProxyUrlForTarget } from "../utils/node-http-proxy.ts";
 import { getProviderEnvValue } from "../utils/provider-env.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
@@ -78,10 +78,10 @@ import {
 	clampReasoning,
 } from "./simple-options.ts";
 import {
-	hasExceededStrictToolLimits,
-	isStrictToolLimitErrorMessage,
-	markStrictToolLimitsExceeded,
-} from "./strict-tool-limits.ts";
+	haveStrictToolsBeenRejected,
+	markStrictToolsRejected,
+	strictToolRejectionReason,
+} from "./strict-tool-rejections.ts";
 import { splitErrorToolResultImages, transformMessages } from "./transform-messages.ts";
 
 export type BedrockThinkingDisplay = "summarized" | "omitted";
@@ -292,7 +292,7 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 			const inferenceMaxTokens = options.maxTokens ?? (isAnthropicClaudeModel(model) ? model.maxTokens : undefined);
 			const initialSystemMessage = getInitialSystemMessage(normalizedContext.messages);
 			const initialSystemPrompt = initialSystemMessage ? getSystemMessageText(initialSystemMessage) : undefined;
-			let disablePreferredStrictTools = hasExceededStrictToolLimits(options.sessionId);
+			let disablePreferredStrictTools = haveStrictToolsBeenRejected(options.sessionId);
 			let response: ConverseStreamCommandOutput;
 			for (;;) {
 				const tools = convertToolConfig(
@@ -327,18 +327,19 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 						disablePreferredStrictTools ||
 						!tools.hasPreferredStrictTools ||
 						!(error instanceof BedrockRuntimeServiceException) ||
-						error.name !== "ValidationException" ||
-						!isStrictToolLimitErrorMessage(error.message)
+						error.name !== "ValidationException"
 					) {
 						throw error;
 					}
+					const reason = strictToolRejectionReason(error.message);
+					if (reason === undefined) throw error;
 					disablePreferredStrictTools = true;
-					markStrictToolLimitsExceeded(options.sessionId);
+					markStrictToolsRejected(options.sessionId);
 					appendAssistantMessageDiagnostic(output, {
 						type: "bedrock_strict_tools_fallback",
 						timestamp: Date.now(),
 						error: { message: error.message },
-						details: { reason: "strict_tool_limits_exceeded" },
+						details: { reason },
 					});
 				}
 			}
@@ -531,10 +532,7 @@ function isReservedHeader(key: string): boolean {
 function bedrockUserAgent(identity: ClientIdentity | undefined): string | [string, string?][] {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	const pairs: [string, string?][] = mode === "short" ? [["pi"]] : [["pi", getClientVersion(identity)]];
-	const client = getClientName(identity);
-	if (client !== "") pairs.push([client]);
-	return pairs;
+	return mode === "short" ? [["pi"]] : [["pi", getClientVersion(identity)]];
 }
 
 /**
