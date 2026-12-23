@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 전체 변경 기록(영어)",
     "entries": [
       {
+        "version": "v0.3.17",
+        "date": "2026-12-23",
+        "agent": "mu-agent 0.3.17",
+        "items": [
+          "<b>pi 1.11.0과 <code>24110871cb</code>까지의 업스트림 후속 변경을 기반으로 Claude Opus 5.6, Claude Sonnet 5.6, Gemini Helium을 추가하고 모델 목록을 2026-12-23 기준으로 새로 고쳤어요.</b> Claude Opus 5.6과 Sonnet 5.6은 Anthropic을 비롯해 Amazon Bedrock, Cloudflare AI Gateway, GitHub Copilot, OpenCode, OpenRouter, Radius, Vercel AI Gateway에서 <code>low</code>부터 <code>max</code>까지 추론 강도를 고를 수 있어요. Gemini Helium은 Gemini API 키와 GitHub Copilot, OpenCode, OpenRouter, Radius, Vercel AI Gateway에서 쓸 수 있어요(pi의 Google AI Ultra 요금제 로그인은 pi만 승인받아 mu에서는 제공하지 않아요). 카탈로그는 1,946개에서 1,997개로 늘어 Kimi K3.2 Flash, Kimi K3.1 Pro Fast, Qwen4 35B-A3B, DeepSeek V4.1 Flash 1214의 여러 변형과 OpenCode의 DeepSeek V4 Pro, 그리고 Jev 1.16(OpenCode / OpenCode Go), Celeris 1.1 Decision, SubQ Snap 1.3 같은 판정 모델이 추가됐어요. 공급자가 중단한 채팅 모델 28개와 판정 모델 3개는 목록에서 빠졌어요(Amazon Bedrock의 접두사 없는 이전 ID 12개가 포함되며 리전 접두사가 붙은 ID는 남아 있어요). 데스크톱 앱 자체 코드는 0.3.16과 같고 mu-agent 0.3.17을 담고 있어요.",
+          "<b>Radius가 계정에 맞는 기본 모델을 추천하고 푸터에 과금 구분을 보여 줘요.</b> 모델을 고르지 않았고 세션을 이어 여는 것도 아니라면 Radius가 계정에 추천하는 모델로 시작하며, 추천 모델을 사용자 선택으로 저장하지는 않아요. Radius를 쓰는 동안 터미널 푸터의 세션 비용 옆에 <code>(sub)</code>(멤버십 크레딧) 또는 <code>(payg)</code>(종량제 크레딧)를 표시해요. 멤버십에서 종량제로 넘어가면 스트림이 끝나기를 기다리지 않고 바로 알려 줘요. Radius 로그인 뒤 MCP 설정 제안도 용도를 설명하고, 다시 불러온 뒤 추가하거나 고친 서버와 파일을 확인해 줘요.",
+          "<b>세션 중 압축 뒤 맨 위에 안내 상자를 띄우고, 사고 수준과 codemode 설명을 바로잡았어요.</b> 세션이 열린 상태에서 압축이 일어나면 대화 맨 위에 이전 메시지가 아래 요약으로 압축됐다는 안내와 <code>/tree</code>에서 전체 기록을 볼 수 있다는 상자가 나타나요. 남은 첫 메시지부터 아무 설명 없이 시작하지 않아요. <code>/thinking</code>과 <code>/settings</code>는 대부분 모델이 쓰지 않는 토큰 예산(<code>high</code> 약 16k, <code>xhigh</code> 약 32k)을 더는 보여 주지 않아요. <code>codemode</code> 도구 설명에는 샌드박스가 <code>process</code>, <code>require</code>, <code>fs</code>, <code>fetch</code>, 타이머가 없는 순수 JavaScript이며 파일·명령·네트워크는 도구로 써야 한다고 명시했어요. 업스트림을 따라 <code>User-Agent</code> 끝의 <code>mu-agent</code> 토큰은 <code>pi.dev</code>와 그 하위 도메인(Radius 등) 및 mu 자체 요청에만 붙이고, 다른 모델 공급자 요청에는 다시 붙이지 않아요.",
+          "<b>Claude 5.6, Gemini, 모델 선택기 수정.</b> Claude Opus 5.6과 Sonnet 5.6에서 도구 스키마에 JSON Schema 밖의 키워드(예: <code>nullable</code>)가 있거나 <code>schema_enforcement_failed</code>가 발생하면 비엄격 모드로 다시 시도해서 요청 전체가 실패하지 않아요. ID에 버전이 없는 Gemini 모델(<code>gemini-helium</code>, <code>gemini-pro-latest</code> 등)이 Google과 Vertex AI에서 사고 수준, 도구 호출 ID, 엄격 도구를 제대로 쓰고, <code>gemini-flash-latest</code>가 Google이 거부하는 <code>minimal</code> 수준을 제안하던 문제도 고쳤어요. 한 공급자에 로그인하거나 카탈로그 새로 고침을 취소할 때 다른 공급자에서 계정이 쓸 수 없는 모델이나 삭제된 모델이 목록에 남지 않아요. 셸이 이미 끝난 뒤 <code>bash</code> 시간 제한에 걸렸을 때 실행 시간을 프로세스 시작 시점부터 재요. MCP 패키지를 불러올 때 <code>undici</code>를 함께 불러오지 않게 됐어요. mu의 판정 커널, 판정 지점, 설정 매니페스트는 0.3.16과 같아요."
+        ]
+      },
+      {
         "version": "v0.3.16",
         "date": "2026-12-18",
         "agent": "mu-agent 0.3.16",
