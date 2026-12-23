@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-21
+
 ### Breaking Changes
 
 - `Spacer.render()` returns `readonly string[]`, one array reused across frames. Code that assigns its result to `string[]` or modifies it needs to copy it first ([#13060](https://github.com/earendil-works/pi/pull/13060))

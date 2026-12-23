@@ -2083,6 +2083,229 @@ describe("installs through the component", () => {
 	});
 });
 
+describe("installs made outside the component (acceptInstall)", () => {
+	/** An npm that fails: `acceptInstall` never runs it. */
+	const FAILING_NPM = { npmCommand: [process.execPath, "-e", "process.exit(1)", "--"] };
+	/** A judge accepting every install. */
+	const ACCEPT_ALL = async () => true;
+
+	it("credits every plugin sharing a top the judge accepts and dirties them, running no npm", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["polls", "stats"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"polls/server.ts": "export default { setup: () => {} };",
+			"stats/server.ts": "export default { setup: () => {} };",
+		});
+		await itemPlugin(root, "other", "o1");
+		const reported: unknown[] = [];
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: FAILING_NPM,
+				onError: (error) => reported.push(error),
+			},
+			context,
+		);
+		await settleFileEvents();
+		await plugins.build([], context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["suite/polls", "suite/stats"] }));
+		// macOS FSEvents may deliver the edit again, later: during the discovery it would keep the mark.
+		await settleFileEvents();
+		const asked: { top: string; sharers: string[] }[] = [];
+		await plugins.acceptInstall(async (top, sharers) => {
+			asked.push({ top, sharers: sharers.map(({ name }) => name) });
+			return true;
+		}, context);
+		expect(asked).toEqual([{ top: join(await realpath(root), "suite"), sharers: ["suite/polls", "suite/stats"] }]);
+		expect(plugins.state.value).toMatchObject({ install: [], dirty: ["suite/polls", "suite/stats"] });
+		expect(reported).toEqual([]);
+		plugins.close();
+	});
+
+	it("judges with every sharer, an excluded one too, and leaves a refused top marked", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["on", "off"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"on/server.ts": "export default { setup: () => {} };",
+			"off/server.ts": "export default { setup: () => {} };",
+		});
+		await writeFiles(join(root, "other"), {
+			"package.json": "{}",
+			"server.ts": "export default { setup: () => {} };",
+		});
+		const exclude: PluginChoice = { kind: "exclude", reason: "off" };
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: FAILING_NPM,
+				select: async () => new Map([["suite/off", exclude]]),
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		await plugins.build([], context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["suite/on"] }));
+		await settleFileEvents();
+		const asked: string[][] = [];
+		await plugins.acceptInstall(async (_top, sharers) => {
+			asked.push(sharers.map(({ name }) => name).sort());
+			return false;
+		}, context);
+		// "other" asks no install: it is not judged.
+		expect(asked).toEqual([["suite/off", "suite/on"]]);
+		expect(plugins.state.value).toMatchObject({ install: ["suite/on"], dirty: [] });
+		plugins.close();
+	});
+
+	it("rebuilds every facet that bundled a package from that top, from node_modules as it is now", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"consumer/web.ts": 'export { value } from "../producer/contract.ts";',
+			"producer/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"producer/web.ts": 'export { value as default } from "format";',
+			"producer/contract.ts": 'export { value } from "format";',
+		});
+		await writePackage(join(root, "producer"), "format", { "index.js": 'export const value = "version_A";' });
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				install: FAILING_NPM,
+				onError: () => {},
+			},
+			context,
+		);
+		const sources = async () =>
+			(await plugins.scripts("web", context)).map(({ plugin, built }) =>
+				built.kind === "script" ? `${plugin.name}: ${built.source}` : built.errors.join("; "),
+			);
+		expect((await sources()).filter((source) => source.includes("version_A"))).toHaveLength(2);
+		// The author's own install: nothing under node_modules is watched, so only `acceptInstall` makes it count.
+		await writeFile(join(root, "producer", "package.json"), JSON.stringify({ dependencies: { format: "2" } }));
+		await writeFile(
+			join(root, "producer", "node_modules", "format", "index.js"),
+			'export const value = "version_B";',
+		);
+		await settleFileEvents();
+		await plugins.apply([NO_PAGES], context);
+		expect((await sources()).filter((source) => source.includes("version_B"))).toHaveLength(0);
+		await plugins.acceptInstall(ACCEPT_ALL, context);
+		expect(plugins.state.value.dirty).toEqual(["consumer", "producer"]);
+		await plugins.apply([NO_PAGES], context);
+		expect((await sources()).filter((source) => source.includes("version_B"))).toHaveLength(2);
+		expect(plugins.state.value).toMatchObject({ install: [], dirty: [] });
+		plugins.close();
+	});
+
+	it("accepts an edit the watcher did not report yet: the discovery's bytes count", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "a", { "web.ts": "export default 1;" }, { dependencies: {} });
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					install: FAILING_NPM,
+					onError: () => {},
+				},
+				context,
+			);
+			await plugins.scripts("web", context);
+			writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: {}, description: "first" }));
+			await plugins.acceptInstall(ACCEPT_ALL, context);
+			expect(plugins.state.value).toMatchObject({ install: [], dirty: ["a"] });
+			plugins.close();
+		});
+	});
+
+	it("keeps the mark of an edit made while its discovery ran: the bytes it read count, the next apply asks again", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "a", { "web.ts": "export default 1;" }, { dependencies: {} });
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					install: FAILING_NPM,
+					onError: () => {},
+				},
+				context,
+			);
+			await plugins.scripts("web", context);
+			const edited = async (description: string) => {
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: {}, description }));
+				await plugins.apply([NO_PAGES], context);
+				expect(plugins.state.value.install).toEqual(["a"]);
+			};
+			await edited("first");
+			await plugins.acceptInstall(ACCEPT_ALL, context);
+			expect(plugins.state.value.install).toEqual([]);
+			await edited("second");
+			holdRead(join(dir, "package.json"));
+			try {
+				const accepting = plugins.acceptInstall(ACCEPT_ALL, context);
+				await reads.reached.promise;
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { x: "1" } }));
+				reads.resume.resolve();
+				await accepting;
+				await plugins.apply([NO_PAGES], context);
+				expect(plugins.state.value.install).toEqual(["a"]);
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("a second sharer does not accept a later edit of the same top", async () => {
+		const root = await tempRoot();
+		const file = join(root, "suite", "package.json");
+		const manifest = (version: string) => JSON.stringify({ chord: { plugins: ["a", "b"] }, version });
+		await writeFiles(join(root, "suite"), {
+			"package.json": manifest("1"),
+			"a/server.ts": "export default { setup: () => {} };",
+			"b/server.ts": "export default { setup: () => {} };",
+		});
+		let discoveries = 0;
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: FAILING_NPM,
+				onError: () => {},
+				// The second discovery, acceptInstall's: an edit lands after it read the package.
+				select: async () => {
+					if (++discoveries === 2) await writeFile(file, manifest("3"));
+					return new Map();
+				},
+			},
+			context,
+		);
+		await settleFileEvents();
+		await plugins.build([], context);
+		await writeFile(file, manifest("2"));
+		await waitFor(() => expect(plugins.state.value.install).toHaveLength(2));
+		let judged = 0;
+		await plugins.acceptInstall(async () => {
+			judged += 1;
+			return true;
+		}, context);
+		expect({ discoveries, judged, install: plugins.state.value.install }).toEqual({
+			discoveries: 2,
+			judged: 1,
+			install: ["suite/a", "suite/b"],
+		});
+		plugins.close();
+	});
+});
+
 /** A rollout step for browser builds that ships nothing: an apply's pages. */
 const NO_PAGES = { name: "web", kinds: ["web"], reload: async () => ({ hosts: [] }) };
 
@@ -5927,7 +6150,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		await itemPlugin(first, "x", "first");
 		await itemPlugin(second, "x", "second");
 		await itemPlugin(first, "y", "y1");
-		// A Pi's own root over the shared one, as p4 stacks them: the own `x` goes, the shared one wins.
+		// A Pi's own root over the shared one, as Pi Roam stacks them: the own `x` goes, the shared one wins.
 		const { plugins } = await selecting([
 			{ path: first, stack: "owner" },
 			{ path: second, stack: "owner" },

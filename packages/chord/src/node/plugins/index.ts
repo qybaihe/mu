@@ -7,6 +7,7 @@
 export { esbuildBuild } from "../esbuild.ts";
 export type { BaseInputs } from "./base-inputs.ts";
 export { type AppApi, type BuildInput, type BuildOptions, type BuiltFacet, buildFacet } from "./build.ts";
+export { type CachedScript, CodeCache } from "./code-cache.ts";
 export {
 	type Discovery,
 	type DiscoveryOptions,
@@ -34,6 +35,7 @@ export {
 	type PluginSource,
 } from "./install.ts";
 export {
+	type AcceptInstall,
 	type AppliedChanges,
 	type Built,
 	createPlugins,
@@ -51,6 +53,7 @@ export {
 	type PluginRuntime,
 	type PluginScript,
 	type RuntimeLoad,
+	type RuntimeOptions,
 } from "./runtime.ts";
 export { mapStack } from "./stack.ts";
 export { type TestedPlugin, type TestPluginOptions, testPlugin } from "./testing.ts";

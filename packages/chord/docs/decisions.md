@@ -652,7 +652,8 @@ validation and copies the v2 kernel added around Delta.
   full with an explicit version (`remote()`/`local()`; `local` keeps its own kind with flat `members`, C1 rejected),
   `evolve(prev, e => …)` always continues the history with structured edits (`state`, `addState`, `removeState`,
   `args`, `result`, `method(name, args, result)`, `addMethod`, `removeMethod`); every version is materialized and
-  fingerprinted at declaration. Input or variant-set changes start a new history (a new declaration with an explicit
+  fingerprinted at declaration (fingerprinted at its first read since 2026-12-18: decision "A version's fingerprint at
+  its first read"). Input or variant-set changes start a new history (a new declaration with an explicit
   version; no older accepts). Mappings only with the provider, in the pure `checkAccepts(contract, accepts)` (no
   `serve` in this layer): required at type level and at runtime for every member of the old version that changed or
   was removed; removed state from the whole current variant state or `"refuse"`. Fingerprint: `hash64` over a
@@ -4280,7 +4281,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   it, and the caller's wait ends at once. Public `discoverPlugins` calls `node:fs` directly and rejects with Node's
   error. First uses at once share one first discovery; the watcher keys the plugins by name. (5) D207's "installed by
   real path" was withdrawn by Mario (D210): no app has a plugin root under `node_modules` (development lists
-  `apps/p4/plugins` and the user's root, the packaged app its shipped `plugins/` and the user's), and `node_modules`
+  `apps/roam/plugins` and the user's root, the packaged app its shipped `plugins/` and the user's), and `node_modules`
   appears only inside a plugin, as its dependencies, which the watcher skips. So a root is installed only when the app
   marks it (`{ path, installed: true }`), with no inference from any path: an installed root is listed once, never
   watched and never read at an apply, and every other root is source. Installed is the app's flag; the packaged app
@@ -6052,7 +6053,7 @@ and "A watch waits through a first failure" (natives).
 ## A plugin's import of a name its host package lacks fails the build (ERNDL-1887, 2026-12-15; the owner: "whatever helps the agent to fix shit when it builds plugins")
 
 - **Problem:** host packages are external for esbuild, so it can't see what they export: a web plugin importing
-  `defineFacet` from `@earendil-works/p4/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
+  `defineFacet` from `@earendil-works/pi-roam/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
   the page threw `(0, l.defineFacet) is not a function` when it loaded the script. The person or the agent applying it
   learnt of it only from the browser's console.
 - **Rule:** a plugin build resolves an ES import (`import`, `export … from`) of a host package whose names it knows to
@@ -6099,3 +6100,115 @@ and "A watch waits through a first failure" (natives).
   - a cheaper read with the package's own imports external, following each `export *` (about 0.3 s against 1.56 s
     for p4's reads one after another): it adds a resolver of its own for the follow, for a cost paid once per server
     process.
+
+## A version's fingerprint at its first read; one walk per schema object (2026-12-18; the owner said yes)
+
+- **Problem:** a p4 session worker spent about 550 ms of its start declaring contracts. Every version of every contract
+  was fingerprinted at declaration (`materialize`: the whole version's normal form stringified and hashed byte by
+  byte), and every member schema was walked again for every version carrying it and every kind an interface's steps
+  were replayed into. p4's providers plugin declares 44 kinds of 9 versions; four plugin bundles of a worker carry a
+  copy of them (a plugin's imports are its own copies), so a worker materialized 2,185 versions, hashed 2,748 normal
+  forms and snapshotted 7,280 schemas (148,000 nodes) at its start. A link compares only the version it binds and the
+  older ones a holder asks for.
+- **Rule:** `VersionData.fingerprint` and a contract handle's `fingerprint` are computed at their first read and kept
+  (the same string as before: the normal form and `NORMAL_FORM_VERSION` are unchanged). `snapshotSchema` and
+  `snapshotArguments` keep a passed walk per schema object and rule in a `WeakMap` (a schema is plain data, immutable
+  by convention); a refused schema throws naming its path each time. `hash64` loops over the bytes by index (the same
+  hash, about 3 times the speed of `for…of`).
+- **Measured** (on a loaded machine): declaring the providers' 44 built-in kinds took 51-58 ms warm, now 13-21 ms.
+- (Tests: `fingerprint.test.ts`, "of an older version, read after later versions were declared, are the ones the
+  version has declared alone"; `snapshot.test.ts`, "one walk per schema object".)
+
+## A facet's imports checked after its build, from its metafile (2026-12-19; the owner: "if this is not risky and keeps our correctness, implement it")
+
+- **Problem:** the import rules checked every import while esbuild resolved it: their `onResolve` asked esbuild to
+  resolve the import again (`build.resolve`), so each import of a plugin's own, copied and package files cost three
+  messages between esbuild's process and the server's one JavaScript thread. A server start's 41 facet builds made
+  2,350 of them, all queued on that thread: the builds took about 650 ms where esbuild alone takes about 210 ms
+  (measured on a copy of a live Pi's plugins). Hashing the inputs, the `realpath`s and the watcher's first scan cost
+  10-20 ms each.
+- **Rule:** a facet is built first with its imports checked after the build: the rules still decide every import as
+  before (host packages, the API and its published files, builtins, refusals), but the plugin's own files, copied
+  files and packages esbuild resolves itself, and the rules check what it resolved them to from the build's metafile,
+  in the order they were resolved, as they checked them during a build. A build they cannot vouch for that way is made
+  again with every import checked as esbuild resolves it (as before), and that build's result is the facet's: a rule
+  broken (so errors keep their files, lines and texts), an import whose selected path is not its real path (a link on
+  its way: that build records the links), a module of no file, esbuild's own failure. A failed or linked facet costs
+  two builds.
+- **Measured** (release, a copy of a live Pi's data, 4 runs each): the server's 41 facet builds end at about 710 ms
+  instead of 920 ms (gated by the read of the host API's names until about 465 ms); the server listens after about
+  1,220 ms instead of 1,440 ms; the first page answers after 1.42 s instead of 1.87 s. Checking after costs about
+  20 ms of the thread over the 41 builds. Every server, worker and web facet of p4 built both ways gave the same
+  script, digest, inputs, copies, install tops and links.
+- (Tests: `build-checks.test.ts`.)
+
+## A facet's compiled code kept on disk (2026-12-19; the owner: "cachedData approved if we have leak tests")
+
+- **Problem:** every start compiles every facet script from its source again: about 50 ms for a server's 41 facets and
+  35-50 ms for a p4 worker's 30, on every worker start. V8's own compilation cache stays off (decision of slice 7c: it
+  keeps every distinct evaluated script, so replaced facets would never be collected).
+- **Rule:** an app may give the plugins component and a plugin runtime a code cache (`CodeCache` over a directory of
+  its own). A facet compiles from the compiled code kept for its plugin, its kind and its digest when there is one
+  (`vm.Script`'s `cachedData`); V8 checks it against its version, its flags and the source and compiles from the
+  source when it doesn't fit. After its first run (so the functions its evaluation compiled are in it) a facet that
+  did not come from the cache has its code written in the background (a temporary file renamed), and the facet's
+  other digests' files are removed. The cache's own file system failures are misses. The kept code is bytes handed to
+  one script: nothing of it stays in the process, and V8's compilation cache stays off.
+- **Measured** (p4's sources on a copy of a live Pi's data, a loaded machine, 3 runs each): compiling the server's 41
+  facets 50-54 ms, from kept code 13-18 ms; a worker's 30 facets 34-51 ms, from kept code 9-19 ms; their evaluation
+  as a whole (compile and top level) about 210 ms against 160 ms on the server. 300 evaluations of one script under
+  their own names: all collected with and without kept code, the heap flat; with V8's compilation cache on, 30 MB
+  stays.
+- (Tests: `code-cache.test.ts`, its GC cases: a facet evaluated from kept code, its script, and a facet a runtime's
+  reload replaced are collected.)
+
+## A Node host package the app's process loaded answers its own names (2026-12-19; the owner said yes)
+
+- **Problem:** reading a host package's names (decision "A plugin's import of a name its host package lacks fails the
+  build") bundles it. p4's `/v1/server` re-exports whole packages (Chord's HTTP, pi-ai, Durable): its read bundled
+  1,405 files into 8.9 MB, about 260 ms at every server start, and every server facet build waited for it (they ended
+  at about 710 ms; esbuild alone builds them in about 210 ms).
+- **Rule:** `HostExports` takes the Node host packages the app's process loaded, by specifier (`new
+  HostExports(resolution, loaded)`): a Node read of one of them answers its module namespace's names, bundling
+  nothing; it is the instance the hosts' `require` answers. Every other read bundles as before (a browser's always).
+- **Measured** (p4's sources, a copy of a live Pi's data, 3 runs): the server facet builds end at about 400 ms instead
+  of 730 ms, the server listens after about 1,100 ms instead of 1,510 ms. The names are the same as the read's (436 of
+  `/v1`, 318 of `/v1/server`, compared).
+- (Tests: `host-exports.test.ts`, "bundles nothing for a Node host package this process loaded".)
+
+## A schema is checked at its first read and never copied (2026-12-19; the owner said yes)
+
+- **Problem:** declaring a contract walked every schema at once: it checked the vocabulary (and closed argument
+  objects), built the normal form and copied the schema into a Chord-owned object. A facet declares every contract of
+  the files it imports (its own copies of them) and binds few: a p4 server start made 5,203 snapshots and read 2,784
+  of them, a session worker made 2,551 and read about 915. The copy guarded against an app changing a schema object
+  after declaring it, which nothing does and Chord's own rule already rules out (same-host values are plain data,
+  immutable by convention, never copied to enforce it).
+- **Rule:** a snapshot holds the app's schema object itself; its walk (the vocabulary, closed arguments, the normal
+  form, the `bytes()` mark) runs at its first read of the schema, the normal form or the mark: the version's
+  fingerprint, a binding, a value's check. A schema outside the vocabulary throws then, naming the path of the
+  snapshot's first declaration, at every read; one in a contract nothing reads is never reported. Declaration policies
+  that read the mark at declaration (an admission's, an event's, a query's arguments: JSON only) still walk there.
+- **Measured** (p4's sources, a copy of a live Pi's data): walks skipped 46% on the server, about 64% in a worker;
+  at about 15 µs per walk (the earlier profile) about 35 ms per server start and 25 ms per worker start.
+- (Tests: `snapshot.test.ts`, "are checked at their first read…", "are the app's schema itself, never copied";
+  `declare.test.ts`, "refuses … at its first read".)
+
+## Page positions in published scripts (ERNDL-1889, 2026-12-20; the owner said yes to the read-only `pagePosition`)
+
+- **Problem:** an app reporting errors a page threw (p4 sends them to its server, for the plugin's author and the
+  agent) gets raw frames: `at Xc (https://…/_chord/web/plugins.9f2c….js:7:812)`, minified, in a file only Chord knows
+  the layout of (a combined file of every plugin, or a plugin's own script after an apply). The page's stack is V8's,
+  unmapped; Chord keeps the published scripts and their inline maps, and says their URLs are never parsed back.
+- **Rule:** the web surface answers `pagePosition(url, line, column, fn?)`, read only: `{ plugin, source, line, column,
+  name? }` (lines and columns from 1, `source` relative to the plugin's directory as its map names it), or `undefined`
+  for a file of no kept set (the last four), a position with no source, or before the first set. A plugin's own
+  script maps through its inline map; the combined file through the plugin whose part holds the line (each part's
+  first line kept when the file is made: one pass over a new script's text), then that script's map. A map's
+  `names` name only the identifier at a position, never the function holding it, so `fn` (the frame's function as
+  the stack names it, minified) is looked up at its nearest whole-word occurrence before the position (its
+  declaration) and named by the map there; without `fn`, `name` is the identifier's at the position.
+- **Cost:** nothing until a position is looked up; then the script's map is parsed once (as `mapStack` does) with its
+  text's line starts, kept in a `WeakMap` by the published script: it goes with the last kept set showing the script.
+- (Tests: `published.test.ts` "page positions", `script-positions.test.ts`: real builds run in V8 under their URLs,
+  the combined file's parts, a set no longer kept, the names, the parsed map collected.)

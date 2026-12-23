@@ -1,7 +1,7 @@
 import { formatUserAgent } from "@earendil-works/pi-ai";
 import { APP_NAME } from "../config.ts";
 
-/** pi's `User-Agent` for its own network requests; the same detailed form pi-ai sends to providers. */
+/** pi's `User-Agent` for its own requests to pi.dev, ending in its client token `pi-coding-agent`. */
 export function getPiUserAgent(version: string): string {
 	return formatUserAgent({
 		userAgent: "detailed",
