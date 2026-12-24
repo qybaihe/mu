@@ -182,7 +182,7 @@ Hooks from three places run, in this order:
 
 Every hook gets one JSON object on stdin:
 
-- Always: `session_id`, `cwd`, `hook_event_name` (and `event`, the same value), plus mu's `permission_mode` (`full`, `judge` or `ask`) and `judge` (the active judge, such as `jev` or `mude>jev`). The environment also has `MU_PROJECT_DIR` and `MU_HOOK_EVENT`.
+- Always: `session_id`, `cwd`, `hook_event_name` (and `event`, the same value), plus mu's `permission_mode` (`full`, `judge`, `judge-auto` or `ask`) and `judge` (the active judge, such as `jev` or `mude>jev`). The environment also has `MU_PROJECT_DIR` and `MU_HOOK_EVENT`.
 - `PreToolUse`: `tool_name`, `tool_input`, `tool_use_id`.
 - `PostToolUse`: `tool_name`, `tool_input`, `tool_use_id`, and `tool_response` (`{ "text": …, "isError": … }`, cut at 100,000 characters).
 - `UserPromptSubmit`: `prompt`.
