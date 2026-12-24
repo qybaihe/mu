@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { CONFIG_DIR_NAME, type ExtensionUIContext, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
@@ -282,7 +282,7 @@ describe("lifecycle hooks in a session", () => {
 		expect(entries()).toEqual([
 			expect.objectContaining({
 				event: "PreToolUse",
-				hook: "node",
+				hook: basename(process.execPath),
 				source: "user",
 				outcome: "blocked",
 				exitCode: 2,
