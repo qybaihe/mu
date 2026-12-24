@@ -25,6 +25,14 @@ import type { Answer } from "../src/types.ts";
 const approve: Answer = { type: "choice", choice: "needed", probabilities: { needed: 0.96 } };
 
 /**
+ * A string as a single-quoted JavaScript literal, for scripts passed to `nodeHook`: it holds no double quote, which
+ * `cmd.exe`'s quoting could not carry, and `nodeHook` escapes the single quotes for `/bin/sh`.
+ */
+function jsString(value: string): string {
+	return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+}
+
+/**
  * A hook command that runs `script` with this Node, quoted for the platform's shell: `/bin/sh -c` on POSIX (single
  * quotes, so `$` and backticks in the script stay literal), `cmd.exe /d /s /c` on Windows (so scripts use single
  * quotes inside JavaScript and never a double quote).
@@ -38,7 +46,7 @@ function nodeHook(script: string): string {
 /** A hook command that appends `line` (plus a newline) to `file`, then exits 0. */
 function appendHook(file: string, expression: string): string {
 	return nodeHook(
-		`const fs=require('node:fs');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const e=JSON.parse(s);fs.appendFileSync(${JSON.stringify(file)},(${expression})+'\\n');});`,
+		`const fs=require('node:fs');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const e=JSON.parse(s);fs.appendFileSync(${jsString(file)},(${expression})+'\\n');});`,
 	);
 }
 
@@ -271,19 +279,19 @@ describe("lifecycle hooks in a session", () => {
 	});
 
 	it("PreToolUse exit 0 with a block decision on stdout blocks the call", async () => {
-		for (const output of [
-			`{"decision":"block","reason":"blocked by policy"}`,
-			`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"blocked by policy"}}`,
+		for (const script of [
+			`console.log(JSON.stringify({decision:'block',reason:'blocked by policy'}));`,
+			`console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'blocked by policy'}}));`,
 		]) {
 			const { harness, ran, entries, results } = await start({
-				hooks: { PreToolUse: [{ command: nodeHook(`console.log(${JSON.stringify(output)});`) }] },
+				hooks: { PreToolUse: [{ command: nodeHook(script) }] },
 				features: { permissions: { mode: "full" } },
 			});
 			harness.setResponses([call("bash", { command: "npm publish" }), fauxAssistantMessage("Stopped.")]);
 			await harness.session.prompt("Publish it");
-			expect(ran, output).toEqual([]);
-			expect(results()[0], output).toContain("blocked by policy");
-			expect(entries()[0], output).toMatchObject({ outcome: "blocked", exitCode: 0 });
+			expect(ran, script).toEqual([]);
+			expect(results()[0], script).toContain("blocked by policy");
+			expect(entries()[0], script).toMatchObject({ outcome: "blocked", exitCode: 0 });
 		}
 	});
 
@@ -421,9 +429,9 @@ describe("lifecycle hooks in a session", () => {
 			hooks: {
 				PreToolUse: [
 					{
-						timeoutMs: 300,
+						timeoutMs: 1000,
 						command: nodeHook(
-							`require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));setTimeout(()=>{},30000);`,
+							`require('node:fs').writeFileSync(${jsString(pidFile)},String(process.pid));setTimeout(()=>{},30000);`,
 						),
 					},
 				],
@@ -441,7 +449,7 @@ describe("lifecycle hooks in a session", () => {
 		expect(ran).toEqual(["bash ls", "bash pwd"]);
 		expect(entries().map((entry) => entry.outcome)).toEqual(["timeout", "timeout"]);
 		// Warned once for the hook, not once per call.
-		expect(notes.filter((note) => note.message.includes("300 ms"))).toHaveLength(1);
+		expect(notes.filter((note) => note.message.includes("1000 ms"))).toHaveLength(1);
 		// And the process really is gone.
 		const pid = Number(readFileSync(pidFile, "utf8"));
 		await vi.waitFor(() => {
@@ -488,7 +496,7 @@ describe("lifecycle hooks in a session", () => {
 				PreToolUse: [
 					{
 						command: nodeHook(
-							`require('node:fs').writeFileSync(${JSON.stringify(out)},JSON.stringify({openai:process.env.OPENAI_API_KEY??null,typesafe:process.env.TYPESAFE_API_KEY??null,project:process.env.MU_PROJECT_DIR??null,event:process.env.MU_HOOK_EVENT??null}));`,
+							`require('node:fs').writeFileSync(${jsString(out)},JSON.stringify({openai:process.env.OPENAI_API_KEY??null,typesafe:process.env.TYPESAFE_API_KEY??null,project:process.env.MU_PROJECT_DIR??null,event:process.env.MU_HOOK_EVENT??null}));`,
 						),
 					},
 				],
@@ -512,7 +520,7 @@ describe("lifecycle hooks in a session", () => {
 				PreToolUse: [
 					{
 						command: nodeHook(
-							`const fs=require('node:fs');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>fs.writeFileSync(${JSON.stringify(out)},s));`,
+							`const fs=require('node:fs');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>fs.writeFileSync(${jsString(out)},s));`,
 						),
 					},
 				],
