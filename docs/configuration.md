@@ -57,6 +57,19 @@ If mu doesn't understand part of the file, that part falls back to its default a
 
 Every decision point, with what it decides: [reference/decision-points.md](reference/decision-points.md).
 
+## Permission modes
+
+`/permissions` switches how much mu may do without asking: `full` (Full access), `judge` (Judge mode, the default), `judge-auto` (Judge + auto-allow) or `ask` (Ask first). Add `--here` to switch only the current conversation.
+
+`judge-auto` judges as `judge` does, except that a step the judge is unsure of, can't read in full or doesn't answer in time runs without asking. Each such call is recorded in `permissions.approved` with `by: "unsure"`, so `/status` and the desktop Judge tab show what ran without a sure verdict. The safety gates still hold:
+
+- Steps the judge calls `beyond` or `unrelated` still ask, and are refused in `mu -p` and `--mode json`.
+- Commands flagged by `tool.risk` still run only on a sure yes; protected paths (`~/.mu`, the project's `.mu/`) and calls that would send a credential off the machine always ask.
+- A command with `outside: true` under `features.confine` still asks when the judge is unsure.
+- With no usable judge (auth or payment error, only untrusted judges, or judging turned off), `judge-auto` asks or refuses and says so once; it never falls back to allowing everything.
+
+Calls that run without asking in `judge-auto` never count as your answers for `/evolve`. Subagents inherit the mode through `MU_PERMISSIONS`.
+
 ## Environment variables
 
 Judges and modes:
@@ -66,7 +79,7 @@ Judges and modes:
 | `MU_JUDGE` | Judges for this run, comma-separated: `jev`, `mude,jev`, `jev-opencode-free`, `classifier:<provider>/<model>`, `llm:<provider>/<model>`. `off` turns the kernel off. |
 | `MU_JUDGE_MODE` | Default mode for this run: `off`, `shadow` or `active`. |
 | `MU_WRITER` | `provider/model-id` for the writer model. |
-| `MU_PERMISSIONS` | Permission mode for this run: `full`, `judge` or `ask`. |
+| `MU_PERMISSIONS` | Permission mode for this run: `full`, `judge`, `judge-auto` or `ask`. |
 | `MU_PASS_ENV` | Credential variables the agent's commands still get, comma-separated, such as `GH_TOKEN,NPM_TOKEN`. Every other variable whose name says it holds a credential (`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL`) and whose value looks like one is left out of the commands the agent runs and of the MCP servers in `mcp.json`, so a command or a server cannot read mu's own keys. Commands you type with `!` keep them all; a server that sets `"inheritEnv": true` gets them all. |
 
 Keys for the hosted judges, each sent only to the service it belongs to (see [Judges](judges.md#hosted-jev)): `TYPESAFE_API_KEY`, `MU_JUDGE_OPENROUTER_API_KEY`, `AI_GATEWAY_API_KEY`, `OPENCODE_API_KEY`, `CLOUDFLARE_API_KEY` with `CLOUDFLARE_ACCOUNT_ID`, `MU_JUDGE_CLM_API_KEY`, and `MU_JUDGE_OPENAI_KEY` ([OpenAI's decision model](judges.md#openais-decision-model)).

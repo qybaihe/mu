@@ -277,10 +277,20 @@ function projectSettings(cwd: string): string[] {
 	return [...new Set([spelled, real])].map((path) => `${path}${sep}`);
 }
 
+/** Verdicts that judge-auto lets run without asking (`by: "unsure"`): no sure yes, no clear no. */
+const AUTO_ALLOWED: ReadonlySet<AskReason> = new Set(["unsure", "judgedown", "long"]);
+
 /**
- * Three permission modes, one switch (`/permissions`). The mode is per
+ * Four permission modes, one switch (`/permissions`). The mode is per
  * conversation: a new one starts in the mode last chosen, a reopened one in
  * the mode it was in, a sub-agent in its parent's (MU_PERMISSIONS).
+ *
+ * Judge + auto-allow (`judge-auto`) judges as Judge mode does, except that a
+ * call the judge is unsure of, could not read whole or could not answer in
+ * time runs without asking (`permissions.approved` with `by: "unsure"`). A
+ * call the judge calls beyond or unrelated, a flagged command, mu's own
+ * settings, a credential leaving the machine, a way out of the write sandbox
+ * and having no usable judge still ask (or refuse where nobody can be asked).
  *
  * Asking is one picker with fixed answers and a status line while it waits,
  * so the terminal shows it in its footer and the desktop as a prompt in its
@@ -296,7 +306,7 @@ function projectSettings(cwd: string): string[] {
  * thing for these questions and ask_user's (`runtime.userAway`): a question of
  * the model's that nobody answered sets these aside at once too.
  *
- * The risk guard's rules are part of this: in judge mode a flagged command runs
+ * The risk guard's rules are part of this: in judge mode and judge-auto a flagged command runs
  * only when the judge is sure the user asked for it; in the other modes the flag is
  * shown with the question, or, in full access, nothing is asked at all.
  */
@@ -325,6 +335,8 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 	let waiting: Question[] = [];
 	/** Calls the user allowed with /approve (`callKey`): each runs once when the model makes it again. */
 	let allowedLate = new Set<string>();
+	/** Said once per session: judge-auto without a usable judge asks about every step instead of letting them run. */
+	let toldNoJudge = false;
 	runtime.permissionMode = () => mode;
 
 	/** The two status lines about permission questions as they stand, so each is written only when it changes. */
@@ -414,6 +426,7 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 				restored = parseMode((entry.data as { mode?: unknown } | undefined)?.mode) ?? restored;
 		}
 		mode = restored ?? initial();
+		toldNoJudge = false;
 		forgetAnswers(ctx);
 		show(ctx);
 	});
@@ -437,7 +450,11 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 		}),
 	);
 
-	const approvedBy = (event: ToolCallEvent, need: PermissionNeed, by: "judge" | "grant" | "project" | "user") => {
+	const approvedBy = (
+		event: ToolCallEvent,
+		need: PermissionNeed,
+		by: "judge" | "unsure" | "grant" | "project" | "user",
+	) => {
 		runtime.present("permissions.approved", {
 			toolCallId: event.toolCallId,
 			tool: event.toolName,
@@ -807,13 +824,37 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 		let said: JudgeSaid | undefined;
 		// The way out goes to the judge first in full access as well; minimal permissions ask the user about it, as about
 		// everything else.
-		if ((mode === "judge" || (leaving && mode === "full")) && !need.protected && flag !== SENDS_CREDENTIAL) {
+		if (
+			(mode === "judge" || mode === "judge-auto" || (leaving && mode === "full")) &&
+			!need.protected &&
+			flag !== SENDS_CREDENTIAL
+		) {
 			// Editing the project is the task itself, and a checkpoint can take it back.
 			if (need.kind === "edit" && need.inProject && !flag) return undefined;
-			const verdict = await judgeApproves(event, need, flag, ctx, leaving);
-			if (verdict.approved) return letOut(event, approvedBy(event, need, "judge"));
-			reason = verdict.reason;
-			said = verdict.said;
+			if (mode === "judge-auto" && !flag && runtime.engine.getMode(toolApproval.id) === "off") {
+				// With judging off nothing weighs a step: judge-auto must not turn into full access.
+				reason = "nojudge";
+			} else {
+				const verdict = await judgeApproves(event, need, flag, ctx, leaving);
+				if (verdict.approved) return letOut(event, approvedBy(event, need, "judge"));
+				// Judge-auto lets an unsure, unanswered or unread call run, but never a sandbox exit, a flagged command,
+				// a call the judge calls beyond or unrelated, or one no usable judge looked at. No user answered, so
+				// nothing is recorded for /evolve.
+				if (mode === "judge-auto" && !leaving && !flag && AUTO_ALLOWED.has(verdict.reason))
+					return letOut(event, approvedBy(event, need, "unsure"));
+				reason = verdict.reason;
+				said = verdict.said;
+			}
+		}
+		if (mode === "judge-auto" && reason === "nojudge" && !toldNoJudge) {
+			toldNoJudge = true;
+			ctx.ui.notify(
+				say({
+					zh: "mu：「判定放行」需要可用的判定器；现在没有，所以每一步都会先问你（无人值守时则拒绝）。配置判定器：mu setup，或 /mu judge。",
+					en: "mu: Judge + auto-allow needs a working judge; without one, mu asks you about every step (and refuses where nobody can be asked). Set one up with mu setup or /mu judge.",
+				}),
+				"warning",
+			);
 		}
 		return letOut(event, await askUser(event, need, reason, flag, ctx, said, leaving));
 	};
@@ -853,8 +894,8 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 
 	pi.registerCommand("permissions", {
 		description: say({
-			zh: "mu 不问你就能做多少事：/permissions full（完全访问）| judge（判定模式）| ask（最小权限），不带参数就弹出选择；/permissions reset 忘掉这次对话里允许过的操作",
-			en: "Set how much mu can do without asking: /permissions full | judge | ask (no argument opens a picker); /permissions reset clears what you've allowed so far",
+			zh: "mu 不问你就能做多少事：/permissions full（完全访问）| judge（判定模式）| judge-auto（判定放行）| ask（最小权限），不带参数就弹出选择；/permissions reset 忘掉这次对话里允许过的操作",
+			en: "Set how much mu can do without asking: /permissions full | judge | judge-auto | ask (no argument opens a picker); /permissions reset clears what you've allowed so far",
 		}),
 		handler: async (args, ctx) => {
 			runtime.touch(ctx);
@@ -903,8 +944,8 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 							? [say({ zh: `这次对话都允许：${allowed}`, en: `Allowed for this session: ${allowed}` })]
 							: []),
 						say({
-							zh: "切换：/permissions full | judge | ask",
-							en: "To switch: /permissions full | judge | ask",
+							zh: "切换：/permissions full | judge | judge-auto | ask",
+							en: "To switch: /permissions full | judge | judge-auto | ask",
 						}),
 					].join("\n"),
 					word ? "warning" : "info",

@@ -16,6 +16,7 @@
   "build": "Derleme modu",
   "full": "Tam erişim",
   "judge": "Hakem modu",
+  "judge-auto": "Hakem + otomatik izin",
   "ask": "En az izin",
   "permission": "İzin",
   "switchMode": "İzin Modu",
@@ -25,6 +26,7 @@
   "descriptions": {
     "full": "Hiçbir şey sormadan her şeyi çalıştırır. Yapılmamasını söylediğiniz şeyler yine durdurulur.",
     "judge": "Projedeki okuma ve düzenlemeler doğrudan yapılır; komutları, proje dışındaki değişiklikleri ve dış işlemleri sizin yerinize hakem onaylar, yalnızca emin olmadığında size sorar.",
+    "judge-auto": "Hakem modu gibi, ancak hakemin emin olamadığı veya zamanında yanıt veremediği adımlar sormadan çalışır. İsteğin ötesinde veya ilgisiz bulduğu adımlar, riskli komutlar ve mu’nun kendi ayarları yine sorar.",
     "ask": "Yalnızca okuma doğrudan yapılır; her düzenleme, komut ve dış işlem için önce size sorulur."
   }
 }

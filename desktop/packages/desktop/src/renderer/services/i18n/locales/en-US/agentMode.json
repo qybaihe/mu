@@ -16,6 +16,7 @@
   "build": "Build mode",
   "full": "Full access",
   "judge": "Judge mode",
+  "judge-auto": "Judge + auto-allow",
   "ask": "Ask first",
   "permission": "Permission",
   "switchMode": "Permission mode",
@@ -25,6 +26,7 @@
   "descriptions": {
     "full": "Runs everything without asking. Anything you've told mu not to do is still blocked.",
     "judge": "Reads and edits inside the project go ahead. The judge decides on commands, changes outside the project and actions outside this computer, and asks you only when it's unsure.",
+    "judge-auto": "Like Judge mode, but a step the judge is unsure of or can't answer in time runs without asking. Steps it judges beyond or unrelated to your request, risky commands and mu's own settings still ask.",
     "ask": "Only reads go ahead. mu asks you before every edit, command and action outside this computer."
   }
 }

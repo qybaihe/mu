@@ -121,7 +121,7 @@ The suggested line is the lowest one, in steps of 0.05, such that:
 
 - **It covers what a grant for the session covers, and no more.** `npm test -- --bail` runs. `npm publish` asks, as another command. `npm test && git push --force` asks, as a chain. A command a rule flags as risky, or one that touches mu's own settings, asks every time, as it does within a session.
 - **Commands only.** Edits, files outside the project, subagents and actions outside this computer are not suggested.
-- **It holds in the permission mode you accepted it in.** A grant accepted in Ask first does not carry to Judge mode, where the judge decides on the command first.
+- **It holds in the permission mode you accepted it in.** A grant accepted in Ask first does not carry to Judge mode, where the judge decides on the command first. One accepted in Judge mode also holds in Judge + auto-allow, which asks less; one accepted in Judge + auto-allow never carries back to Judge mode. Calls Judge + auto-allow lets through without asking (`by: "unsure"` or `"judge"`) are not answers of yours, so they teach no approval line and no grant.
 - **One refusal starts the count again**, and 3 more answers "for this session" are needed.
 - **`/evolve` lists the grants in force**, and `/evolve undo <id>` takes one back.
 - The desktop app's Judge tab says which calls ran this way (`permissions.approved` with `by: "project"`).

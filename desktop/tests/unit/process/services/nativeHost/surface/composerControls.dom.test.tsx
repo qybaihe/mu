@@ -236,6 +236,7 @@ const modes = (mode: string) =>
     modes: [
       { id: 'full', label: '完全访问', description: 'runs everything' },
       { id: 'judge', label: '判定模式', description: 'the judge approves' },
+      { id: 'judge-auto', label: '判定放行', description: 'the judge approves; unsure runs' },
       { id: 'ask', label: '最小权限', description: 'asks first' },
     ],
   });
@@ -501,7 +502,7 @@ describe('the native send box’s model, thinking level and permission mode', ()
     await mount(host);
     fireEvent.click(screen.getByTestId('native-permission'));
     const options = screen.getAllByTestId('native-permission-option');
-    expect(options.map((each) => each.getAttribute('data-mode'))).toEqual(['full', 'judge', 'ask']);
+    expect(options.map((each) => each.getAttribute('data-mode'))).toEqual(['full', 'judge', 'judge-auto', 'ask']);
     await act(async () => {
       fireEvent.click(options[0]);
     });

@@ -331,6 +331,10 @@
         "title": "Judge mode",
         "description": "Reads and edits inside the project go ahead. The judge decides on commands, changes outside the project and actions outside this computer, and asks you only when it's unsure."
       },
+      "judge-auto": {
+        "title": "Judge + auto-allow",
+        "description": "Like Judge mode, but a step the judge is unsure of or can't answer in time runs without asking. Steps it judges beyond or unrelated to your request, risky commands and mu's own settings still ask."
+      },
       "ask": {
         "title": "Ask first",
         "description": "Only reads go ahead. mu asks you before every edit, command and action outside this computer."
@@ -985,7 +989,7 @@
     "lessons": "List this project's lessons (id · kind · recalled/followed · lesson); /lessons all adds global and retired lessons",
     "forget": "Retire a lesson so it's no longer recalled: /forget <id prefix> (find IDs with /lessons)",
     "capabilities": "Show what's installed and what's turned on; /capabilities open <id> turns one on",
-    "permissions": "Set how much mu can do without asking: /permissions full | judge | ask (no argument opens a picker); /permissions reset clears what you've allowed so far",
+    "permissions": "Set how much mu can do without asking: /permissions full | judge | judge-auto | ask (no argument opens a picker); /permissions reset clears what you've allowed so far",
     "lsp": "Show the language servers: what's installed, what's running and the last error",
     "goal": "Keep the agent working until a condition holds: /goal <condition> sets it, /goal shows it (or asks for one), /goal clear ends it",
     "board": "Show the plain-language board; /board on|off turns it on or off for this project, /board model picks the model that writes it",

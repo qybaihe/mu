@@ -71,7 +71,7 @@ describe('permission modes', () => {
   });
 
   it('sends only a word to mu as a mode', () => {
-    for (const id of ['full', 'judge', 'ask', 'read-only', 'a1']) expect(isModeId(id)).toBe(true);
+    for (const id of ['full', 'judge', 'judge-auto', 'ask', 'read-only', 'a1']) expect(isModeId(id)).toBe(true);
     for (const id of ['', 'Full', '1full', 'full ask', 'full\n/exit', '-x', 'a'.repeat(33)])
       expect(isModeId(id)).toBe(false);
   });

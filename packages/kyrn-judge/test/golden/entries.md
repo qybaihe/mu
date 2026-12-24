@@ -1142,7 +1142,7 @@ A message. No schema: no other program reads it.
 
 A message. No schema: no other program reads it.
 
-## kyrn.outcome v4
+## kyrn.outcome v5
 
 A entry, read by another program:
 
@@ -1180,6 +1180,10 @@ A entry, read by another program:
 						{
 							"type": "string",
 							"const": "judge"
+						},
+						{
+							"type": "string",
+							"const": "judge-auto"
 						},
 						{
 							"type": "string",
@@ -1810,7 +1814,7 @@ A message. No schema: no other program reads it.
 
 A message. No schema: no other program reads it.
 
-## mu.permissions v1
+## mu.permissions v2
 
 A entry, read by another program:
 
@@ -1830,6 +1834,10 @@ A entry, read by another program:
 				{
 					"type": "string",
 					"const": "judge"
+				},
+				{
+					"type": "string",
+					"const": "judge-auto"
 				},
 				{
 					"type": "string",

@@ -331,6 +331,10 @@
         "title": "Hakem modu",
         "description": "Proje içinde okuma ve düzenleme doğrudan yapılır; komutları, proje dışındaki değişiklikleri ve dışarıya dönük işlemleri sizin yerinize hakem onaylar, yalnızca emin olmadığında size sorar."
       },
+      "judge-auto": {
+        "title": "Hakem + otomatik izin",
+        "description": "Hakem modu gibi, ancak hakemin emin olamadığı veya zamanında yanıt veremediği adımlar sormadan çalışır. İsteğin ötesinde veya ilgisiz bulduğu adımlar, riskli komutlar ve mu’nun kendi ayarları yine sorar."
+      },
       "ask": {
         "title": "En az izin",
         "description": "Yalnızca okuma doğrudan yapılır; her düzenleme, komut ve dışarıya dönük işlem önce size sorulur."
@@ -979,7 +983,7 @@
     "lessons": "Bu projenin dersleri: /lessons id · tür · hatırlanma/uyulma · ders listesini verir, /lessons all her yerde geçerli olanları ve devre dışı bırakılanları da ekler",
     "forget": "Bir dersi devre dışı bırakır, artık hatırlanmaz: /forget <id başlangıcı> (id’ler /lessons içinde)",
     "capabilities": "Hangi yeteneklerin kurulu, hangilerinin açık olduğu: /capabilities, /capabilities open <id>",
-    "permissions": "mu’nun sormadan ne kadarını yapabileceği: /permissions full (Tam erişim) | judge (Hakem modu) | ask (En az izin), bağımsız değişken olmadan bir seçici açılır. /permissions reset bu konuşmada izin verdiklerinizi unutur",
+    "permissions": "mu’nun sormadan ne kadarını yapabileceği: /permissions full (Tam erişim) | judge (Hakem modu) | judge-auto (Hakem + otomatik izin) | ask (En az izin), bağımsız değişken olmadan bir seçici açılır. /permissions reset bu konuşmada izin verdiklerinizi unutur",
     "lsp": "Dil sunucuları: hangileri kurulu, hangileri çalışıyor ve son hata",
     "goal": "Hedef modu: ajan bir koşul sağlanana kadar çalışmaya devam eder. /goal <koşul>, /goal (gösterir ya da bir hedef sorar), /goal clear",
     "board": "Sade dilde pano: /board (gösterir), /board on, /board off (bu proje için), /board model (kimin yazdığı)",

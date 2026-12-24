@@ -355,7 +355,7 @@ function browserLines(t: TFunction, payload: Record<string, unknown>): string[] 
 // ── permissions.mode ────────────────────────────────────────────────────────
 
 /** The harness's permission modes, named as the send box's permission menu names them. */
-const PERMISSION_MODES: ReadonlySet<string> = new Set(['full', 'judge', 'ask']);
+const PERMISSION_MODES: ReadonlySet<string> = new Set(['full', 'judge', 'judge-auto', 'ask']);
 
 /** The mode the conversation runs in; a mode this build does not know goes by the harness's own label for it. */
 function permissionsLine(t: TFunction, payload: Record<string, unknown>): string[] {
@@ -384,18 +384,23 @@ function permissionAnswerLine(t: TFunction, payload: Record<string, unknown>): s
   return lines(summary ? t(`${KEY}.permissions.about`, { answer: said, summary }) : said);
 }
 
-/** Who let a call through without asking, by the harness's `by`: an older harness names the judge `jev`. */
-const APPROVERS: ReadonlyMap<string, 'judge' | 'grant' | 'project' | 'user'> = new Map([
+/**
+ * Who let a call through without asking, by the harness's `by`: an older harness names the judge `jev`; `unsure` is
+ * Judge + auto-allow letting through a call the judge was unsure of, could not read whole or did not answer in time.
+ */
+const APPROVERS: ReadonlyMap<string, 'judge' | 'unsure' | 'grant' | 'project' | 'user'> = new Map([
   ['judge', 'judge'],
   ['jev', 'judge'],
+  ['unsure', 'unsure'],
   ['grant', 'grant'],
   ['project', 'project'],
   ['user', 'user'],
 ]);
 
 /**
- * A call that ran without asking: the judge let it through, the person had allowed it for this conversation or, with
- * `/evolve accept`, for the project, or they allowed this very call with `/approve` after its question had waited.
+ * A call that ran without asking: the judge let it through (surely, or unsure in Judge + auto-allow), the person had
+ * allowed it for this conversation or, with `/evolve accept`, for the project, or they allowed this very call with
+ * `/approve` after its question had waited.
  */
 function permissionApprovedLine(t: TFunction, payload: Record<string, unknown>): string[] | undefined {
   const summary = str(payload.summary);

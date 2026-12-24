@@ -1003,8 +1003,8 @@ const DESCRIBED: HarnessManifest = {
 			name: "permissions",
 			title: { zh: "权限模式", en: "Permission modes" },
 			summary: {
-				zh: "完全访问、判定模式、最小权限三种模式，用 /permissions 随时切换；需要授权时在状态栏提示你，可以只允许这一次，或这次对话都允许。开着它时，危险命令的把关也归它管。",
-				en: "Full access, Judge mode or Ask first; switch any time with /permissions. When a step needs your permission, the status bar asks; allow it once or for the whole conversation. While this feature is on, it also takes over the risky command guard.",
+				zh: "完全访问、判定模式、判定放行、最小权限四种模式，用 /permissions 随时切换；判定放行下判定器拿不准的步骤自动执行，超出要求或无关的仍会询问。需要授权时在状态栏提示你，可以只允许这一次，或这次对话都允许。开着它时，危险命令的把关也归它管。",
+				en: "Full access, Judge mode, Judge + auto-allow or Ask first; switch any time with /permissions. In Judge + auto-allow, steps the judge is unsure of run without asking, while steps it judges beyond or unrelated still ask. When a step needs your permission, the status bar asks; allow it once or for the whole conversation. While this feature is on, it also takes over the risky command guard.",
 			},
 			defaultEnabled: true,
 			options: [
@@ -1015,6 +1015,7 @@ const DESCRIBED: HarnessManifest = {
 					choices: [
 						{ value: "full", label: { zh: "完全访问", en: "Full access" } },
 						{ value: "judge", label: { zh: "判定模式", en: "Judge mode" } },
+						{ value: "judge-auto", label: { zh: "判定放行", en: "Judge + auto-allow" } },
 						{ value: "ask", label: { zh: "最小权限", en: "Ask first" } },
 					],
 					label: { zh: "新对话的默认模式", en: "Mode for new conversations" },
