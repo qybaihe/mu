@@ -109,3 +109,122 @@ Each feature's options, defaults and ranges are listed in a reference generated 
 | `features.injection.tools` | Which tools' results are screened for prompt injection. |
 | `features.continuation.maxNudges` | How many times per message a run that stopped short is sent back to work. |
 | `features.swarm.models` | Model tiers that subagents can be routed to, cheapest first. |
+
+## Hooks
+
+Hooks are shell commands that mu runs at fixed points of a session. They can watch what happens, add context for the model, or stop a tool call or a prompt, without writing a TypeScript extension. The wire format follows Claude Code and Gemini CLI, so most hook scripts written for either work in mu unchanged.
+
+Hooks are configured under `features.hooks` in `~/.mu/agent/mu.json`, keyed by event name:
+
+```json
+{
+  "features": {
+    "hooks": {
+      "inheritClaude": false,
+      "project": true,
+      "timeoutMs": 10000,
+      "PreToolUse": [
+        { "matcher": "bash", "command": "~/.mu/hooks/no-force-push.sh", "timeoutMs": 5000 }
+      ],
+      "PostToolUse": [
+        { "matcher": "edit|write", "command": "~/.mu/hooks/format.sh" }
+      ],
+      "Notification": [
+        { "command": "osascript -e 'display notification \"mu needs you\" with title \"mu\"'" }
+      ]
+    }
+  }
+}
+```
+
+Each entry in an event's list takes:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `command` | yes | The command line to run. It runs through `/bin/sh -c` (on Windows, `cmd.exe /d /s /c`) in the session's working directory. Event data never goes on the command line; it arrives as JSON on stdin. |
+| `matcher` | no | A regular expression tested against the tool name, for `PreToolUse` and `PostToolUse` (`"bash\|write"`). Omit it, or use `"*"`, to match every tool. Ignored for the other events. |
+| `timeoutMs` | no | How long the command may run before mu kills it and everything it started. Default `features.hooks.timeoutMs` (10,000 ms); held between 100 ms and 120,000 ms. |
+| `name` | no | A short label for `/status`, `mu ledger` and warnings. Without it, mu uses the basename of the program (`no-force-push.sh`). Arguments are never recorded, because they can hold secrets. |
+
+Claude Code's grouped shape is accepted too, in `mu.json` and when inheriting from Claude Code: `{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "…", "timeout": 30 }] }`, where `timeout` is in seconds. Only `command` hooks run; Claude Code's `prompt`, `agent` and `http` hooks are skipped.
+
+Hooks from three places run, in this order:
+
+1. **Yours**, from `~/.mu/agent/mu.json`.
+2. **The project's**, from `.mu/settings.json` (top-level `"hooks"`) and `.mu/mu.json` (`features.hooks`), only when you trust the project (`/trust`). A project with only a `.mu/mu.json` needs an explicit `/trust` too. A project can add hooks; it can't turn off yours. Turn project hooks off everywhere with `"project": false`.
+3. **Claude Code's**, from `~/.claude/settings.json`, only when `"inheritClaude": true`. Off by default: that file belongs to another tool, and its commands run only when you ask for them. Matchers inherited from Claude Code are case-insensitive, so `"Bash"` matches mu's `bash`. A project's `.claude/settings.json` is never read.
+
+### Events
+
+| Event | When it runs | What it can do |
+| --- | --- | --- |
+| `PreToolUse` | Before a tool call, ahead of mu's permission gate. | Block the call, or replace its input (`updatedInput`). A rewritten call is what the permission gate then judges. A blocked call never reaches the gate. |
+| `PostToolUse` | After a tool call finishes. | Append context to the result the model reads. Exit 2 appends stderr as feedback, as Claude Code does. |
+| `UserPromptSubmit` | When you send a message, before the model sees it. | Add context to the message, or drop it (you see the reason). |
+| `SessionStart` | When a session starts, resumes or reloads. | Add context, given to the model with the session's first message. |
+| `Stop` | When a run settles. | Advisory: output and exit codes change nothing. |
+| `Notification` | When mu waits for your permission or an `ask_user` answer, and when a run settles. | Advisory: for desktop alerts, sounds or terminal notifications. |
+
+### What a hook receives and returns
+
+Every hook gets one JSON object on stdin:
+
+- Always: `session_id`, `cwd`, `hook_event_name` (and `event`, the same value), plus mu's `permission_mode` (`full`, `judge` or `ask`) and `judge` (the active judge, such as `jev` or `mude>jev`). The environment also has `MU_PROJECT_DIR` and `MU_HOOK_EVENT`.
+- `PreToolUse`: `tool_name`, `tool_input`, `tool_use_id`.
+- `PostToolUse`: `tool_name`, `tool_input`, `tool_use_id`, and `tool_response` (`{ "text": …, "isError": … }`, cut at 100,000 characters).
+- `UserPromptSubmit`: `prompt`.
+- `SessionStart`: `source` (`startup`, `reload`, `new`, `resume` or `fork`).
+- `Stop`: `aborted`, `stop_hook_active` (always `false`: mu's `Stop` is advisory and never starts another turn).
+- `Notification`: `notification_type` (`permission_prompt`, `question` or `run_settled`) and `message`.
+
+How mu reads the result:
+
+| Result | Effect |
+| --- | --- |
+| Exit `2` | Blocks `PreToolUse` and `UserPromptSubmit`, with stderr (trimmed) as the reason. On `PostToolUse`, stderr is appended to the tool result as feedback. |
+| Exit `0`, stdout `{"decision":"block","reason":"…"}` or `{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"…"}}` | Also blocks, with that reason. |
+| Exit `0`, stdout with `hookSpecificOutput.updatedInput` (`PreToolUse`) | Replaces the tool call's input before the permission gate and the tool see it. |
+| Exit `0`, stdout with `hookSpecificOutput.additionalContext` or `additionalContext` (`PostToolUse`, `UserPromptSubmit`, `SessionStart`) | Adds that context (up to 10,000 characters per hook). |
+| Exit `0`, plain text stdout (`PostToolUse`, `UserPromptSubmit`, `SessionStart`) | Added as context, as Gemini CLI hooks write it. |
+| Any other exit code, a command that won't start, a timeout, or stdout that starts with `{` but isn't a JSON object | mu warns once per hook and session and carries on. A broken hook never breaks a run. |
+
+### Safety and observability
+
+- Hook processes get `withoutCredentials(process.env)`: your model and judge keys (`OPENAI_API_KEY`, `TYPESAFE_API_KEY` and the like) aren't in their environment. `MU_PASS_ENV` applies here as it does to the agent's commands.
+- Hooks run with your user's permissions, outside mu's write sandbox. Treat a hook like a shell alias: only configure commands you trust, and keep project hooks off in repositories you don't.
+- Each run is recorded in the session as a `kyrn.hook` entry (event, short name, outcome `ok` / `blocked` / `timeout` / `error`, exit code and duration). `/status` shows a summary line and `mu ledger` lists each run.
+
+### Examples
+
+Block `git push --force` (`~/.mu/hooks/no-force-push.sh`, `chmod +x`):
+
+```sh
+#!/bin/sh
+command=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).tool_input.command??""))')
+case "$command" in
+  *"push --force"*|*"push -f"*)
+    echo "Force-pushing is blocked here. Push to a new branch instead." >&2
+    exit 2
+    ;;
+esac
+exit 0
+```
+
+Format a file after `edit` or `write` (`~/.mu/hooks/format.sh`):
+
+```sh
+#!/bin/sh
+file=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).tool_input.path??""))')
+[ -n "$file" ] && npx prettier --write "$file" >/dev/null 2>&1
+exit 0
+```
+
+A desktop notification on macOS when mu waits for you or finishes (`~/.mu/hooks/notify.sh`, `chmod +x`, listed under `Notification` with `"name": "notify"`):
+
+```sh
+#!/bin/sh
+message=$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).message??"mu"))')
+osascript -e "display notification \"$message\" with title \"mu\""
+```
+
+On Linux, `notify-send mu "$message"` works the same way; in a terminal, `printf '\033]9;%s\007' "$message"` sends an OSC 9 notification.

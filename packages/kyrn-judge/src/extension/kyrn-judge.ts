@@ -47,6 +47,7 @@ import { registerGoal } from "./features/goal.ts";
 import { registerGoogleLogin } from "./features/google-login.ts";
 import { registerGuard } from "./features/guard.ts";
 import { registerHive } from "./features/hive.ts";
+import { registerHooks } from "./features/hooks.ts";
 import { registerImport } from "./features/import.ts";
 import { type HarnessRoots, registerInherit } from "./features/inherit.ts";
 import { registerInjection } from "./features/injection.ts";
@@ -135,6 +136,7 @@ export type FeatureName =
 	| "catalog"
 	| "guard"
 	| "constraints"
+	| "hooks"
 	| "permissions"
 	| "goal"
 	| "board"
@@ -231,7 +233,8 @@ function registerKyrn(pi: ExtensionAPI, options: KyrnJudgeExtensionOptions): voi
 	registerLayaNotice(runtime, loaded.laya, roots, home);
 	if (loaded.disabled) {
 		// Asking the user needs no judge, so the permission mode the user chose holds with judging off too. In judge
-		// mode, with no judge to ask, what the judge would have decided goes to the user.
+		// mode, with no judge to ask, what the judge would have decided goes to the user. Nor do the user's hooks.
+		if (!options.only || options.only.includes("hooks")) registerHooks(runtime, roots);
 		if (!options.only || options.only.includes("permissions")) registerPermissions(runtime, roots);
 		registerCommands(runtime, roots);
 		registerImport(pi);
@@ -259,9 +262,11 @@ function registerKyrn(pi: ExtensionAPI, options: KyrnJudgeExtensionOptions): voi
 
 	// Order matters where two features share an event: interjection must see a
 	// mid-run message before anything else, and preflight must set the turn's
-	// gear before memory and skills read it. Every `tool_call` handler is final
+	// gear before memory and skills read it. Every `tool_call` check is final
 	// (pi's `ToolCallHandlerOptions`): mu loads before the user's extensions, and
 	// its checks read the call as it runs, after theirs changed it, in this order.
+	// The hooks feature is the exception: its `PreToolUse` runs non-final, before
+	// all of them, because a user's hook may rewrite the call they check.
 	const features: readonly [FeatureName, (runtime: KyrnRuntime) => void][] = [
 		["interjection", registerInterjection],
 		["preflight", registerPreflight],
@@ -287,6 +292,9 @@ function registerKyrn(pi: ExtensionAPI, options: KyrnJudgeExtensionOptions): voi
 		["constraints", registerConstraints],
 		// After the constraint gate and before the permission gate: plan mode refuses a call nobody is asked about.
 		["plan", registerPlan],
+		// Before the permission gate: a PreToolUse hook runs non-final, so it may rewrite the call, and the gate then
+		// judges what will run. A call a hook blocks never reaches the gate.
+		["hooks", (shared) => registerHooks(shared, roots)],
 		// After the constraint gate: a call the user ruled out is stopped before anyone is asked to allow it.
 		["permissions", (shared) => registerPermissions(shared, roots)],
 		["admission", registerAdmission],

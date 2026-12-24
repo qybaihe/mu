@@ -11958,6 +11958,65 @@
 					}
 				}
 			]
+		},
+		{
+			"name": "hooks",
+			"title": {
+				"zh": "生命周期钩子",
+				"en": "Lifecycle hooks"
+			},
+			"summary": {
+				"zh": "在会话的关键时刻运行你配置的命令：工具调用前后、你提交消息时、会话开始、一轮结束、以及 mu 等你授权或回答时。钩子从标准输入收到事件的 JSON，可以补充上下文，也可以拦下工具调用或消息（退出码 2 或返回 block）。兼容 Claude Code 和 Gemini CLI 的钩子脚本；具体写法见 docs/configuration.md。每个事件下的钩子列表写在 mu.json 里。",
+				"en": "Runs commands you configure at key points of a session: before and after a tool call, when you submit a message, when a session starts, when a run settles, and when mu waits for your permission or answer. A hook gets the event as JSON on stdin and can add context or block a tool call or a message (exit code 2, or a block decision on stdout). Compatible with Claude Code and Gemini CLI hook scripts; docs/configuration.md has the format. The hook lists per event are written in mu.json."
+			},
+			"defaultEnabled": true,
+			"options": [
+				{
+					"key": "inheritClaude",
+					"kind": "boolean",
+					"default": false,
+					"label": {
+						"zh": "沿用 ~/.claude/settings.json 的钩子",
+						"en": "Also run the hooks in ~/.claude/settings.json"
+					},
+					"help": {
+						"zh": "默认关闭：那是另一个工具的配置，里面的命令只有在你明确打开后才会运行。",
+						"en": "Off by default: that file belongs to another tool, and its commands run only when you explicitly turn this on."
+					}
+				},
+				{
+					"key": "project",
+					"kind": "boolean",
+					"default": true,
+					"label": {
+						"zh": "运行受信任项目的钩子",
+						"en": "Run a trusted project's hooks"
+					},
+					"help": {
+						"zh": "读取项目 .mu/settings.json 和 .mu/mu.json 里的钩子。未信任的项目一律忽略。",
+						"en": "Reads hooks from the project's .mu/settings.json and .mu/mu.json. Ignored until you trust the project."
+					}
+				},
+				{
+					"key": "timeoutMs",
+					"kind": "number",
+					"default": 10000,
+					"min": 100,
+					"max": 120000,
+					"unit": {
+						"zh": "毫秒",
+						"en": "ms"
+					},
+					"label": {
+						"zh": "单个钩子的默认时限",
+						"en": "Default time limit of one hook"
+					},
+					"help": {
+						"zh": "超时会被结束，mu 继续运行。单个钩子可以用自己的 timeoutMs 覆盖。",
+						"en": "A hook that runs past it is stopped and mu carries on. A hook's own timeoutMs overrides this."
+					}
+				}
+			]
 		}
 	]
 }

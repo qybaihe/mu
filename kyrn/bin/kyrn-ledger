@@ -197,6 +197,16 @@ function timeline(path) {
 				...(mark ? { userMark: mark } : {}),
 				...(then ? { followed: then } : {}),
 			});
+		} else if (entry.type === "custom" && entry.customType === "kyrn.hook") {
+			const hook = entry.data ?? {};
+			step("hook", [`${hook.event} ${hook.hook}`, seconds(hook.durationMs), hook.outcome !== "ok" ? String(hook.outcome).toUpperCase() : ""].filter(Boolean).join("  "), {
+				event: hook.event,
+				hook: hook.hook,
+				source: hook.source,
+				outcome: hook.outcome,
+				exitCode: hook.exitCode,
+				durationMs: hook.durationMs,
+			});
 		} else if (entry.type === "custom_message") {
 			const shown = entry.display === true ? "" : "  (to the model only)";
 			step("mu", `${entry.customType} "${oneLine(textOf(entry.content), 110)}"${shown}`, { customType: entry.customType, display: entry.display === true });

@@ -357,6 +357,10 @@ export function registerCommands(runtime: KyrnRuntime, roots?: HarnessRoots): vo
 			`kept out of context: tool output ${savings.admissionOmittedChars} chars, skills ${savings.skillsHiddenChars} chars, forgotten ${savings.forgottenChars} chars, compacted ${savings.compactedChars} chars, diagnostics ${savings.diagnosticsWithheldChars} chars`,
 		];
 		if (stats.lastError) lines.push(`last error: ${stats.lastError.kind} - ${stats.lastError.message}`);
+		const hooks = runtime.hookRuns?.();
+		if (hooks && hooks.runs > 0) {
+			lines.push(`hooks: ${hooks.runs} runs | ${hooks.blocked} blocked | ${hooks.failed} failed`);
+		}
 		for (const problem of runtime.problems) lines.push(`problem: ${problem}`);
 		const held = runtime.toolMasks.held();
 		if (held.length > 0) {
