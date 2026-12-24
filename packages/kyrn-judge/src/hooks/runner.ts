@@ -44,12 +44,21 @@ const DRAIN_MS = 150;
 /** After a kill, how long to wait for `close` before giving up on the pipes. */
 const KILL_WAIT_MS = 1000;
 
-/** Hook commands are command lines (`./guard.sh --strict`, `osascript -e …`), so they run through a shell. */
-function shellCommand(command: string): { file: string; args: string[] } {
-	if (process.platform === "win32") {
-		return { file: process.env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", command] };
+/**
+ * Hook commands are command lines (`./guard.sh --strict`, `osascript -e …`), so they run through a shell.
+ * Windows: `cmd /s /c` drops the first and the last quote of the line after it, so the line goes inside one more
+ * pair of quotes, passed verbatim (as `test/fixtures/launcher.ts` and `packs/exec.ts` do): without that,
+ * `"C:\…\node.exe" -e "…"` would reach cmd.exe as `C:\…\node.exe" -e "…`.
+ */
+export function shellCommand(
+	command: string,
+	platform: NodeJS.Platform = process.platform,
+	comSpec: string | undefined = process.env.ComSpec,
+): { file: string; args: string[]; verbatim: boolean } {
+	if (platform === "win32") {
+		return { file: comSpec || "cmd.exe", args: ["/d", "/s", "/c", `"${command}"`], verbatim: true };
 	}
-	return { file: "/bin/sh", args: ["-c", command] };
+	return { file: "/bin/sh", args: ["-c", command], verbatim: false };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -130,6 +139,7 @@ export function runHook(
 				// POSIX: its own process group, so a timeout kills what the shell started too (killPlan signals -pid).
 				detached: process.platform !== "win32",
 				windowsHide: true,
+				windowsVerbatimArguments: shell.verbatim,
 				stdio: ["pipe", "pipe", "pipe"],
 			});
 		} catch (error) {

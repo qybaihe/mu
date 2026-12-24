@@ -18,7 +18,7 @@ import {
 	MAX_HOOK_TIMEOUT_MS,
 	readHookList,
 } from "../src/hooks/config.ts";
-import { parseHookStdout } from "../src/hooks/runner.ts";
+import { parseHookStdout, shellCommand } from "../src/hooks/runner.ts";
 import { MockJudgeProvider, type MockResponder } from "../src/providers/mock.ts";
 import type { Answer } from "../src/types.ts";
 
@@ -106,6 +106,20 @@ describe("hook configuration", () => {
 		const bad = readHookList("PreToolUse", [{ command: "" }, { command: "x", matcher: "(" }, "nope"], "user", 10_000);
 		expect(bad.specs).toEqual([]);
 		expect(bad.problems).toHaveLength(3);
+	});
+
+	it("wraps a Windows command line in one more pair of quotes, since cmd /s /c drops the outer ones", () => {
+		const line = `"C:\\Program Files\\nodejs\\node.exe" -e "process.exit(2)"`;
+		expect(shellCommand(line, "win32", "C:\\Windows\\system32\\cmd.exe")).toEqual({
+			file: "C:\\Windows\\system32\\cmd.exe",
+			args: ["/d", "/s", "/c", `""C:\\Program Files\\nodejs\\node.exe" -e "process.exit(2)""`],
+			verbatim: true,
+		});
+		expect(shellCommand("./guard.sh --strict", "darwin")).toEqual({
+			file: "/bin/sh",
+			args: ["-c", "./guard.sh --strict"],
+			verbatim: false,
+		});
 	});
 
 	it("reads a hook's stdout on exit 0", () => {
