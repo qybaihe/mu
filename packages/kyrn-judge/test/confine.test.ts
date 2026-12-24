@@ -22,6 +22,7 @@ import {
 } from "../src/confine/floor.ts";
 import { OUTCOME_ENTRY, OUTSIDE_FLOOR_WHERE } from "../src/extension/features/permissions.ts";
 import { createKyrnJudgeExtension } from "../src/extension/kyrn-judge.ts";
+import type { PermissionMode } from "../src/permissions/modes.ts";
 import { MockJudgeProvider, type MockResponder } from "../src/providers/mock.ts";
 import type { Answer } from "../src/types.ts";
 
@@ -370,7 +371,7 @@ describe.skipIf(process.platform === "win32")("the way out of the write floor", 
 	const verdict = (option: string): Answer => ({ type: "choice", choice: option, probabilities: { [option]: 0.95 } });
 
 	interface Setup {
-		mode: "full" | "judge" | "ask";
+		mode: PermissionMode;
 		/** Picks an answer. Left out, nobody can be asked. */
 		pick?: (options: string[], title: string) => string | undefined;
 		/** The permission gate on, as it is by default. */
@@ -503,6 +504,58 @@ describe.skipIf(process.platform === "win32")("the way out of the write floor", 
 		// The other command was asked about by nobody, as in full access every command is.
 		expect(judged).toHaveLength(1);
 		expect(results()[0]).toContain("there is nobody to ask here");
+	});
+
+	// https://github.com/qybaihe/mu/discussions/277
+	it("Judge + auto-allow: a way out the judge is unsure of still asks, and with nobody to ask it is refused", async () => {
+		const unsure = (): Record<string, Answer> => ({
+			verdict: { type: "choice", choice: "needed", probabilities: { needed: 0.5 } },
+		});
+		const picks = ["Don't allow", "Allow once"];
+		const interactive = await start(unsure, { mode: "judge-auto", pick: () => picks.shift() });
+		const refused = join(interactive.harness.tempDir, "refused.txt");
+		const allowed = join(interactive.harness.tempDir, "allowed.txt");
+		interactive.harness.setResponses([
+			bash({ command: `echo x > ${shellQuote(refused)}`, outside: true, reason }, "call-refused"),
+			bash({ command: `echo x > ${shellQuote(allowed)}`, outside: true, reason }, "call-allowed"),
+			fauxAssistantMessage("Done."),
+		]);
+		await interactive.harness.session.prompt("Add the remote");
+
+		expect(existsSync(refused)).toBe(false);
+		expect(existsSync(allowed)).toBe(true);
+		expect(interactive.asked).toHaveLength(2);
+		expect(interactive.asked[0].title).toContain("mu wants to run a command outside the write sandbox");
+		expect(interactive.asked[0].title).toContain("The judge isn't sure this step is what you want.");
+		expect(interactive.asked[0].options).toEqual(["Allow once", "Don't allow"]);
+		expect(interactive.outcomes()).toEqual([
+			expect.objectContaining({
+				toolCallId: "call-refused",
+				mode: "judge-auto",
+				reason: "unsure",
+				answer: "deny",
+				outsideFloor: true,
+			}),
+			expect.objectContaining({
+				toolCallId: "call-allowed",
+				mode: "judge-auto",
+				reason: "unsure",
+				answer: "once",
+				outsideFloor: true,
+			}),
+		]);
+
+		const headless = await start(unsure, { mode: "judge-auto" });
+		const out = join(headless.harness.tempDir, "out.txt");
+		headless.harness.setResponses([
+			bash({ command: `echo x > ${shellQuote(out)}`, outside: true, reason }),
+			fauxAssistantMessage("Could not."),
+		]);
+		await headless.harness.session.prompt("Add the remote");
+
+		expect(existsSync(out)).toBe(false);
+		expect(headless.judged).toEqual([expect.objectContaining({ where: OUTSIDE_FLOOR_WHERE })]);
+		expect(headless.results()[0]).toContain("there is nobody to ask here");
 	});
 
 	it("minimal permissions: the user decides the way out, no judge", async () => {

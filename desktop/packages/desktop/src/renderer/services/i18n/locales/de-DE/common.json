@@ -1435,6 +1435,7 @@
         "about": "{{answer}}: {{summary}}",
         "approved": {
           "judge": "Der Judge hat es ohne Rückfrage durchgelassen: {{summary}}",
+          "unsure": "Der Judge war unsicher, und Judge + Auto-Erlauben hat es ohne Rückfrage laufen lassen: {{summary}}",
           "grant": "Ohne Rückfrage, weil für diese Unterhaltung erlaubt: {{summary}}",
           "project": "Ohne Rückfrage, weil du diesen Befehl in diesem Projekt erlaubt hast: {{summary}}",
           "user": "Ausgeführt, weil du es nachträglich erlaubt hast: {{summary}}"

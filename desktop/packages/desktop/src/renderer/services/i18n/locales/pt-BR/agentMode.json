@@ -16,6 +16,7 @@
   "build": "Modo de Construção",
   "full": "Acesso total",
   "judge": "Modo juiz",
+  "judge-auto": "Juiz + autoaprovar",
   "ask": "Permissões mínimas",
   "permission": "Permissão",
   "switchMode": "Modo de Permissão",
@@ -25,6 +26,7 @@
   "descriptions": {
     "full": "Executa tudo sem perguntar. O que você disse para não fazer continua bloqueado.",
     "judge": "Leituras e edições no projeto seguem direto; o juiz aprova por você comandos, mudanças fora do projeto e ações externas, e só pergunta quando não tem certeza.",
+    "judge-auto": "Como o Modo juiz, mas um passo sobre o qual o juiz fica em dúvida ou não responde a tempo roda sem perguntar. Passos que ele considera além do pedido ou sem relação, comandos arriscados e as configurações do mu continuam perguntando.",
     "ask": "Só a leitura segue direto; toda edição, comando ou ação externa pergunta a você primeiro."
   }
 }

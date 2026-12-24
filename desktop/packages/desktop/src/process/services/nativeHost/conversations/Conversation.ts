@@ -93,7 +93,7 @@ const STORE_LOCKED = /Lock file is already being held|ELOCKED/;
 /** A prompt refused because the model store was locked goes again after these waits (KyrnAgent.ts). */
 export const LOCKED_RETRY_MS = [1500, 3000] as const;
 
-/** Permission modes are words (`full`, `judge`, `ask`), as mu names them (process/agent/kyrn/permissions.ts). */
+/** Permission modes are words (`full`, `judge`, `judge-auto`, `ask`), as mu names them (process/agent/kyrn/permissions.ts). */
 const MODE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** The roles whose `message_end` pi saves as a `message` entry (AgentSession's `_savesMessage`, custom ones aside). */

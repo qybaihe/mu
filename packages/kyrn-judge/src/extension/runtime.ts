@@ -13,6 +13,7 @@ import type { EvolveLink } from "../evolve/store.ts";
 import { compactFrame, type Frame, type FrameState, isStale } from "../frame/frame.ts";
 import type { JudgeLike } from "../judge.ts";
 import { CompositeLedger, type LedgerRecord, type LedgerSink, MemoryLedger } from "../ledger.ts";
+import type { PermissionMode } from "../permissions/modes.ts";
 import type { ClassifierCall } from "../providers/classifier.ts";
 import type { FreeJevOutcome } from "../providers/free-jev.ts";
 import type { LlmCompletion } from "../providers/llm.ts";
@@ -286,7 +287,7 @@ export class KyrnRuntime {
 	 * Set by the permissions feature: the mode this conversation runs in. Undefined while that feature is
 	 * off, and then the guard alone looks at risky commands, as before there were modes.
 	 */
-	permissionMode?: () => "full" | "judge" | "ask";
+	permissionMode?: () => PermissionMode;
 	/**
 	 * Set by the confine feature while it is on: the write floor for a project folder, made ready on first use, or why
 	 * it cannot start here. The agent's background jobs and the programs it debugs run inside it, as its bash commands do.

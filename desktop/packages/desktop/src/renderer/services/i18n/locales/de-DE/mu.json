@@ -331,6 +331,10 @@
         "title": "Judge-Modus",
         "description": "Lesen und Bearbeiten im Projekt laufen direkt; Befehle, Änderungen außerhalb des Projekts und Aktionen nach außen gibt der Judge für dich frei und fragt dich nur, wenn er unsicher ist."
       },
+      "judge-auto": {
+        "title": "Judge + Auto-Erlauben",
+        "description": "Wie der Judge-Modus, aber Schritte, bei denen der Judge unsicher ist oder nicht rechtzeitig antwortet, laufen ohne Nachfrage. Schritte, die er als darüber hinausgehend oder ohne Bezug zur Anfrage einstuft, riskante Befehle und mus eigene Einstellungen fragen weiterhin."
+      },
       "ask": {
         "title": "Minimale Berechtigungen",
         "description": "Nur Lesen läuft direkt; jede Änderung, jeder Befehl und jede Aktion nach außen fragt dich zuerst."
@@ -979,7 +983,7 @@
     "lessons": "Die Lektionen dieses Projekts: /lessons listet ID · Art · abgerufen/befolgt · Lektion, /lessons all zeigt auch die überall geltenden und die ausgemusterten",
     "forget": "Eine Lektion ausmustern, damit sie nicht mehr abgerufen wird: /forget <ID-Anfang> (die IDs stehen in /lessons)",
     "capabilities": "Welche Fähigkeiten installiert und welche geöffnet sind: /capabilities, /capabilities open <ID>",
-    "permissions": "Wie viel mu ohne Nachfrage tun darf: /permissions full (Vollzugriff) | judge (Judge-Modus) | ask (Minimale Berechtigungen), ohne Angabe eine Auswahl. /permissions reset vergisst, was du in diesem Gespräch erlaubt hast",
+    "permissions": "Wie viel mu ohne Nachfrage tun darf: /permissions full (Vollzugriff) | judge (Judge-Modus) | judge-auto (Judge + Auto-Erlauben) | ask (Minimale Berechtigungen), ohne Angabe eine Auswahl. /permissions reset vergisst, was du in diesem Gespräch erlaubt hast",
     "lsp": "Sprachserver: welche installiert sind, welche laufen, und der letzte Fehler",
     "goal": "Zielmodus: Der Agent arbeitet weiter, bis eine Bedingung erfüllt ist. /goal <Bedingung>, /goal (zeigen oder nach einem fragen), /goal clear",
     "board": "Das Klartext-Board: /board (anzeigen), /board on, /board off (für dieses Projekt), /board model (wer es schreibt)",

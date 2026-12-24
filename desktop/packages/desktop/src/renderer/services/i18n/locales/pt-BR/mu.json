@@ -331,6 +331,10 @@
         "title": "Modo juiz",
         "description": "Ler e editar dentro do projeto segue direto; o juiz aprova por você comandos, mudanças fora do projeto e ações externas, e só pergunta quando não tem certeza."
       },
+      "judge-auto": {
+        "title": "Juiz + autoaprovar",
+        "description": "Como o Modo juiz, mas um passo sobre o qual o juiz fica em dúvida ou não responde a tempo roda sem perguntar. Passos que ele considera além do pedido ou sem relação, comandos arriscados e as configurações do mu continuam perguntando."
+      },
       "ask": {
         "title": "Permissões mínimas",
         "description": "Só a leitura segue direto; toda edição, comando ou ação externa pergunta a você antes."
@@ -979,7 +983,7 @@
     "lessons": "As lições deste projeto: /lessons lista id · tipo · recuperada/seguida · lição, /lessons all inclui as que valem em todo lugar e as aposentadas",
     "forget": "Aposentar uma lição para que não seja mais recuperada: /forget <início do id> (os ids estão em /lessons)",
     "capabilities": "Quais capacidades estão instaladas e quais estão ativas: /capabilities, /capabilities open <id>",
-    "permissions": "Quanto o mu pode fazer sem perguntar: /permissions full (Acesso total) | judge (Modo juiz) | ask (Permissões mínimas), ou um seletor sem argumentos. /permissions reset esquece o que você permitiu nesta conversa",
+    "permissions": "Quanto o mu pode fazer sem perguntar: /permissions full (Acesso total) | judge (Modo juiz) | judge-auto (Juiz + autoaprovar) | ask (Permissões mínimas), ou um seletor sem argumentos. /permissions reset esquece o que você permitiu nesta conversa",
     "lsp": "Servidores de linguagem: quais estão instalados, quais estão rodando e o último erro",
     "goal": "Modo objetivo: o agente continua trabalhando até uma condição ser atendida. /goal <condição>, /goal (mostrar ou pedir um), /goal clear",
     "board": "O painel em linguagem simples: /board (mostrar), /board on, /board off (para este projeto), /board model (quem escreve)",

@@ -113,7 +113,12 @@ const DecisionSchema = Type.Object({
 	questions: Type.Optional(Type.Unknown()),
 });
 
-const PermissionModeSchema = Type.Union([Type.Literal("full"), Type.Literal("judge"), Type.Literal("ask")]);
+const PermissionModeSchema = Type.Union([
+	Type.Literal("full"),
+	Type.Literal("judge"),
+	Type.Literal("judge-auto"),
+	Type.Literal("ask"),
+]);
 
 /**
  * `PermissionOutcome` and `JudgmentMark` in permissions.ts, `NudgeFollowed` in nudge-outcome.ts, `Refetched` in
@@ -338,7 +343,7 @@ export const ENTRY_TYPES: readonly EntryType[] = [
 	{
 		type: "kyrn.outcome",
 		kind: "entry",
-		version: 4,
+		version: 5,
 		writers: [
 			features("permissions"),
 			features("commands"),
@@ -400,7 +405,7 @@ export const ENTRY_TYPES: readonly EntryType[] = [
 	{
 		type: "mu.permissions",
 		kind: "entry",
-		version: 1,
+		version: 2,
 		writers: [features("permissions")],
 		readers: ["desktop: nativeHost/settings.ts"],
 		summary:

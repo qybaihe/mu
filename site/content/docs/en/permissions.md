@@ -1,17 +1,20 @@
 ---
 title: Permissions and safety
-summary: The three permission modes, what the judge may approve for you, your hard constraints, risky commands and outside content.
+summary: The four permission modes, what the judge may approve for you, your hard constraints, risky commands and outside content.
 ---
 
-## The three modes {#modes}
+## The four modes {#modes}
 
 | Mode | Runs without asking | Asks you |
 | --- | --- | --- |
 | **Full access** | Everything | Nothing |
 | **Judge mode** (the default) | Reading; editing files inside the project; whatever the judge is sure the task needs | Whatever the judge is unsure of, thinks goes beyond your request or thinks is unrelated |
+| **Judge + auto-allow** | As Judge mode, plus whatever the judge is unsure of, can't read in full or doesn't answer in time | Whatever the judge thinks goes beyond your request or is unrelated; risky commands; mu's own settings; sandbox exits; every step when no judge is usable |
 | **Ask first** | Reading only | Every edit, command, external action and subagent |
 
-`/permissions full`, `/permissions judge` and `/permissions ask` switch directly. A switch applies to this conversation and becomes the default for new ones; other running conversations keep their own mode. `MU_PERMISSIONS=ask mu` sets it for one run.
+`/permissions full`, `/permissions judge`, `/permissions judge-auto` and `/permissions ask` switch directly. A switch applies to this conversation and becomes the default for new ones; other running conversations keep their own mode. `MU_PERMISSIONS=ask mu` sets it for one run.
+
+In *Judge + auto-allow* (`judge-auto`), a step the judge is unsure of, can't read in full or fails to answer in time runs without asking, and the Judge tab marks it as allowed while unsure. Steps the judge calls *beyond* or *unrelated*, commands flagged as risky without a sure yes, mu's own settings, calls that would send a credential off the machine and commands asking out of the write sandbox still ask (and are refused in `mu -p` and `--mode json`). With no usable judge, mu asks or refuses and says so once.
 
 ## What the judge approves {#judge-mode}
 

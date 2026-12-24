@@ -331,6 +331,10 @@
         "title": "判定模式",
         "description": "项目里的读和改直接做；命令、项目外的改动、对外操作由判定器替你审批，它拿不准的才问你。"
       },
+      "judge-auto": {
+        "title": "判定放行",
+        "description": "项目里的读和改直接做；命令、项目外的改动、对外操作由判定器审批，它拿不准或暂时没回答时自动放行；它认为超出要求或无关的，以及危险命令和 mu 自己的设置，仍然会问你。"
+      },
       "ask": {
         "title": "最小权限",
         "description": "只读操作直接做；改文件、跑命令、对外操作都先问你。"
@@ -985,7 +989,7 @@
     "lessons": "这个项目的经验：/lessons 列出 id · 类型 · 召回/照做次数 · 经验，/lessons all 连到处适用的和已退役的一起列",
     "forget": "让一条经验退役，以后不再召回：/forget <id 前几位>（id 见 /lessons）",
     "capabilities": "装了哪些能力、这次打开了哪些：/capabilities 查看，/capabilities open <ID> 打开",
-    "permissions": "mu 不问你就能做多少事：/permissions full（完全访问）| judge（判定模式）| ask（最小权限），不带参数就弹出选择；/permissions reset 忘掉这次对话里允许过的操作",
+    "permissions": "mu 不问你就能做多少事：/permissions full（完全访问）| judge（判定模式）| judge-auto（判定放行）| ask（最小权限），不带参数就弹出选择；/permissions reset 忘掉这次对话里允许过的操作",
     "lsp": "语言服务器：装了哪些、哪些在运行、最近一次出错",
     "goal": "目标模式：让代理一直干到某个条件成立。/goal <条件> 设定，/goal 查看（没有时会问你），/goal clear 结束",
     "board": "人话看板：/board 查看，/board on、/board off 为这个项目打开或关闭，/board model 换个模型来讲",

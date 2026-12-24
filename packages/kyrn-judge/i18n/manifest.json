@@ -1877,18 +1877,18 @@
 			"fa-IR": "حالت‌های مجوز"
 		},
 		"features[name=permissions].summary": {
-			"en": "Full access, Judge mode or Ask first; switch any time with /permissions. When a step needs your permission, the status bar asks; allow it once or for the whole conversation. While this feature is on, it also takes over the risky command guard.",
-			"zh-TW": "完全存取、判定模式、最小權限三種模式，隨時可用 /permissions 切換。需要你授權時會在狀態列詢問，可以只允許這一次，或這次對話都允許。開啟時，危險指令的把關也由它負責。",
-			"ja-JP": "フルアクセス、判定モード、最小権限の 3 つのモードを、/permissions でいつでも切り替えられます。許可が必要なステップではステータスバーでお知らせし、「今回のみ許可」か「この会話中は許可」を選べます。オンの間は、危険なコマンドのチェックもこの機能が担当します。",
-			"ko-KR": "전체 접근, 판정 모드, 최소 권한 중 하나를 쓰며 /permissions로 언제든 전환합니다. 단계에 권한이 필요하면 상태 표시줄에서 묻고, 한 번만 허용하거나 대화 전체에 허용할 수 있습니다. 켜져 있는 동안에는 위험한 명령 차단도 이 기능이 맡습니다.",
-			"de-DE": "Vollzugriff, Judge-Modus oder minimale Berechtigungen, jederzeit umschaltbar mit /permissions. Braucht ein Schritt deine Erlaubnis, fragt die Statusleiste; erlaube ihn einmal oder für die ganze Unterhaltung. Solange die Funktion eingeschaltet ist, übernimmt sie auch den Schutz vor riskanten Befehlen.",
-			"fr-FR": "Accès complet, mode juge ou autorisations minimales, à changer à tout moment avec /permissions. Quand une étape a besoin de votre autorisation, la barre d’état vous la demande : autorisez-la une fois, ou pour toute la conversation. Tant que cette fonction est activée, elle gère aussi la protection contre les commandes risquées.",
-			"es-ES": "Acceso completo, modo juez o permisos mínimos; se cambia en cualquier momento con /permissions. Cuando un paso necesita tu permiso, te lo pide la barra de estado: permítelo una vez o para toda la conversación. Mientras esta función está activada, también se encarga de la protección contra comandos arriesgados.",
-			"pt-BR": "“Acesso total”, “Modo juiz” ou “Permissões mínimas”, alternáveis a qualquer momento com /permissions. Quando um passo precisa da sua permissão, a barra de status pergunta; permita uma vez ou para a conversa inteira. Enquanto este recurso está ativado, ele também cuida da proteção contra comandos arriscados.",
-			"ru-RU": "Полный доступ, режим судьи или минимальные разрешения; режим можно сменить в любой момент командой /permissions. Когда шагу нужно ваше разрешение, вопрос появляется в строке состояния: разрешите один раз или на весь диалог. Пока функция включена, защитой от опасных команд тоже занимается она.",
-			"uk-UA": "Повний доступ, режим судді або мінімальні дозволи; режим можна будь-коли змінити командою /permissions. Коли крок потребує вашого дозволу, запит з’являється в рядку стану: дозвольте один раз або на всю розмову. Поки функцію ввімкнено, вона також виконує роль захисту від ризикованих команд.",
-			"tr-TR": "Tam erişim, hakem modu ya da en az izin; /permissions ile istediğiniz zaman değiştirilebilir. Bir adım izninizi gerektirdiğinde durum çubuğunda size sorulur; bir kez ya da tüm konuşma için izin verebilirsiniz. Açıkken riskli komut korumasını da bu özellik üstlenir.",
-			"fa-IR": "سه حالتِ دسترسی کامل، حالت داور و حداقل مجوز، که هر زمان با /permissions عوض می‌شوند. وقتی گامی به اجازهٔ شما نیاز دارد، نوار وضعیت از شما می‌پرسد؛ می‌توانید یک بار یا برای کل گفتگو اجازه دهید. تا وقتی روشن است، کار محافظ دستورهای پرخطر را هم انجام می‌دهد."
+			"en": "Full access, Judge mode, Judge + auto-allow or Ask first; switch any time with /permissions. In Judge + auto-allow, steps the judge is unsure of run without asking, while steps it judges beyond or unrelated still ask. When a step needs your permission, the status bar asks; allow it once or for the whole conversation. While this feature is on, it also takes over the risky command guard.",
+			"zh-TW": "完全存取、判定模式、判定放行、最小權限四種模式，隨時可用 /permissions 切換；判定放行下判定器拿不準的步驟會自動執行，超出要求或無關的仍會詢問。需要你授權時會在狀態列詢問，可以只允許這一次，或這次對話都允許。開啟時，危險指令的把關也由它負責。",
+			"ja-JP": "フルアクセス、判定モード、判定＋自動許可、最小権限の 4 つのモードを、/permissions でいつでも切り替えられます。判定＋自動許可では、判定器が判断しかねたステップは確認なしで実行し、依頼を超える・無関係と判断したステップは確認します。許可が必要なステップではステータスバーでお知らせし、「今回のみ許可」か「この会話中は許可」を選べます。オンの間は、危険なコマンドのチェックもこの機能が担当します。",
+			"ko-KR": "전체 접근, 판정 모드, 판정 + 자동 허용, 최소 권한 중 하나를 쓰며 /permissions로 언제든 전환합니다. 판정 + 자동 허용에서는 판정기가 확신하지 못하는 단계를 묻지 않고 실행하고, 요청을 벗어나거나 무관하다고 본 단계는 묻습니다. 단계에 권한이 필요하면 상태 표시줄에서 묻고, 한 번만 허용하거나 대화 전체에 허용할 수 있습니다. 켜져 있는 동안에는 위험한 명령 차단도 이 기능이 맡습니다.",
+			"de-DE": "Vollzugriff, Judge-Modus, Judge + Auto-Erlauben oder minimale Berechtigungen, jederzeit umschaltbar mit /permissions. In Judge + Auto-Erlauben laufen Schritte, bei denen der Judge unsicher ist, ohne Nachfrage; Schritte, die er als darüber hinausgehend oder ohne Bezug zur Anfrage einstuft, fragen weiterhin. Braucht ein Schritt deine Erlaubnis, fragt die Statusleiste; erlaube ihn einmal oder für die ganze Unterhaltung. Solange die Funktion eingeschaltet ist, übernimmt sie auch den Schutz vor riskanten Befehlen.",
+			"fr-FR": "Accès complet, mode juge, Juge + auto-autorisation ou autorisations minimales, à changer à tout moment avec /permissions. En Juge + auto-autorisation, les étapes dont le juge n’est pas sûr s’exécutent sans demander, tandis que celles qu’il juge excessives ou sans rapport demandent toujours. Quand une étape a besoin de votre autorisation, la barre d’état vous la demande : autorisez-la une fois, ou pour toute la conversation. Tant que cette fonction est activée, elle gère aussi la protection contre les commandes risquées.",
+			"es-ES": "Acceso completo, modo juez, Juez + autoaprobar o permisos mínimos; se cambia en cualquier momento con /permissions. En Juez + autoaprobar, los pasos de los que el juez no está seguro se ejecutan sin preguntar, mientras que los que considera fuera de lo pedido o sin relación siguen preguntando. Cuando un paso necesita tu permiso, te lo pide la barra de estado: permítelo una vez o para toda la conversación. Mientras esta función está activada, también se encarga de la protección contra comandos arriesgados.",
+			"pt-BR": "“Acesso total”, “Modo juiz”, “Juiz + autoaprovar” ou “Permissões mínimas”, alternáveis a qualquer momento com /permissions. Em “Juiz + autoaprovar”, passos sobre os quais o juiz fica em dúvida rodam sem perguntar, enquanto os que ele considera além do pedido ou sem relação continuam perguntando. Quando um passo precisa da sua permissão, a barra de status pergunta; permita uma vez ou para a conversa inteira. Enquanto este recurso está ativado, ele também cuida da proteção contra comandos arriscados.",
+			"ru-RU": "Полный доступ, режим судьи, Судья + автодопуск или минимальные разрешения; режим можно сменить в любой момент командой /permissions. В режиме «Судья + автодопуск» шаги, в которых судья не уверен, выполняются без вопроса, а шаги, которые он считает выходящими за рамки запроса или не связанными с ним, по-прежнему спрашивают. Когда шагу нужно ваше разрешение, вопрос появляется в строке состояния: разрешите один раз или на весь диалог. Пока функция включена, защитой от опасных команд тоже занимается она.",
+			"uk-UA": "Повний доступ, режим судді, Суддя + автодопуск або мінімальні дозволи; режим можна будь-коли змінити командою /permissions. У режимі «Суддя + автодопуск» кроки, щодо яких суддя не впевнений, виконуються без запиту, а кроки, які він вважає такими, що виходять за межі запиту або не пов’язані з ним, і далі запитують. Коли крок потребує вашого дозволу, запит з’являється в рядку стану: дозвольте один раз або на всю розмову. Поки функцію ввімкнено, вона також виконує роль захисту від ризикованих команд.",
+			"tr-TR": "Tam erişim, hakem modu, Hakem + otomatik izin ya da en az izin; /permissions ile istediğiniz zaman değiştirilebilir. Hakem + otomatik izin modunda hakemin emin olamadığı adımlar sormadan çalışır, isteğin ötesinde veya ilgisiz bulduğu adımlar yine sorar. Bir adım izninizi gerektirdiğinde durum çubuğunda size sorulur; bir kez ya da tüm konuşma için izin verebilirsiniz. Açıkken riskli komut korumasını da bu özellik üstlenir.",
+			"fa-IR": "چهار حالتِ دسترسی کامل، حالت داور، داور + مجوز خودکار و حداقل مجوز، که هر زمان با /permissions عوض می‌شوند. در «داور + مجوز خودکار»، گام‌هایی که داور دربارهٔ آن‌ها مطمئن نیست بی‌پرسش اجرا می‌شوند و گام‌هایی که فراتر از درخواست یا بی‌ربط می‌داند همچنان می‌پرسند. وقتی گامی به اجازهٔ شما نیاز دارد، نوار وضعیت از شما می‌پرسد؛ می‌توانید یک بار یا برای کل گفتگو اجازه دهید. تا وقتی روشن است، کار محافظ دستورهای پرخطر را هم انجام می‌دهد."
 		},
 		"features[name=permissions].options[key=mode].choices[value=full].label": {
 			"en": "Full access",
@@ -1917,6 +1917,20 @@
 			"uk-UA": "Режим судді",
 			"tr-TR": "Hakem modu",
 			"fa-IR": "حالت داور"
+		},
+		"features[name=permissions].options[key=mode].choices[value=judge-auto].label": {
+			"en": "Judge + auto-allow",
+			"zh-TW": "判定放行",
+			"ja-JP": "判定＋自動許可",
+			"ko-KR": "판정 + 자동 허용",
+			"de-DE": "Judge + Auto-Erlauben",
+			"fr-FR": "Juge + auto-autorisation",
+			"es-ES": "Juez + autoaprobar",
+			"pt-BR": "Juiz + autoaprovar",
+			"ru-RU": "Судья + автодопуск",
+			"uk-UA": "Суддя + автодопуск",
+			"tr-TR": "Hakem + otomatik izin",
+			"fa-IR": "داور + مجوز خودکار"
 		},
 		"features[name=permissions].options[key=mode].choices[value=ask].label": {
 			"en": "Ask first",
