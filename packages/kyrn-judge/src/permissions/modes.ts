@@ -116,6 +116,7 @@ const LOOKING: ReadonlySet<string> = new Set([
 	"recall",
 	"ask_user",
 	"present",
+	"structured_output",
 	"conflicts_list",
 	"conflicts_show",
 	"sg_search",

@@ -21,6 +21,7 @@ without one.
 | `kyrn.full-output` | entry | src/extension/full-output.ts | recall: src/extension/features/recall.ts | Where the whole of a tool output mu cut is kept, for recall to read the rest. |
 | `kyrn.goal` | entry | src/extension/features/goal.ts | desktop: nativeHost/reducer.ts | The goal of the conversation and where it stands; the latest on the branch holds. |
 | `kyrn.goal` | message | src/extension/features/goal.ts | - | Sends the agent back to work towards the goal, or tells it the goal is paused or met. |
+| `kyrn.headless` | message | src/extension/features/headless.ts | - | A turn-limit or budget-limit warning before a headless run stops, or a reminder to call structured_output. |
 | `kyrn.hint` | message | src/extension/features/preflight.ts | - | What the preflight verdict tells the model about the message: a side question, a plan first. |
 | `kyrn.hive` | message | src/extension/features/hive.ts | - | What the hive passes to one of its bees while it works. |
 | `kyrn.hive-request` | message | src/extension/features/hive.ts | - | What a `/hive` the user typed asks for, given to the model with that turn only. |
@@ -936,6 +937,10 @@ A entry, read by another program:
 ```
 
 ## kyrn.goal v1
+
+A message. No schema: no other program reads it.
+
+## kyrn.headless v1
 
 A message. No schema: no other program reads it.
 

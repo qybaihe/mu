@@ -261,7 +261,10 @@ export class KyrnRuntime {
 	offerFeature: ((id: string, ctx: ExtensionContext, by: "model" | "user") => string) | undefined;
 	/** The `feature:<name>` entries the user turned on in this conversation: on from the next one. */
 	readonly featuresTurnedOn = new Set<string>();
-	/** The harness itself cut the run that is ending (mid-stream correction), and will start the next one. Not the user's Esc. */
+	/**
+	 * The harness itself cut the run that is ending: a mid-stream correction or watchdog cut that starts the next run,
+	 * or a headless `--max-turns` / `--max-budget-usd` stop. Not the user's Esc.
+	 */
 	harnessAbort = false;
 	/**
 	 * When the run has to be done (epoch ms), set by the deadline feature from MU_TIME_BUDGET_S or
@@ -293,6 +296,11 @@ export class KyrnRuntime {
 	 * off, and then the guard alone looks at risky commands, as before there were modes.
 	 */
 	permissionMode?: () => PermissionMode;
+	/**
+	 * Set by the headless feature from `--permission-mode`: the session's initial permission mode, ahead of
+	 * `MU_PERMISSIONS`, the saved default and `features.permissions.mode`. Read by the permissions feature.
+	 */
+	permissionModeOverride?: PermissionMode;
 	/**
 	 * Set by the confine feature while it is on: the write floor for a project folder, made ready on first use, or why
 	 * it cannot start here. The agent's background jobs and the programs it debugs run inside it, as its bash commands do.

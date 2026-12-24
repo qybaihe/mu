@@ -326,7 +326,11 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 	const defaults = new PermissionDefaults(roots ? join(roots.agentDir, "mu") : undefined);
 	const guarded = protectedPaths(roots);
 	const initial = (): PermissionMode =>
-		parseMode(muEnv("PERMISSIONS")) ?? defaults.get() ?? parseMode(options.mode) ?? "judge";
+		runtime.permissionModeOverride ??
+		parseMode(muEnv("PERMISSIONS")) ??
+		defaults.get() ??
+		parseMode(options.mode) ??
+		"judge";
 	let mode: PermissionMode = initial();
 	/** What the user allowed "for this conversation": `shell:npm test`, `edit`, `tool:browse`. */
 	let grants = new Set<string>();
@@ -425,7 +429,7 @@ export function registerPermissions(runtime: KyrnRuntime, roots: HarnessRoots | 
 			if (entry.type === "custom" && entry.customType === PERMISSIONS_ENTRY)
 				restored = parseMode((entry.data as { mode?: unknown } | undefined)?.mode) ?? restored;
 		}
-		mode = restored ?? initial();
+		mode = runtime.permissionModeOverride ?? restored ?? initial();
 		toldNoJudge = false;
 		forgetAnswers(ctx);
 		show(ctx);

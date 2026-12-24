@@ -542,6 +542,15 @@ export const ENTRY_TYPES: readonly EntryType[] = [
 		summary: "How much of the run's time budget is left.",
 	},
 	{
+		type: "kyrn.headless",
+		kind: "message",
+		version: 1,
+		writers: [features("headless")],
+		readers: [],
+		summary:
+			"A turn-limit or budget-limit warning before a headless run stops, or a reminder to call structured_output.",
+	},
+	{
 		type: "kyrn.diagnostics",
 		kind: "message",
 		version: 1,

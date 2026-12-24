@@ -7,7 +7,7 @@ order of the table in `packages/kyrn-judge/src/extension/kyrn-judge.ts`, and pi 
 order they were registered, except that `tool_call` handlers registered as final run after all the others. So
 the order under each event is the order its handlers run in. `kernel` is what mu registers around the features.
 
-The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `procedures`, `evolve`, `snapshot`, `preload`, `skills`, `catalog`, `injection`, `guard`, `constraints`, `plan`, `hooks`, `permissions`, `admission`, `forgetting`, `recall`, `askUser`, `present`, `compaction` (off by default), `monitor`, `ttsr` (off by default), `deadline`, `watchdog`, `interrupted`, `lsp`, `goal`, `completion`, `continuation`, `board`, `checkpoint`, `notify`, `warming`, `warmup`, `prefix`, `swarm`, `hive`, `tools`, `judgeItems`, `browser`, `inherit`, `mcp`, `confine` (off by default), `background`, `sandbox` (off by default), `web`, `packs`, `googleLogin`, `featureOffers`, `recovery`.
+The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `procedures`, `evolve`, `snapshot`, `preload`, `skills`, `catalog`, `injection`, `guard`, `constraints`, `plan`, `headless`, `hooks`, `permissions`, `admission`, `forgetting`, `recall`, `askUser`, `present`, `compaction` (off by default), `monitor`, `ttsr` (off by default), `deadline`, `watchdog`, `interrupted`, `lsp`, `goal`, `completion`, `continuation`, `board`, `checkpoint`, `notify`, `warming`, `warmup`, `prefix`, `swarm`, `hive`, `tools`, `judgeItems`, `browser`, `inherit`, `mcp`, `confine` (off by default), `background`, `sandbox` (off by default), `web`, `packs`, `googleLogin`, `featureOffers`, `recovery`.
 
 ## Events
 
@@ -67,15 +67,16 @@ The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `pr
 10. `catalog`
 11. `injection`
 12. `plan`
-13. `hooks`
-14. `permissions`
-15. `askUser`
-16. `monitor`
-17. `notify`
-18. `hive`
-19. `inherit`
-20. `mcp`
-21. `packs`
+13. `headless`
+14. `hooks`
+15. `permissions`
+16. `askUser`
+17. `monitor`
+18. `notify`
+19. `hive`
+20. `inherit`
+21. `mcp`
+22. `packs`
 
 ### `before_provider_request`
 
@@ -99,16 +100,17 @@ The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `pr
 4. `frame`
 5. `memory`
 6. `evolve`
-7. `hooks`
-8. `permissions`
-9. `askUser`
-10. `monitor`
-11. `ttsr` (off by default)
-12. `watchdog`
-13. `lsp`
-14. `goal`
-15. `checkpoint`
-16. `warming`
+7. `headless`
+8. `hooks`
+9. `permissions`
+10. `askUser`
+11. `monitor`
+12. `ttsr` (off by default)
+13. `watchdog`
+14. `lsp`
+15. `goal`
+16. `checkpoint`
+17. `warming`
 
 ### `message_end`
 
@@ -174,25 +176,26 @@ The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `pr
 4. `snapshot`
 5. `preload`
 6. `plan`
-7. `hooks`
-8. `permissions`
-9. `admission`
-10. `forgetting`
-11. `compaction` (off by default)
-12. `lsp`
-13. `goal`
-14. `board`
-15. `checkpoint`
-16. `warmup`
-17. `swarm`
-18. `inherit`
-19. `mcp`
-20. `confine` (off by default)
-21. `sandbox` (off by default)
-22. `packs`
-23. `googleLogin`
-24. `featureOffers`
-25. `recovery`
+7. `headless`
+8. `hooks`
+9. `permissions`
+10. `admission`
+11. `forgetting`
+12. `compaction` (off by default)
+13. `lsp`
+14. `goal`
+15. `board`
+16. `checkpoint`
+17. `warmup`
+18. `swarm`
+19. `inherit`
+20. `mcp`
+21. `confine` (off by default)
+22. `sandbox` (off by default)
+23. `packs`
+24. `googleLogin`
+25. `featureOffers`
+26. `recovery`
 
 ### `session_tree`
 
@@ -250,8 +253,9 @@ The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `pr
 
 ### `turn_end`
 
-1. `checkpoint`
-2. `notify`
+1. `headless`
+2. `checkpoint`
+3. `notify`
 
 ### `turn_start`
 
@@ -328,6 +332,16 @@ The features, in that order: `interjection`, `preflight`, `frame`, `memory`, `pr
 | `/doctor` | `kernel` |
 | `/import-chat` | `kernel` |
 
+## Shortcuts and flags
+
+| name | registered by |
+|---|---|
+| `--permission-mode` | `headless` |
+| `--max-turns` | `headless` |
+| `--max-budget-usd` | `headless` |
+| `--output-schema` | `headless` |
+| `--output` | `headless` |
+
 ## Renderers
 
 | name | registered by |
@@ -359,7 +373,7 @@ is marked: two features that set it in the same turn decide between them by the 
 | `floorExit` | `extension/features/confine.ts` | `extension/features/background.ts`, `extension/features/confine.ts`, `extension/features/permissions.ts` |
 | `frameState` | `extension/features/frame.ts` | `extension/features/frame.ts`, `extension/features/interjection.ts`, `extension/runtime.ts` |
 | `goalActive` | `extension/features/goal.ts` | `extension/features/board.ts`, `extension/features/completion.ts`, `extension/features/continuation.ts` |
-| `harnessAbort` (set in more than one file) | `extension/features/ttsr.ts`, `extension/features/watchdog.ts` | `extension/features/completion.ts`, `extension/features/continuation.ts`, `extension/features/evolve.ts`, `extension/features/goal.ts`, `extension/features/interrupted.ts` |
+| `harnessAbort` (set in more than one file) | `extension/features/headless.ts`, `extension/features/ttsr.ts`, `extension/features/watchdog.ts` | `extension/features/completion.ts`, `extension/features/continuation.ts`, `extension/features/evolve.ts`, `extension/features/goal.ts`, `extension/features/interrupted.ts` |
 | `hookRuns` | `extension/features/hooks.ts` | `extension/features/commands.ts` |
 | `knownLessons` | `extension/features/memory.ts` | `extension/features/hive.ts`, `extension/features/swarm.ts` |
 | `lastAssistantText` | `extension/kyrn-judge.ts` | `extension/features/admission.ts`, `extension/features/interjection.ts`, `extension/features/lsp.ts`, `extension/features/memory.ts`, `extension/features/notify.ts`, `extension/features/warming.ts` |
@@ -373,6 +387,7 @@ is marked: two features that set it in the same turn decide between them by the 
 | `onProgress` | `extension/features/preflight.ts` | `extension/runtime.ts` |
 | `onTurnBegin` | `extension/features/frame.ts` | `extension/runtime.ts` |
 | `permissionMode` | `extension/features/permissions.ts` | `extension/features/background.ts`, `extension/features/confine.ts`, `extension/features/evolve.ts`, `extension/features/guard.ts`, `extension/features/hooks.ts`, `extension/features/swarm.ts` |
+| `permissionModeOverride` | `extension/features/headless.ts` | `extension/features/permissions.ts` |
 | `permissionsWaiting` | `extension/features/permissions.ts` | `extension/features/continuation.ts`, `extension/features/interjection.ts` |
 | `planMode` | `extension/features/plan.ts` | `extension/features/completion.ts`, `extension/features/continuation.ts`, `extension/features/frame.ts`, `extension/features/plan.ts` |
 | `questionsOpen` | `extension/features/ask-user.ts` | `extension/features/continuation.ts`, `extension/features/interjection.ts` |

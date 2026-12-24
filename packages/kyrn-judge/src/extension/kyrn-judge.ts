@@ -46,6 +46,7 @@ import { registerFreeJevNotice } from "./features/free-jev.ts";
 import { registerGoal } from "./features/goal.ts";
 import { registerGoogleLogin } from "./features/google-login.ts";
 import { registerGuard } from "./features/guard.ts";
+import { type HeadlessDeps, registerHeadless } from "./features/headless.ts";
 import { registerHive } from "./features/hive.ts";
 import { registerHooks } from "./features/hooks.ts";
 import { registerImport } from "./features/import.ts";
@@ -119,6 +120,8 @@ export interface KyrnJudgeExtensionOptions {
 	sandbox?: SandboxDeps;
 	/** For tests of the write floor: the platform, how the floor is tried, the home and temporary folders. */
 	confine?: ConfineDeps;
+	/** For tests of the headless flags: where output and errors go, and how the exit code is set. */
+	headless?: HeadlessDeps;
 	/**
 	 * Told which part of mu registers next, before it does: a feature's name from the table below, or `kernel` for what
 	 * mu registers around them. For the generated hook table (`test/golden/hooks.test.ts`, `docs/reference/hooks.md`).
@@ -136,6 +139,7 @@ export type FeatureName =
 	| "catalog"
 	| "guard"
 	| "constraints"
+	| "headless"
 	| "hooks"
 	| "permissions"
 	| "goal"
@@ -234,6 +238,7 @@ function registerKyrn(pi: ExtensionAPI, options: KyrnJudgeExtensionOptions): voi
 	if (loaded.disabled) {
 		// Asking the user needs no judge, so the permission mode the user chose holds with judging off too. In judge
 		// mode, with no judge to ask, what the judge would have decided goes to the user. Nor do the user's hooks.
+		if (!options.only || options.only.includes("headless")) registerHeadless(runtime, options.headless);
 		if (!options.only || options.only.includes("hooks")) registerHooks(runtime, roots);
 		if (!options.only || options.only.includes("permissions")) registerPermissions(runtime, roots);
 		registerCommands(runtime, roots);
@@ -292,6 +297,9 @@ function registerKyrn(pi: ExtensionAPI, options: KyrnJudgeExtensionOptions): voi
 		["constraints", registerConstraints],
 		// After the constraint gate and before the permission gate: plan mode refuses a call nobody is asked about.
 		["plan", registerPlan],
+		// Before hooks and permissions: --permission-mode sets the session's initial mode before permissions reads it,
+		// and a bad flag or a reached limit stops a prompt before hooks or any model call run.
+		["headless", (shared) => registerHeadless(shared, options.headless)],
 		// Before the permission gate: a PreToolUse hook runs non-final, so it may rewrite the call, and the gate then
 		// judges what will run. A call a hook blocks never reaches the gate.
 		["hooks", (shared) => registerHooks(shared, roots)],
