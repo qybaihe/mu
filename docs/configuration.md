@@ -70,6 +70,28 @@ Every decision point, with what it decides: [reference/decision-points.md](refer
 
 Calls that run without asking in `judge-auto` never count as your answers for `/evolve`. Subagents inherit the mode through `MU_PERMISSIONS`.
 
+## Headless and CI flags
+
+For one-shot runs (`mu -p`, `--mode json`) and interactive sessions, mu adds these flags (listed under `Extension CLI Flags` in `mu --help`):
+
+| Flag | Effect |
+| --- | --- |
+| `--permission-mode <full\|judge\|judge-auto\|ask>` | Sets the session's initial permission mode, ahead of `MU_PERMISSIONS`, your saved `/permissions` default and `features.permissions.mode`. Accepts the same aliases as `/permissions`. |
+| `--max-turns <n>` | Caps agent turns across the session (`n` must be a positive integer). Before the last allowed turn, mu steers a one-line warning to the model. If the model still calls tools after turn `n`, mu aborts the run, prints a line to stderr and exits with code `2`. A run that finishes within `n` turns exits `0`. |
+| `--max-budget-usd <x>` | Caps session spend in USD (`x` must be a positive number), summed from each assistant turn's `usage.cost.total` plus subagent and watchdog-cut spend (`kyrn.usage`). At 80% of the cap, mu steers a warning to the model. Once spend reaches `x`, mu aborts the run, prints a line to stderr and exits with code `2`. |
+| `--output-schema <file>` | Reads a JSON Schema file and registers a terminating `structured_output` tool whose parameters come from the schema. When the model calls it, mu validates the arguments and writes the JSON to `--output <file>`, or to stdout when `--output` is omitted. |
+| `--output <file>` | Where `--output-schema` writes its JSON result (parent folders are created as needed). Requires `--output-schema`. |
+
+An invalid flag value, a missing or unreadable schema file, or an unsupported schema keyword prints an error to stderr and exits with code `1` before any model request is sent.
+
+`--output-schema` supports an object root (`"type": "object"`) with `properties`, `required`, `additionalProperties` (boolean or schema), `items`, the primitive types (`string`, `number`, `integer`, `boolean`, `null`), `array`, nested `object`s, `enum` and `const` (primitive values), type arrays such as `["string", "null"]`, and basic bounds (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`). Keywords outside that subset (`$ref`, `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `patternProperties`, `format` and others) fail loudly before the run starts.
+
+```sh
+mu -p --permission-mode judge-auto --max-turns 20 --max-budget-usd 1.00 \
+  --output-schema verdict.schema.json --output verdict.json \
+  "Review the staged diff and report whether it is safe to merge."
+```
+
 ## Environment variables
 
 Judges and modes:
