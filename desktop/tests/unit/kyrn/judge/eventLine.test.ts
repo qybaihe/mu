@@ -699,12 +699,10 @@ describe('Permission lines', () => {
       'The judge let it run without asking you: npm test',
     ]);
     // Judge + auto-allow let through a call the judge was unsure of.
-    expect(both('permissions.approved', { tool: 'bash', kind: 'shell', summary: 'npm install x', by: 'unsure' })).toEqual(
-      [
-        ["The judge wasn't sure, and Judge + auto-allow let it run without asking you: npm install x"],
-        ['判定器拿不准，判定放行模式下没有问你直接运行了：npm install x'],
-      ]
-    );
+    expect(both('permissions.approved', { tool: 'bash', kind: 'shell', summary: 'npm test', by: 'unsure' })).toEqual([
+      ["The judge wasn't sure, and Judge + auto-allow let it run without asking you: npm test"],
+      ['判定器拿不准，判定放行模式下没有问你直接运行了：npm test'],
+    ]);
     expect(say(en, 'permissions.approved', { summary: 'npm test', by: 'grant', toolCallId: 'call-1' })).toEqual([
       'Ran without asking, as allowed for this conversation: npm test',
     ]);
