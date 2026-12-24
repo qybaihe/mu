@@ -76,14 +76,14 @@ function reportedModel(view: NativeView, settings?: SessionSettings): ModelInFor
 export type PermissionModeOption = { id: string; label: string; description: string };
 
 /** mu's permission modes, in its order: what a conversation offers before mu has said anything. */
-export const PERMISSION_MODES = ['full', 'judge', 'ask'] as const;
+export const PERMISSION_MODES = ['full', 'judge', 'judge-auto', 'ask'] as const;
 
 /** The mode a conversation is in and the modes it offers, from mu's latest `permissions.mode` frame. */
 export type PermissionState = { mode?: string; modes: PermissionModeOption[] };
 
 /**
  * The permission mode in force: mu's latest `permissions.mode` frame while a host runs, else the one the session file
- * (or the mode the conversation was made with) says; the modes offered are the frame's, else mu's three.
+ * (or the mode the conversation was made with) says; the modes offered are the frame's, else mu's four.
  */
 export function permissionState(view: NativeView, settings?: SessionSettings): PermissionState {
   for (let index = view.host.activity.length - 1; index >= 0; index--) {

@@ -18,7 +18,7 @@ export type SessionSettings = {
   /** `provider/id`. */
   model?: string;
   thinkingLevel?: string;
-  /** `full`, `judge` or `ask`. */
+  /** `full`, `judge`, `judge-auto` or `ask`. */
   permissions?: string;
   /** Whether the plain-language board is on for this project (`mu/board.json`). */
   board?: boolean;
@@ -27,7 +27,7 @@ export type SessionSettings = {
 /** The custom entry mu keeps a conversation's permission mode in (PERMISSIONS_ENTRY in the harness). */
 export const PERMISSIONS_ENTRY = 'mu.permissions';
 
-/** Permission modes are words (`full`, `judge`, `ask`). */
+/** Permission modes are words (`full`, `judge`, `judge-auto`, `ask`). */
 const MODE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const modelOf = (provider: unknown, id: unknown): string | undefined => {

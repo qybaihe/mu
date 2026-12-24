@@ -331,6 +331,10 @@
         "title": "Mode juge",
         "description": "Lire et modifier dans le projet se fait directement ; le juge approuve pour vous les commandes, les changements hors du projet et les actions vers l’extérieur, et ne vous demande que s’il a un doute."
       },
+      "judge-auto": {
+        "title": "Juge + auto-autorisation",
+        "description": "Comme le mode juge, mais une étape dont le juge n’est pas sûr ou à laquelle il ne répond pas à temps s’exécute sans demander. Les étapes qu’il juge excessives ou sans rapport, les commandes risquées et les réglages de mu demandent toujours."
+      },
       "ask": {
         "title": "Autorisations minimales",
         "description": "Seule la lecture se fait directement ; chaque modification, commande ou action vers l’extérieur vous est d’abord demandée."
@@ -979,7 +983,7 @@
     "lessons": "Les leçons de ce projet : /lessons liste id · type · rappelée/suivie · leçon, /lessons all ajoute celles valables partout et celles retirées",
     "forget": "Retirer une leçon pour qu’elle ne soit plus rappelée : /forget <début de l’id> (les id sont dans /lessons)",
     "capabilities": "Les capacités installées et celles ouvertes : /capabilities, /capabilities open <id>",
-    "permissions": "Ce que mu peut faire sans demander : /permissions full (Accès complet) | judge (Mode juge) | ask (Autorisations minimales), ou un sélecteur sans argument. /permissions reset oublie ce que vous avez autorisé dans cette conversation",
+    "permissions": "Ce que mu peut faire sans demander : /permissions full (Accès complet) | judge (Mode juge) | judge-auto (Juge + auto-autorisation) | ask (Autorisations minimales), ou un sélecteur sans argument. /permissions reset oublie ce que vous avez autorisé dans cette conversation",
     "lsp": "Serveurs de langage : lesquels sont installés, lesquels tournent, et la dernière erreur",
     "goal": "Mode objectif : l’agent continue jusqu’à ce qu’une condition soit remplie. /goal <condition>, /goal (afficher, ou en demander un), /goal clear",
     "board": "Le tableau en clair : /board (l’afficher), /board on, /board off (pour ce projet), /board model (qui le rédige)",

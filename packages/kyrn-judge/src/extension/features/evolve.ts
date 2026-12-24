@@ -17,7 +17,7 @@ import {
 	type RunCounts,
 } from "../../evolve/store.ts";
 import { say } from "../../language.ts";
-import { MODE_TEXT } from "../../permissions/modes.ts";
+import { MODE_TEXT, type PermissionMode } from "../../permissions/modes.ts";
 import { failOpen, type KyrnRuntime, textOf } from "../runtime.ts";
 import { isShellTool } from "../shell-tools.ts";
 import type { HarnessRoots } from "./inherit.ts";
@@ -82,7 +82,8 @@ const duration = (ms: number): string =>
  *   `/evolve accept` lowers the line to there for this project. Marking an approval wrong (`/ledger wrong`) undoes it.
  * - **Commands allowed in a project.** When the user's latest answers about a command were all "allow for this
  *   session", `/evolve` says so, and `/evolve accept <command>` keeps it allowed in the project, in the permission mode
- *   it was accepted in. It covers what a grant for the session covers: not a call a rule flags, nor one that touches
+ *   it was accepted in (one accepted in Judge mode also holds in Judge + auto-allow, which asks less; never the other
+ *   way round). It covers what a grant for the session covers: not a call a rule flags, nor one that touches
  *   mu's settings. `/evolve undo <id>` takes it back.
  * - **Programs missing on this machine.** A command that fails with "command not found" and works with one word
  *   changed names the stand-in; the opening snapshot tells later sessions, until the program is on the PATH.
@@ -155,10 +156,17 @@ export function registerEvolve(runtime: KyrnRuntime, roots?: HarnessRoots): void
 		return known;
 	};
 	const least = Math.max(1, Math.floor(Number(options.minGrants) || 0));
+	// Judge-auto runs everything Judge mode runs without asking, so a grant accepted in Judge mode holds there too;
+	// one accepted in judge-auto never loosens Judge mode.
+	const granted = (cwd: string, key: string, mode: PermissionMode): boolean =>
+		grantsOf(cwd).has(`${mode} ${key}`) || (mode === "judge-auto" && grantsOf(cwd).has(`judge ${key}`));
 	/** What could be granted for good in the permission mode this session is in. None with the permission gate off. */
 	const grantable = (cwd: string) => {
 		const mode = runtime.permissionMode?.();
-		return mode ? grantSuggestions(store.rows(), cwd, mode, least) : [];
+		// Judge-auto also honors grants accepted in Judge mode, so a command already covered there is not suggested again.
+		return mode
+			? grantSuggestions(store.rows(), cwd, mode, least).filter((grant) => !granted(cwd, grant.key, mode))
+			: [];
 	};
 	/** Says each suggestion of the project that has not been said yet, and keeps that it was. */
 	const announce = (ctx: ExtensionContext): void => {
@@ -260,7 +268,7 @@ export function registerEvolve(runtime: KyrnRuntime, roots?: HarnessRoots): void
 		grantAnswered: (answer) => {
 			if (learns(runtime.ctx)) store.append({ type: "grant", at: now(), ...answer });
 		},
-		granted: (cwd, key, mode) => grantsOf(cwd).has(`${mode} ${key}`),
+		granted,
 		opened: (cwd, paths) => {
 			if (paths.length > 0 && learns(runtime.ctx)) store.append({ type: "opening", cwd, at: now(), paths });
 		},

@@ -1,12 +1,15 @@
 # Permission modes
 
-How much mu may do without asking. There are three modes, and you can switch between them at any time with `/permissions`.
+How much mu may do without asking. There are four modes, and you can switch between them at any time with `/permissions`.
 
 | mode | id | what runs without asking | what asks |
 | --- | --- | --- | --- |
 | 完全访问 / Full access | `full` | everything | nothing |
 | 判定模式 / Judge mode | `judge` | reading; editing files inside the project; whatever the judge is sure the task needs | whatever the judge is not sure of, thinks goes beyond the request, or thinks is unrelated |
+| 判定放行 / Judge + auto-allow | `judge-auto` | as `judge`, plus whatever the judge is unsure of, can't read in full or doesn't answer in time (`by: "unsure"`) | whatever the judge thinks goes beyond the request or is unrelated; flagged commands; protected paths; credentials leaving the machine; sandbox exits; every step when no judge is usable |
 | 最小权限 / Minimal permissions | `ask` | reading only | every edit, command, outside action and sub-agent |
+
+Aliases for `judge-auto`: `judge-allow`, `auto-allow`, `判定放行`. (`auto` stays an alias for `judge`.)
 
 Some things hold in every mode:
 
@@ -35,6 +38,18 @@ Judge mode puts one choice question, `tool.approval`, to the judge model: what i
   Before 2026-09-25 (macOS QA), a judge that never answered was reported as the judge being unsure of the step.
 
 The judge's verdict counts even when the decision's own mode is `shadow`, because choosing Judge mode is the opt-in.
+
+### Judge + auto-allow (`judge-auto`)
+
+`judge-auto` asks the judge the same questions as `judge`, and differs only in what happens without a sure yes:
+
+- `approve` runs as `by: "judge"`.
+- `unsure` (below the approval line, or `unclear`), `judgedown` (a timeout or transient judge failure) and `long` (a call over `APPROVAL_CALL_CHARS`, or cut by a bounded judge window) run without asking, recorded as `permissions.approved` with `by: "unsure"`. No `kyrn.outcome` is written, so `/evolve` never counts them as your answers.
+- `beyond` and `unrelated` still ask, and are refused where nobody can be asked.
+- `nojudge` (no usable key or credit, only untrusted judges, or judging switched off with `MU_JUDGE=off` or `modes`) still asks or refuses, and mu says once per session that Judge + auto-allow needs a working judge. A missing judge never turns the mode into Full access.
+- Flagged commands still need a sure yes from `tool.risk`. Protected paths and calls that carry a credential away still ask every time.
+- A command asking out of the write sandbox (`outside: true` with `features.confine`) still asks when the judge is unsure, as in every mode.
+- A standing grant accepted in Judge mode (`/evolve accept`) holds in `judge-auto` too; one accepted in `judge-auto` does not loosen Judge mode.
 
 Commands that the risk rules flag work differently: a recursive `rm` (`rm -f file` alone is not flagged), force push, `sudo`, running a downloaded script (piped into a shell or an interpreter, or saved and then run; `curl … | python3 -c '…'` reads the download as data and is not flagged) and the rest of the guard's rules. In Judge mode they use the guard's `tool.risk` question and run only when the judge is sure you asked for them. In minimal mode the flag is shown in the question. A flagged command can only be allowed once, never for the whole conversation.
 
@@ -105,8 +120,8 @@ When a conversation starts:
 
 **`permissions.json` is a contract with the desktop app.** The app's settings page writes it (2026-09-22, KYRN-desktop `4e26995`), and `PermissionDefaults` reads it back:
 
-- The format is `{"version": 1, "mode": "full" | "judge" | "ask"}`, mode 600.
-- mu reads only these three ids. Aliases such as `yolo` are for typing, not for the file.
+- The format is `{"version": 1, "mode": "full" | "judge" | "judge-auto" | "ask"}`, mode 600.
+- mu reads only these four ids. Aliases such as `yolo` are for typing, not for the file.
 - Any other version, a missing file or a broken file counts as "not set".
 - mu writes the file only when the person switches with `/permissions <mode>` (never with `--here`), and it writes the whole file.
 
@@ -114,9 +129,9 @@ Tell the desktop session before changing the version, the location or the accept
 
 ## Commands
 
-- `/permissions`: a picker of the three modes with descriptions. Without a UI, it prints the current mode.
-- `/permissions full | judge | ask`: switch. `yolo`, `auto`, `minimal`, `read-only`, `完全访问`, `审批`, `判定模式` and `最小权限` also work.
-- `/permissions full | judge | ask --here`: switch this conversation only (above).
+- `/permissions`: a picker of the four modes with descriptions. Without a UI, it prints the current mode.
+- `/permissions full | judge | judge-auto | ask`: switch. `yolo`, `auto`, `judge-allow`, `auto-allow`, `minimal`, `read-only`, `完全访问`, `审批`, `判定模式`, `判定放行` and `最小权限` also work.
+- `/permissions full | judge | judge-auto | ask --here`: switch this conversation only (above).
 - `/permissions reset`: forget what was allowed for this conversation. A command accepted for the project with `/evolve accept <command>` stays: `/evolve undo <id>` takes that back ([self-evolution](self-evolution.md), section 6).
 - `/approve`: answer the permission questions nobody answered in time (above).
 
@@ -127,7 +142,7 @@ Tell the desktop session before changing the version, the location or the accept
 | `permissions.mode` | `{ mode, label, conversationSwitch: true, modes: [{ id, label, description }] }` | at session start and on every switch. `conversationSwitch` says `--here` is understood; an older harness would read `judge --here` as an unknown word |
 | `permissions.request` | `{ id, toolCallId, mode, tool, kind, summary, reason, flag?, grant?: { key, label }, answers: string[] }` | right before the picker opens |
 | `permissions.resolved` | `{ id, toolCallId, answer: "once" \| "session" \| "deny" \| "pending" }` | once the picker is answered, or its wait is over (`pending`: nobody answered, the call did not run and waits for `/approve`) |
-| `permissions.approved` | `{ toolCallId, tool, kind, summary, by: "judge" \| "grant" \| "project" \| "user" }` | a call that needed permission ran without asking you now (`grant`: allowed for this conversation; `project`: a command you accepted for this project with `/evolve accept`; `user`: you allowed this same call with `/approve`) |
+| `permissions.approved` | `{ toolCallId, tool, kind, summary, by: "judge" \| "unsure" \| "grant" \| "project" \| "user" }` | a call that needed permission ran without asking you now (`judge`: a sure yes; `unsure`: Judge + auto-allow let an unsure, unanswered or unread call run; `grant`: allowed for this conversation; `project`: a command you accepted for this project with `/evolve accept`; `user`: you allowed this same call with `/approve`) |
 
 - `toolCallId` is the id of the tool call the event is about: the same id as in pi's tool events and in that call's tool result. A client marks that call's own row with it, also when the judge or a conversation grant let the call run. What the model is told about a refused call stays in English in the tool result.
 - `kind` is one of `edit`, `shell`, `run`, `outside`, `delegate` or `other`.

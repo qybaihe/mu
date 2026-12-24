@@ -39,6 +39,8 @@ describe("mu adapting to its user", () => {
 		/** How long a permission question waits, in ms. */
 		waitMs?: number;
 		bash?: AgentTool;
+		/** Commands the judge calls beyond the request, which ask in judge mode and judge-auto alike. */
+		beyond?: readonly string[];
 	}) {
 		const agentDir = mkdtempSync(join(tmpdir(), "mu-evolve-agent-"));
 		folders.push(agentDir);
@@ -56,6 +58,8 @@ describe("mu adapting to its user", () => {
 		const provider = new MockJudgeProvider((request: JudgeRequest): Record<string, Answer> => {
 			if (!("verdict" in request.questions)) return {};
 			const command = String((request.state as { tool_call?: string }).tool_call).replace(/^bash: /, "");
+			if (setup.beyond?.includes(command))
+				return { verdict: { type: "choice", choice: "beyond", probabilities: { beyond: 0.95 } } };
 			return { verdict: { type: "choice", choice: "needed", probabilities: { needed: SURENESS[command] ?? 0.99 } } };
 		});
 		const events: KyrnPresentationEvent[] = [];
@@ -442,6 +446,80 @@ describe("mu adapting to its user", () => {
 		await session.harness.session.prompt("/evolve accept npm test");
 		await session.harness.session.prompt("/waiting");
 		expect(session.notes.at(-1)).toBe("Nothing waits for you.");
+	});
+
+	// https://github.com/qybaihe/mu/discussions/277
+	it("in Judge + auto-allow: calls let through without asking teach no approval line, and grants carry from Judge mode only one way", async () => {
+		const session = await start({ only: ["preflight", "frame", "permissions", "evolve"], mode: "judge-auto" });
+		const approved = () =>
+			session.events
+				.filter((event) => event.kind === "permissions.approved")
+				.map((event) => (event.payload as { by?: string }).by);
+
+		// An unsure call (0.78) and a sure one (0.99) both run without asking: neither is an answer of the user's.
+		await session.run("Regenerate the fixtures.", ["node scripts/a.js", "node scripts/b.js", "npm test"]);
+		expect(session.asked).toEqual([]);
+		expect(approved()).toEqual(["unsure", "unsure", "judge"]);
+		expect(session.rows().filter((row) => row.type === "approval" || row.type === "grant")).toEqual([]);
+		expect(session.rows().filter((row) => row.type === "run")).toEqual([
+			expect.objectContaining({ permissions: 0, permissionsSame: 0 }),
+		]);
+		await session.harness.session.prompt("/evolve");
+		expect(session.notes.at(-1)).toContain("No lower line to suggest yet: 0 answered here so far");
+
+		// A grant accepted in Judge mode holds in Judge + auto-allow too, and is not suggested again there.
+		await session.harness.session.prompt("/permissions judge --here");
+		for (let round = 0; round < 3; round++) {
+			session.picks.push(1);
+			await session.run("Run the script.", ["node scripts/a.js"]);
+			await session.harness.session.prompt("/permissions reset");
+		}
+		await session.harness.session.prompt("/evolve accept node");
+		expect(
+			session
+				.rows()
+				.filter((row) => row.type === "adaptation")
+				.at(-1),
+		).toMatchObject({
+			kind: "grant",
+			key: "shell:node",
+			mode: "judge",
+			status: "active",
+		});
+		await session.harness.session.prompt("/permissions judge-auto --here");
+		await session.run("Run it again.", ["node scripts/a.js"]);
+		expect(approved().at(-1)).toBe("project");
+		await session.harness.session.prompt("/evolve");
+		expect(session.notes.at(-1)).not.toContain("/evolve accept node");
+
+		// A grant accepted in Judge + auto-allow holds there, and never loosens Judge mode.
+		const other = await start({
+			only: ["preflight", "frame", "permissions", "evolve"],
+			mode: "judge-auto",
+			beyond: ["npm publish"],
+		});
+		for (let round = 0; round < 3; round++) {
+			other.picks.push(1);
+			await other.run("Publish it.", ["npm publish"]);
+			await other.harness.session.prompt("/permissions reset");
+		}
+		await other.harness.session.prompt("/evolve accept npm publish");
+		expect(
+			other
+				.rows()
+				.filter((row) => row.type === "adaptation")
+				.at(-1),
+		).toMatchObject({
+			kind: "grant",
+			key: "shell:npm publish",
+			mode: "judge-auto",
+			status: "active",
+		});
+		await other.harness.session.prompt("/permissions judge --here");
+		other.picks.push(-1);
+		await other.run("Publish it.", ["npm publish"]);
+		expect(other.asked).toHaveLength(4);
+		expect(other.ran.filter((command) => command === "npm publish")).toHaveLength(3);
 	});
 
 	it("observes nothing when it is switched off", async () => {

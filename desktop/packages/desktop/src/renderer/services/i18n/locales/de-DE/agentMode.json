@@ -16,6 +16,7 @@
   "build": "Build-Modus",
   "full": "Vollzugriff",
   "judge": "Judge-Modus",
+  "judge-auto": "Judge + Auto-Erlauben",
   "ask": "Minimale Berechtigungen",
   "permission": "Berechtigung",
   "switchMode": "Modus wechseln",
@@ -25,6 +26,7 @@
   "descriptions": {
     "full": "Führt alles aus, ohne zu fragen. Was du ausdrücklich verboten hast, wird trotzdem gestoppt.",
     "judge": "Lesen und Bearbeiten im Projekt laufen direkt; Befehle, Änderungen außerhalb des Projekts und Aktionen nach außen genehmigt der Judge für dich und fragt dich nur, wenn er unsicher ist.",
+    "judge-auto": "Wie der Judge-Modus, aber Schritte, bei denen der Judge unsicher ist oder nicht rechtzeitig antwortet, laufen ohne Nachfrage. Schritte, die er als darüber hinausgehend oder ohne Bezug zur Anfrage einstuft, riskante Befehle und mus eigene Einstellungen fragen weiterhin.",
     "ask": "Nur Lesen läuft direkt; jede Bearbeitung, jeder Befehl und jede Aktion nach außen fragt dich zuerst."
   }
 }

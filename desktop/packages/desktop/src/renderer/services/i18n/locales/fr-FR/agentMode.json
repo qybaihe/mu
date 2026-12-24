@@ -16,6 +16,7 @@
   "build": "Mode Construction",
   "full": "Accès complet",
   "judge": "Mode juge",
+  "judge-auto": "Juge + auto-autorisation",
   "ask": "Autorisations minimales",
   "permission": "Autorisations",
   "switchMode": "Changer de mode",
@@ -25,6 +26,7 @@
   "descriptions": {
     "full": "Exécute tout sans demander. Ce que vous avez interdit reste bloqué.",
     "judge": "La lecture et les modifications dans le projet se font directement ; le juge approuve pour vous les commandes, les changements hors du projet et les actions extérieures, et ne vous demande que s’il n’est pas sûr.",
+    "judge-auto": "Comme le mode juge, mais une étape dont le juge n’est pas sûr ou à laquelle il ne répond pas à temps s’exécute sans demander. Les étapes qu’il juge excessives ou sans rapport, les commandes risquées et les réglages de mu demandent toujours.",
     "ask": "Seule la lecture se fait directement ; chaque modification, commande ou action extérieure vous est d’abord soumise."
   }
 }

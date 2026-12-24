@@ -331,6 +331,10 @@
         "title": "판정 모드",
         "description": "프로젝트 안의 읽기와 편집은 바로 진행합니다. 명령, 프로젝트 밖의 변경, 외부 작업은 판정기가 대신 승인하고, 확신이 없을 때만 묻습니다."
       },
+      "judge-auto": {
+        "title": "판정 + 자동 허용",
+        "description": "판정 모드와 같지만, 판정기가 확신하지 못하거나 제때 답하지 못한 단계는 묻지 않고 실행합니다. 요청을 벗어나거나 무관하다고 판정한 단계, 위험한 명령, mu 자체 설정은 계속 묻습니다."
+      },
       "ask": {
         "title": "최소 권한",
         "description": "읽기만 바로 진행합니다. 모든 편집, 명령, 외부 작업은 먼저 묻습니다."
@@ -979,7 +983,7 @@
     "lessons": "이 프로젝트의 교훈: /lessons는 id · 종류 · 참조/따른 횟수 · 교훈을 나열하고, /lessons all은 모든 곳에 적용되는 교훈과 사용 중지된 교훈도 함께 보여 줍니다",
     "forget": "교훈을 사용 중지해 더 이상 참조하지 않게 합니다: /forget <id 앞부분> (id는 /lessons에서 확인)",
     "capabilities": "설치된 기능 확장과 지금 열린 것: /capabilities로 보기, /capabilities open <ID>로 열기",
-    "permissions": "mu가 묻지 않고 할 수 있는 범위: /permissions full(전체 접근) | judge(판정 모드) | ask(최소 권한), 인수 없이 입력하면 선택 창이 열립니다. /permissions reset은 이 대화에서 허용한 작업을 잊습니다",
+    "permissions": "mu가 묻지 않고 할 수 있는 범위: /permissions full(전체 접근) | judge(판정 모드) | judge-auto(판정 + 자동 허용) | ask(최소 권한), 인수 없이 입력하면 선택 창이 열립니다. /permissions reset은 이 대화에서 허용한 작업을 잊습니다",
     "lsp": "언어 서버: 설치된 것, 실행 중인 것, 마지막 오류",
     "goal": "목표 모드: 조건이 충족될 때까지 에이전트가 계속 작업합니다. /goal <조건>으로 설정, /goal로 보기(없으면 물어봄), /goal clear로 종료",
     "board": "쉬운 말 보드: /board로 보기, /board on·/board off로 이 프로젝트에서 켜기/끄기, /board model로 작성 모델 변경",

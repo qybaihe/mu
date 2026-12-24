@@ -331,6 +331,10 @@
         "title": "Modo juez",
         "description": "Leer y editar dentro del proyecto sigue adelante; el juez aprueba por ti los comandos, los cambios fuera del proyecto y las acciones hacia fuera, y solo te pregunta cuando no está seguro."
       },
+      "judge-auto": {
+        "title": "Juez + autoaprobar",
+        "description": "Como el modo juez, pero un paso del que el juez no está seguro o que no responde a tiempo se ejecuta sin preguntar. Los pasos que considera fuera de lo pedido o sin relación, los comandos arriesgados y los ajustes de mu siguen preguntando."
+      },
       "ask": {
         "title": "Permisos mínimos",
         "description": "Solo la lectura sigue adelante; cada edición, comando o acción hacia fuera te pregunta primero."
@@ -979,7 +983,7 @@
     "lessons": "Las lecciones de este proyecto: /lessons lista id · tipo · recuperada/seguida · lección, /lessons all añade las de todas partes y las retiradas",
     "forget": "Retirar una lección para que ya no se recupere: /forget <inicio del id> (los id están en /lessons)",
     "capabilities": "Qué capacidades están instaladas y cuáles abiertas: /capabilities, /capabilities open <id>",
-    "permissions": "Cuánto puede hacer mu sin preguntar: /permissions full (Acceso completo) | judge (Modo juez) | ask (Permisos mínimos), o un selector sin argumentos. /permissions reset olvida lo que permitiste en esta conversación",
+    "permissions": "Cuánto puede hacer mu sin preguntar: /permissions full (Acceso completo) | judge (Modo juez) | judge-auto (Juez + autoaprobar) | ask (Permisos mínimos), o un selector sin argumentos. /permissions reset olvida lo que permitiste en esta conversación",
     "lsp": "Servidores de lenguaje: cuáles están instalados, cuáles se están ejecutando y el último error",
     "goal": "Modo objetivo: el agente sigue trabajando hasta que se cumpla una condición. /goal <condición>, /goal (mostrarlo o pedir uno), /goal clear",
     "board": "El tablero en lenguaje claro: /board (mostrarlo), /board on, /board off (para este proyecto), /board model (quién lo escribe)",

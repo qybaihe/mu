@@ -14,11 +14,16 @@ import { isShellTool } from "../extension/shell-tools.ts";
  *   project go ahead, as the task itself; a command, a change outside the
  *   project, an action on the outside world or a sub-agent goes to the judge,
  *   and only what the judge does not approve reaches the user.
+ * - `judge-auto`: as `judge`, except that a step the judge is unsure of, or one
+ *   it could not read or answer in time, runs without asking (recorded as
+ *   `by: "unsure"`). What the judge calls beyond or unrelated, a flagged command,
+ *   mu's own settings, a credential leaving the machine, a sandbox exit and
+ *   having no usable judge still ask.
  * - `ask`: minimal permissions. Reading goes ahead; everything else asks.
  */
-export type PermissionMode = "full" | "judge" | "ask";
+export type PermissionMode = "full" | "judge" | "judge-auto" | "ask";
 
-export const PERMISSION_MODES: readonly PermissionMode[] = ["full", "judge", "ask"];
+export const PERMISSION_MODES: readonly PermissionMode[] = ["full", "judge", "judge-auto", "ask"];
 
 export const MODE_TEXT: Readonly<
 	Record<PermissionMode, { zh: string; en: string; zhDescription: string; enDescription: string }>
@@ -35,6 +40,14 @@ export const MODE_TEXT: Readonly<
 		zhDescription: "项目里的读和改直接做；命令、项目外的改动、对外操作由判定器替你审批，它拿不准的才问你。",
 		enDescription:
 			"Reads and edits inside the project go ahead. The judge decides on commands, changes outside the project and actions outside this computer, and asks you only when it's unsure.",
+	},
+	"judge-auto": {
+		zh: "判定放行",
+		en: "Judge + auto-allow",
+		zhDescription:
+			"项目里的读和改直接做；命令、项目外的改动、对外操作由判定器审批，它拿不准或暂时没回答时自动放行；它认为超出要求或无关的，以及危险命令和 mu 自己的设置，仍然会问你。",
+		enDescription:
+			"Like Judge mode, but a step the judge is unsure of or can't answer in time runs without asking. Steps it judges beyond or unrelated to your request, risky commands and mu's own settings still ask.",
 	},
 	ask: {
 		zh: "最小权限",
@@ -55,6 +68,10 @@ const ALIASES: Readonly<Record<string, PermissionMode>> = {
 	auto: "judge",
 	审批: "judge",
 	判定模式: "judge",
+	"judge-auto": "judge-auto",
+	"judge-allow": "judge-auto",
+	"auto-allow": "judge-auto",
+	判定放行: "judge-auto",
 	ask: "ask",
 	minimal: "ask",
 	"read-only": "ask",
