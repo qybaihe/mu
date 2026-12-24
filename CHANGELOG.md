@@ -4,6 +4,39 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.18] - 2026-12-24
+
+**In 0.3.18 mu adds a fourth permission mode, Judge + auto-allow (`judge-auto` / 判定放行), lifecycle hooks in `mu.json` that run Claude Code and Gemini CLI hook scripts, and headless flags for CI (`--permission-mode`, `--max-turns`, `--max-budget-usd`, `--output-schema`).** Judge + auto-allow runs a step the judge is unsure of instead of stopping to ask, while anything the judge calls beyond or unrelated to your request still asks. Hooks let your own commands watch a session, add context or block a tool call. For scripts and CI, `mu -p` can now set a permission mode, stop at a turn or spend limit and write a validated JSON result. The pi base (1.11.0 plus upstream through `24110871cb`) and the model catalog (2026-12-23) are the same as 0.3.17. The desktop app carries mu-agent 0.3.18, and its permission pickers, onboarding and Settings add Judge + auto-allow in all 13 languages.
+
+### Added
+
+- **Judge + auto-allow (`judge-auto`, 判定放行)** ([#491](https://github.com/qybaihe/mu/pull/491), [Discussion #277](https://github.com/qybaihe/mu/discussions/277)). As in Judge mode, the judge reviews commands, changes outside the project, actions outside this computer and subagents. When the judge is unsure, can't read a call in full or doesn't answer in time, the step runs without asking, and `/status` and the desktop Judge tab mark it as allowed while unsure. Steps the judge calls beyond or unrelated to your request, risky commands without a sure yes, mu's own settings, calls that would send a credential off the machine and commands asking out of the write sandbox still ask, and are refused in `mu -p` and `--mode json`. With no usable judge, mu asks or refuses and says so once, rather than allowing everything. Switch with `/permissions judge-auto` (`judge-allow`, `auto-allow` and `判定放行` also work), `MU_PERMISSIONS=judge-auto` or `features.permissions.mode`. Judge mode stays the default, and calls allowed while unsure never count as your answers for `/evolve`.
+- **Lifecycle hooks in `mu.json`** ([#492](https://github.com/qybaihe/mu/pull/492)). Configure shell commands under `features.hooks` for six events: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `Stop` and `Notification`. A hook receives the event as JSON on stdin and can block a tool call or a message (exit code `2`, or a block decision on stdout), rewrite a tool call's input (the permission gate then judges what will actually run), or add context for the model. Most hook scripts written for Claude Code or Gemini CLI work unchanged. For example, to run a script before every `bash` call:
+
+  ```json
+  {
+    "features": {
+      "hooks": {
+        "PreToolUse": [
+          { "matcher": "bash", "command": "~/.mu/hooks/no-force-push.sh", "timeoutMs": 5000 }
+        ]
+      }
+    }
+  }
+  ```
+
+  Hooks don't get your model or judge keys. A hook that fails or runs past its time limit (10,000 ms by default) warns once and lets the run continue. A trusted project can add hooks in `.mu/settings.json` or `.mu/mu.json`, and `~/.claude/settings.json` is read only when you set `"inheritClaude": true`. `/status` summarizes hook runs and `mu ledger --timeline` lists each one. [docs/configuration.md](docs/configuration.md#hooks) has the full format and examples.
+- **Headless and CI flags** ([#493](https://github.com/qybaihe/mu/pull/493)). `--permission-mode <full|judge|judge-auto|ask>` sets the mode for one run, ahead of `MU_PERMISSIONS` and your saved default. `--max-turns <n>` and `--max-budget-usd <x>` warn the model before the limit (before the last turn, and at 80% of the budget) and stop the run with exit code `2` if it goes over. `--output-schema <file>` gives the model a final `structured_output` tool built from your JSON Schema and writes the validated JSON to `--output <file>` or stdout. A bad flag value or a schema with keywords outside the supported subset, such as `$ref` or `anyOf`, exits with code `1` before any model request is sent:
+
+  ```sh
+  mu -p --permission-mode judge-auto --max-turns 20 --max-budget-usd 1.00 --output-schema verdict.schema.json --output verdict.json "Review the staged diff and report whether it is safe to merge."
+  ```
+
+### Changed
+
+- **Desktop app.** The composer's permission pill, onboarding, the new-conversation picker and Settings → Permissions add Judge + auto-allow, and the Judge tab says when a call ran while the judge was unsure, in all 13 languages. Saving settings in the app keeps any hooks you wrote in `mu.json`.
+- **Session records.** `mu.permissions` moves to v2 and `kyrn.outcome` to v5 for the new mode, and hook runs are recorded as `kyrn.hook` v1. mu's decision points are unchanged from 0.3.17.
+
 ## [0.3.17] - 2026-12-23
 
 **In 0.3.17 mu moves up to pi 1.11.0: the model list adds Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium, Radius recommends a default model for your account and shows whether credits come from your plan or pay-as-you-go, and the chat makes clear when earlier messages were compacted.** Thinking level selectors no longer show token budgets most models don't use, and codemode tells models up front that scripts have no Node or browser APIs. mu is built on pi 1.11.0 plus upstream changes after it through `24110871cb`. The desktop app's own code is unchanged from 0.3.16. The desktop app carries mu-agent 0.3.17.
