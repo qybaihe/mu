@@ -307,6 +307,16 @@
     "full_agent": "mu-agent 的完整更新紀錄（英文）",
     "entries": [
       {
+        "version": "v0.3.18",
+        "date": "2026-12-24",
+        "agent": "mu-agent 0.3.18",
+        "items": [
+          "<b>新增第四種權限模式：判定放行（<code>judge-auto</code>，別名 <code>judge-allow</code>、<code>auto-allow</code>、<code>判定放行</code>，見 <a href=\"https://github.com/qybaihe/mu/discussions/277\">Discussion #277</a>）。</b>和判定模式一樣，指令、專案外的改動、對外操作和子 agent 仍由判定器審核；判定器拿不準、讀不完整個呼叫或一時沒有回答時，這一步直接執行，不再來問你，並在 <code>/status</code> 和桌面版判定頁標為拿不準放行（<code>by: \"unsure\"</code>），<code>/evolve</code> 不會把它算作你的回答。判定器認為超出要求或與任務無關的步驟、沒有得到肯定答覆的危險指令、mu 自己的設定（<code>~/.mu</code> 和專案的 <code>.mu/</code>）、會把憑證送出本機的呼叫以及申請離開寫入沙箱的指令，仍然先問你（在 <code>mu -p</code> 和 <code>--mode json</code> 下直接拒絕）；沒有可用的判定器時改為詢問或拒絕並提示一次，不會變成完全存取。用 <code>/permissions judge-auto</code>、<code>MU_PERMISSIONS=judge-auto</code> 或 <code>features.permissions.mode</code> 切換，判定模式仍是預設。桌面版的權限選擇器、首次引導、新增對話和設定都已加入這個模式，涵蓋全部 13 種語言。",
+          "<b><code>mu.json</code> 新增生命週期掛鉤（<code>features.hooks</code>），相容 Claude Code 和 Gemini CLI 的掛鉤腳本。</b>支援 <code>PreToolUse</code>、<code>PostToolUse</code>、<code>UserPromptSubmit</code>、<code>SessionStart</code>、<code>Stop</code> 和 <code>Notification</code> 六個事件。掛鉤從標準輸入收到事件的 JSON，可以用結束碼 <code>2</code> 或回傳 block 決定攔下工具呼叫或訊息，用 <code>updatedInput</code> 改寫工具參數（改寫後的呼叫仍由權限把關判定），也可以用 <code>additionalContext</code> 或一般標準輸出替模型補充脈絡。掛鉤程序拿不到你的模型和判定器金鑰；單一掛鉤預設時限 10,000 ms，逾時或出錯只警告一次，執行照常繼續。受信任的專案可在 <code>.mu/settings.json</code> 或 <code>.mu/mu.json</code> 裡追加掛鉤；<code>~/.claude/settings.json</code> 預設不讀取，需明確開啟 <code>inheritClaude: true</code>。每次執行記為 <code>kyrn.hook</code>，在 <code>mu ledger --timeline</code> 和 <code>/status</code> 中都能看到。",
+          "<b>新增無頭與 CI 參數：<code>--permission-mode</code>、<code>--max-turns</code>、<code>--max-budget-usd</code>、<code>--output-schema</code> 和 <code>--output</code>。</b><code>--permission-mode</code> 為本次執行指定權限模式，優先於 <code>MU_PERMISSIONS</code> 和已儲存的預設值。<code>--max-turns</code> 和 <code>--max-budget-usd</code> 會在接近上限時提醒模型（最後一輪之前、預算用到 80% 時），超出上限則中止執行並以結束碼 <code>2</code> 結束。<code>--output-schema</code> 依你的 JSON Schema 註冊收尾工具 <code>structured_output</code>，驗證通過後把 JSON 寫到 <code>--output</code> 指定的檔案或標準輸出；參數不合法，或 schema 含 <code>$ref</code>、<code>anyOf</code> 等不支援的關鍵字時，會在送出任何模型請求之前以結束碼 <code>1</code> 報錯。本版所基於的 pi（1.11.0 及截至 <code>24110871cb</code> 的上游提交）和模型目錄（2026-12-23）與 0.3.17 相同，桌面版內建 mu-agent 0.3.18。"
+        ]
+      },
+      {
         "version": "v0.3.17",
         "date": "2026-12-23",
         "agent": "mu-agent 0.3.17",

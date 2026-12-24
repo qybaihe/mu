@@ -307,6 +307,16 @@
     "full_agent": "mu-agent 전체 변경 기록(영어)",
     "entries": [
       {
+        "version": "v0.3.18",
+        "date": "2026-12-24",
+        "agent": "mu-agent 0.3.18",
+        "items": [
+          "<b>네 번째 권한 모드 '판정 자동 허용(Judge + auto-allow, <code>judge-auto</code>)'을 추가했어요(별칭 <code>judge-allow</code>, <code>auto-allow</code>, <code>判定放行</code>. <a href=\"https://github.com/qybaihe/mu/discussions/277\">Discussion #277</a>).</b> 판정 모드와 마찬가지로 명령, 프로젝트 밖 변경, 외부 작업, 하위 에이전트는 판정기가 검토해요. 판정기가 확신하지 못하거나 호출을 끝까지 읽지 못하거나 제때 답하지 못하면 묻지 않고 실행하고, <code>/status</code>와 데스크톱 앱의 판정 탭에 불확실한 상태로 허용됨(<code>by: \"unsure\"</code>)으로 기록해요(<code>/evolve</code>에서는 내 답변으로 세지 않아요). 요청을 벗어나거나 무관하다고 판정된 단계, 확실한 승인이 없는 위험 명령, mu 자체 설정(<code>~/.mu</code>, 프로젝트 <code>.mu/</code>), 자격 증명을 컴퓨터 밖으로 전송하는 호출, 쓰기 샌드박스 밖 실행은 여전히 물어보고(<code>mu -p</code>와 <code>--mode json</code>에서는 거부해요), 쓸 수 있는 판정기가 없으면 물어보거나 거부하면서 한 번 알려 줘요. 전체 접근으로 바뀌지는 않아요. <code>/permissions judge-auto</code>, <code>MU_PERMISSIONS=judge-auto</code>, <code>features.permissions.mode</code>로 바꿀 수 있고 기본값은 판정 모드 그대로예요. 데스크톱 앱의 권한 선택기, 초기 안내, 새 대화, 설정에도 13개 언어 모두에 추가됐어요.",
+          "<b><code>mu.json</code>에 선언형 수명 주기 훅(<code>features.hooks</code>)을 추가했어요. Claude Code와 Gemini CLI 훅 스크립트와 호환돼요.</b> <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>SessionStart</code>, <code>Stop</code>, <code>Notification</code> 여섯 이벤트를 지원해요. 훅은 이벤트 JSON을 표준 입력으로 받아 종료 코드 <code>2</code>나 block 응답으로 도구 호출이나 메시지를 막거나, <code>updatedInput</code>으로 도구 입력을 바꾸거나(바뀐 호출은 권한 게이트가 판정해요), <code>additionalContext</code>와 표준 출력으로 맥락을 더할 수 있어요. 훅 프로세스에는 모델과 판정기 키를 넘기지 않아요. 기본 제한 시간은 10,000ms이고 시간 초과나 오류가 나면 훅마다 한 번 경고하고 계속 진행해요. 신뢰한 프로젝트는 <code>.mu/settings.json</code>과 <code>.mu/mu.json</code>으로 훅을 더할 수 있고, <code>~/.claude/settings.json</code>은 <code>inheritClaude: true</code>를 켰을 때만 읽어요(기본 꺼짐). 실행할 때마다 <code>kyrn.hook</code>으로 기록되어 <code>mu ledger --timeline</code>과 <code>/status</code>에서 볼 수 있어요.",
+          "<b>헤드리스·CI용 플래그 <code>--permission-mode</code>, <code>--max-turns</code>, <code>--max-budget-usd</code>, <code>--output-schema</code>, <code>--output</code>을 추가했어요.</b> <code>--permission-mode</code>는 그 실행의 권한 모드를 정하며 <code>MU_PERMISSIONS</code>와 저장된 기본값보다 우선해요. <code>--max-turns</code>와 <code>--max-budget-usd</code>는 한도에 가까워지면(마지막 턴 전, 예산 80% 시점) 모델에 경고하고 넘으면 종료 코드 <code>2</code>로 중단해요. <code>--output-schema</code>는 JSON Schema로 종료 도구 <code>structured_output</code>을 등록하고 검증한 결과를 <code>--output</code> 파일이나 표준 출력에 써요. 플래그 값이 잘못됐거나 <code>$ref</code>, <code>anyOf</code>처럼 지원하지 않는 키워드가 있으면 모델 요청을 전송하기 전에 종료 코드 <code>1</code>로 실패해요. 기반이 되는 pi(1.11.0과 <code>24110871cb</code>까지의 업스트림 변경)와 모델 목록(2026-12-23 기준)은 0.3.17과 같고 데스크톱 앱은 mu-agent 0.3.18을 담고 있어요."
+        ]
+      },
+      {
         "version": "v0.3.17",
         "date": "2026-12-23",
         "agent": "mu-agent 0.3.17",

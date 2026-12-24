@@ -307,6 +307,16 @@
     "full_agent": "mu-agent の詳しい変更履歴（英語）",
     "entries": [
       {
+        "version": "v0.3.18",
+        "date": "2026-12-24",
+        "agent": "mu-agent 0.3.18",
+        "items": [
+          "<b>4 つ目の権限モード「判定放行（Judge + auto-allow、<code>judge-auto</code>）」を追加しました（別名 <code>judge-allow</code>、<code>auto-allow</code>、<code>判定放行</code>。<a href=\"https://github.com/qybaihe/mu/discussions/277\">Discussion #277</a>）。</b>判定モードと同じく、コマンド、プロジェクト外の変更、外部への操作、サブエージェントは判定器が確認します。判定器が迷ったとき、呼び出し全体を読み切れないとき、時間内に答えられないときは、確認を求めずにそのまま実行し、<code>/status</code> とデスクトップアプリの判定タブに迷ったまま許可（<code>by: \"unsure\"</code>）と記録します（<code>/evolve</code> であなたの回答としては数えません）。依頼の範囲を超える・無関係と判定された操作、確実な許可がない危険なコマンド、mu 自身の設定（<code>~/.mu</code> とプロジェクトの <code>.mu/</code>）、認証情報をマシンの外へ送る呼び出し、書き込みサンドボックスの外での実行はこれまでどおり確認し（<code>mu -p</code> と <code>--mode json</code> では拒否し）、使える判定器がないときは確認または拒否して一度だけ知らせます。フルアクセスには戻りません。<code>/permissions judge-auto</code>、<code>MU_PERMISSIONS=judge-auto</code>、<code>features.permissions.mode</code> で切り替えられ、既定は判定モードのままです。デスクトップアプリの権限ピッカー、初回案内、新しい会話、設定でも 13 言語すべてで選べます。",
+          "<b><code>mu.json</code> に宣言的なライフサイクルフック（<code>features.hooks</code>）を追加しました。Claude Code と Gemini CLI のフックスクリプトと互換です。</b><code>PreToolUse</code>、<code>PostToolUse</code>、<code>UserPromptSubmit</code>、<code>SessionStart</code>、<code>Stop</code>、<code>Notification</code> の 6 イベントに対応します。フックはイベントの JSON を標準入力で受け取り、終了コード <code>2</code> や block の返答でツール呼び出しやメッセージを止めたり、<code>updatedInput</code> でツールの入力を書き換えたり（書き換え後の呼び出しは権限ゲートが判定します）、<code>additionalContext</code> や標準出力で文脈を足したりできます。フックのプロセスにモデルや判定器のキーは渡しません。既定の制限時間は 10,000 ms で、タイムアウトや失敗時はフックごとに一度警告して処理を続けます。信頼済みのプロジェクトは <code>.mu/settings.json</code> と <code>.mu/mu.json</code> でフックを追加でき、<code>~/.claude/settings.json</code> は <code>inheritClaude: true</code> を設定したときだけ読みます（既定はオフ）。実行ごとに <code>kyrn.hook</code> として記録され、<code>mu ledger --timeline</code> と <code>/status</code> で確認できます。",
+          "<b>ヘッドレス・CI 向けに <code>--permission-mode</code>、<code>--max-turns</code>、<code>--max-budget-usd</code>、<code>--output-schema</code>、<code>--output</code> を追加しました。</b><code>--permission-mode</code> はその実行の権限モードを指定し、<code>MU_PERMISSIONS</code> や保存済みの既定より優先されます。<code>--max-turns</code> と <code>--max-budget-usd</code> は上限の手前（最後のターンの前、予算の 80% 時点）でモデルに警告し、超えると終了コード <code>2</code> で中止します。<code>--output-schema</code> は JSON Schema から終端ツール <code>structured_output</code> を登録し、検証した結果を <code>--output</code> のファイルまたは標準出力へ書き出します。フラグの値が不正な場合や、<code>$ref</code>、<code>anyOf</code> など未対応のキーワードを含む場合は、モデルへリクエストを送る前に終了コード <code>1</code> で失敗します。ベースの pi（1.11.0 と <code>24110871cb</code> までの上流変更）とモデル一覧（2026-12-23 時点）は 0.3.17 と同じで、デスクトップアプリは mu-agent 0.3.18 を内蔵しています。"
+        ]
+      },
+      {
         "version": "v0.3.17",
         "date": "2026-12-23",
         "agent": "mu-agent 0.3.17",
