@@ -24,6 +24,8 @@ without one.
 | `kyrn.hint` | message | src/extension/features/preflight.ts | - | What the preflight verdict tells the model about the message: a side question, a plan first. |
 | `kyrn.hive` | message | src/extension/features/hive.ts | - | What the hive passes to one of its bees while it works. |
 | `kyrn.hive-request` | message | src/extension/features/hive.ts | - | What a `/hive` the user typed asks for, given to the model with that turn only. |
+| `kyrn.hook` | entry | src/extension/features/hooks.ts | mu ledger: kyrn/bin/kyrn-ledger | One run of a lifecycle hook command: the event, the hook's short name (never its arguments), whether it passed, blocked, timed out or failed, and how long it took. |
+| `kyrn.hook-context` | message | src/extension/features/hooks.ts | - | Context a SessionStart hook printed, given to the model with the first message of the session. |
 | `kyrn.interrupted` | message | src/extension/features/interrupted.ts | - | The text of a reply the user stopped, which pi leaves out of the next request, for the model only. |
 | `kyrn.lessons` | message | src/extension/features/memory.ts | - | Lessons of this project that apply to the task. |
 | `kyrn.monitor` | entry | src/extension/features/monitor.ts | - | What the drift check or the loop rule said, or in shadow mode would have said: the record a shadow run is judged by. |
@@ -946,6 +948,113 @@ A message. No schema: no other program reads it.
 A message. No schema: no other program reads it.
 
 ## kyrn.hive-request v1
+
+A message. No schema: no other program reads it.
+
+## kyrn.hook v1
+
+A entry, read by another program:
+
+```json
+{
+	"type": "object",
+	"required": [
+		"event",
+		"hook",
+		"source",
+		"outcome",
+		"exitCode",
+		"durationMs"
+	],
+	"properties": {
+		"event": {
+			"anyOf": [
+				{
+					"type": "string",
+					"const": "PreToolUse"
+				},
+				{
+					"type": "string",
+					"const": "PostToolUse"
+				},
+				{
+					"type": "string",
+					"const": "UserPromptSubmit"
+				},
+				{
+					"type": "string",
+					"const": "SessionStart"
+				},
+				{
+					"type": "string",
+					"const": "Stop"
+				},
+				{
+					"type": "string",
+					"const": "Notification"
+				}
+			]
+		},
+		"hook": {
+			"type": "string"
+		},
+		"source": {
+			"anyOf": [
+				{
+					"type": "string",
+					"const": "user"
+				},
+				{
+					"type": "string",
+					"const": "project"
+				},
+				{
+					"type": "string",
+					"const": "claude"
+				}
+			]
+		},
+		"outcome": {
+			"anyOf": [
+				{
+					"type": "string",
+					"const": "ok"
+				},
+				{
+					"type": "string",
+					"const": "blocked"
+				},
+				{
+					"type": "string",
+					"const": "timeout"
+				},
+				{
+					"type": "string",
+					"const": "error"
+				}
+			]
+		},
+		"exitCode": {
+			"anyOf": [
+				{
+					"type": "number"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"durationMs": {
+			"type": "number"
+		},
+		"tool": {
+			"type": "string"
+		}
+	}
+}
+```
+
+## kyrn.hook-context v1
 
 A message. No schema: no other program reads it.
 

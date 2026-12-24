@@ -230,13 +230,15 @@ describe("what sessions of mu write", () => {
 			return { content: [{ type: "text", text: "written" }], details: {} };
 		});
 		// Judge mode as in an interactive session, every feature on: a permission switch, a change, a command the
-		// judge cannot tell about and the user allows, and a verdict the user marks wrong.
+		// judge cannot tell about and the user allows, a PostToolUse hook, and a verdict the user marks wrong.
+		const noopHook = process.platform === "win32" ? `"${process.execPath}" -e ""` : `'${process.execPath}' -e ''`;
 		const judged = await start(
 			attended({
 				memory: false,
 				permissions: { mode: "judge" },
 				checkpoint: { dir: shadow },
 				board: { defaultOn: true, model: "session" },
+				hooks: { PostToolUse: [{ matcher: "write", command: noopHook }] },
 			}),
 			[write, tool("bash"), tool("read")],
 		);
@@ -290,6 +292,7 @@ describe("what sessions of mu write", () => {
 			"kyrn.goal",
 			"kyrn.checkpoint",
 			"kyrn.board",
+			"kyrn.hook",
 			"mu.permissions",
 		])
 			expect(types, type).toContain(type);

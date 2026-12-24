@@ -328,6 +328,21 @@ const BoardSchema = Type.Object({
 	updatedAt: Type.Optional(Type.Number()),
 });
 
+/** `HookRecord` in features/hooks.ts. Never holds the hook's command line or arguments: those may carry secrets. */
+const HookSchema = Type.Object({
+	event: Type.Union(
+		["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "Stop", "Notification"].map((event) =>
+			Type.Literal(event),
+		),
+	),
+	hook: Type.String(),
+	source: Type.Union(["user", "project", "claude"].map((source) => Type.Literal(source))),
+	outcome: Type.Union(["ok", "blocked", "timeout", "error"].map((outcome) => Type.Literal(outcome))),
+	exitCode: Type.Union([Type.Number(), Type.Null()]),
+	durationMs: Type.Number(),
+	tool: Type.Optional(Type.String()),
+});
+
 const features = (name: string) => `src/extension/features/${name}.ts`;
 
 export const ENTRY_TYPES: readonly EntryType[] = [
@@ -440,6 +455,24 @@ export const ENTRY_TYPES: readonly EntryType[] = [
 		readers: [DESKTOP_REDUCER],
 		summary: "The plain-language board after an update, so a reopened session shows it again.",
 		schema: BoardSchema,
+	},
+	{
+		type: "kyrn.hook",
+		kind: "entry",
+		version: 1,
+		writers: [features("hooks")],
+		readers: [LEDGER_CLI],
+		summary:
+			"One run of a lifecycle hook command: the event, the hook's short name (never its arguments), whether it passed, blocked, timed out or failed, and how long it took.",
+		schema: HookSchema,
+	},
+	{
+		type: "kyrn.hook-context",
+		kind: "message",
+		version: 1,
+		writers: [features("hooks")],
+		readers: [],
+		summary: "Context a SessionStart hook printed, given to the model with the first message of the session.",
 	},
 	{
 		type: "kyrn.capability",

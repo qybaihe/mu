@@ -461,6 +461,20 @@ describe("mu ledger", () => {
 					customType: "kyrn.outcome",
 					data: { kind: "mark", ledgerId: "d1", mark: "wrong", note: "it ran the slow suite" },
 				}),
+				line({
+					type: "custom",
+					customType: "kyrn.hook",
+					timestamp: at(4),
+					data: {
+						event: "PreToolUse",
+						hook: "guard.sh",
+						source: "user",
+						outcome: "blocked",
+						exitCode: 2,
+						durationMs: 42,
+						tool: "bash",
+					},
+				}),
 				message(75, { role: "toolResult", toolCallId: "c1", toolName: "bash", durationMs: 71_500, isError: true }),
 				line({
 					type: "custom_message",
@@ -484,10 +498,11 @@ describe("mu ledger", () => {
 		);
 
 		const lines = run(sessions, "--timeline", "--session", "_one").split("\n");
-		expect(lines.slice(1, 8)).toEqual([
+		expect(lines.slice(1, 9)).toEqual([
 			'00:00  you    "Run the tests and fix what fails."',
 			"00:03  model  big-model  2.4s  1250 tokens  -> bash",
 			'00:03  judge  tool.approval "approve"  310ms  -> you: marked wrong (it ran the slow suite)',
+			"00:04  hook   PreToolUse guard.sh  42ms  BLOCKED",
 			"01:15  tool   bash npm test  71.5s  FAILED",
 			'01:16  mu     kyrn.nudge "You edited a file and nothing has run since."  (to the model only)',
 			'01:20  model  big-model  900ms  "Two tests fail."',
@@ -502,6 +517,7 @@ describe("mu ledger", () => {
 			[0, "you"],
 			[3000, "model"],
 			[3000, "judge"],
+			[4000, "hook"],
 			[75_000, "tool"],
 			[76_000, "mu"],
 			[80_000, "model"],

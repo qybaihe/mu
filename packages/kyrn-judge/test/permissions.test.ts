@@ -1191,11 +1191,15 @@ describe("permission modes in a session", () => {
 		expect(results(harness)[0]).toContain("too long for the judge to read in full");
 	});
 
-	it("every tool_call handler of mu reads the call as it runs: none is registered but as final", async () => {
-		const registered: boolean[] = [];
+	it("every tool_call handler of mu reads the call as it runs: all but PreToolUse hooks are registered as final", async () => {
+		const registered: { part: string; final: boolean }[] = [];
+		let part = "kernel";
 		const kyrn = createKyrnJudgeExtension({
 			provider: new MockJudgeProvider(() => ({})),
 			config: parseConfig({ features: { memory: false } }),
+			trace: (next) => {
+				part = next;
+			},
 		});
 		const recording: ExtensionFactory = (pi) =>
 			kyrn(
@@ -1203,7 +1207,7 @@ describe("permission modes in a session", () => {
 					get: (target, key, receiver) =>
 						key === "on"
 							? (event: string, handler: never, options?: { final?: boolean }) => {
-									if (event === "tool_call") registered.push(options?.final === true);
+									if (event === "tool_call") registered.push({ part, final: options?.final === true });
 									return (target.on as (...args: unknown[]) => () => void)(event, handler, options);
 								}
 							: Reflect.get(target, key, receiver),
@@ -1211,8 +1215,9 @@ describe("permission modes in a session", () => {
 			);
 		harnesses.push(await createHarness({ extensionFactories: [recording] }));
 
-		expect(registered.length).toBeGreaterThan(5);
-		expect(registered.every(Boolean)).toBe(true);
+		// A PreToolUse hook may rewrite the call, so it runs non-final, before every gate that reads the final call.
+		expect(registered.filter((entry) => !entry.final).map((entry) => entry.part)).toEqual(["hooks"]);
+		expect(registered.filter((entry) => entry.final).length).toBeGreaterThan(5);
 	});
 
 	it("a call that carries one of mu's credentials asks the user each time, with it taken out, and no judge", async () => {

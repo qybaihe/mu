@@ -284,6 +284,11 @@ export class KyrnRuntime {
 	 */
 	onTurnBegin?: (userMessage: string) => void;
 	/**
+	 * Set by the hooks feature: how many lifecycle hook commands ran in this session, how many blocked and how many
+	 * timed out or failed. `/status` reads it. Undefined while that feature is off.
+	 */
+	hookRuns?: () => { readonly runs: number; readonly blocked: number; readonly failed: number };
+	/**
 	 * Set by the permissions feature: the mode this conversation runs in. Undefined while that feature is
 	 * off, and then the guard alone looks at risky commands, as before there were modes.
 	 */

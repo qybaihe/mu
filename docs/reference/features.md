@@ -706,3 +706,15 @@ On by default: no.
 | `seedTimeoutS` | `900` s | Time limit of copying the project in. |
 | `maxSeedMB` | `100` MB | Largest project copied in. |
 | `outputBytes` | `1048576` bytes | Output kept per command. For stdout and for stderr each, at most 10 MiB. Range 1024 to 10485760. |
+
+## hooks
+
+**Lifecycle hooks.** Runs commands you configure at key points of a session: before and after a tool call, when you submit a message, when a session starts, when a run settles, and when mu waits for your permission or answer. A hook gets the event as JSON on stdin and can add context or block a tool call or a message (exit code 2, or a block decision on stdout). Compatible with Claude Code and Gemini CLI hook scripts; docs/configuration.md has the format. The hook lists per event are written in mu.json.
+
+On by default: yes.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `inheritClaude` | `false` | Also run the hooks in ~/.claude/settings.json. Off by default: that file belongs to another tool, and its commands run only when you explicitly turn this on. |
+| `project` | `true` | Run a trusted project's hooks. Reads hooks from the project's .mu/settings.json and .mu/mu.json. Ignored until you trust the project. |
+| `timeoutMs` | `10000` ms | Default time limit of one hook. A hook that runs past it is stopped and mu carries on. A hook's own timeoutMs overrides this. Range 100 to 120000. |
