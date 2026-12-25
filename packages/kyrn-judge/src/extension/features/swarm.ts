@@ -333,14 +333,14 @@ export const spawnRunner: SwarmRunner = async (task, assignment, signal, env, ob
 					finish(failure ? new Error(failure) : undefined);
 				}
 			};
-			child.stdout.on("data", (data: Buffer) => {
-				buffer += data.toString();
+			child.stdout.setEncoding("utf8").on("data", (data: string) => {
+				buffer += data;
 				const lines = buffer.split("\n");
 				buffer = lines.pop() ?? "";
 				for (const line of lines) onLine(line);
 			});
-			child.stderr.on("data", (data: Buffer) => {
-				stderr = (stderr + data.toString()).slice(-2000);
+			child.stderr.setEncoding("utf8").on("data", (data: string) => {
+				stderr = (stderr + data).slice(-2000);
 			});
 			child.on("error", (error) => finish(error));
 			child.on("close", (code, signal) => {
