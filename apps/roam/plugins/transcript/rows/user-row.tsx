@@ -4,14 +4,16 @@
 // message of this session is agent output, drawn as Markdown as an answer's.
 
 import { IconButton, Message } from "@earendil-works/elanor-react";
+import type { EntryId } from "@earendil-works/pi-durable";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { type EntryRecord, useComponent } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
-import { SenderLine } from "../contract.web.ts";
+import { MessageFoot, type MessageFootProps, SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
 import { useMessageTime } from "../message-time.ts";
@@ -42,6 +44,8 @@ export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readon
 			// The main agent's messages to a subagent (`main` as it wrote, whichever is main now) are instructions, shown
 			// whole there; another agent's message is output, Markdown under Show more.
 			agentOutput={sender.kind === "subagent" && !(author?.kind === "conversation" && author.main === true)}
+			entry={entry.id}
+			author={author}
 		/>
 	);
 }
@@ -80,6 +84,10 @@ export function UserMessage(props: {
 	readonly expand?: object | undefined;
 	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
 	readonly body?: ReactNode;
+	/** The entry it is stored as, which a plugin may draw something under (`MessageFoot`); none while on its way. */
+	readonly entry?: EntryId;
+	/** Who sent it as its entry stores it, for `MessageFoot` (`sender` is how the page draws them). */
+	readonly author?: InputAuthor | undefined;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
@@ -170,7 +178,20 @@ export function UserMessage(props: {
 					{props.footer}
 				</Message.Footer>
 			)}
+			{props.entry === undefined ? null : <Foot entry={props.entry} author={props.author} />}
 		</Message.Root>
+	);
+}
+
+/** What a plugin draws under stored message `entry` by `author` (`MessageFoot`), below its bubble; nothing without one. */
+function Foot({ entry, author }: Pick<MessageFootProps, "entry" | "author">) {
+	const shared = use(TranscriptContext);
+	const isFilled = useComponent(MessageFoot) !== undefined;
+	if (shared === undefined || !isFilled) return null;
+	return (
+		<div className={styles.messageFoot}>
+			<MessageFoot session={shared.session} conversation={shared.conversation} entry={entry} author={author} />
+		</div>
 	);
 }
 

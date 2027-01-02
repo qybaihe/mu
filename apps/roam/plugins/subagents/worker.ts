@@ -59,13 +59,13 @@ export default defineFacet((host, self) => {
 			const nearest = things.at(-1);
 			nearestNow = nearest?.thing;
 			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
-			if (nearest === undefined || use === undefined) return { effect };
+			if (nearest === undefined || use === undefined) return { effect, ...managedPart(undefined) };
 			const managed = managedPart(use.disabled.value);
 			const again = againAll(
 				againWhen([use.enabled], (on) => on),
 				againWhen([use.disabled], (off) => off.includes(MANAGE)),
 			);
-			if (!use.enabled.value) return { effect, ...managed, again };
+			if (!use.enabled.value) return { description: "Subagent tools: settings only.", effect, ...managed, again };
 			return {
 				tools: subagentTools(objects, sources, Carrier).map((tool) => gatedTool(tool, nearest, inEffect)),
 				effect,

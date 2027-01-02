@@ -2,7 +2,7 @@
 // in to a fake relay (`fake-relay.ts`), in Global Settings on desktop and phone: the owner names the Pi at
 // Radius and turns "Remote access" on, the connect carrying the name; its status shows online with the Pi's page at
 // Radius as a link, and off again. Refused by Radius, and an
-// Admin who is no owner, are page stand-ins' (`account-remote.stand-ins.test.tsx`, ERNDL-1768). Skipped without
+// Admin who is no owner, are `account-remote.component.test.tsx`'s (ERNDL-1768). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -97,7 +97,7 @@ describe("the Radius thing's remote access", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(`document.querySelector("[data-radius-remote-url]") === null`), true);
 				// A link, not a second copy of the management UI. Back restores this account.
 				await browser.click("[data-radius-open-ports]");
-				await browser.wait(`document.querySelector('[data-ports-settings="place"]') !== null`);
+				await browser.wait(`document.querySelector('[data-ports-from="place"]') !== null`);
 				await browser.back();
 				await at(w.page, pathTo([w.pi], `/t/${thing}/-/~settings?app=pi.coding.app`));
 				await browser.wait(`document.querySelector("input[data-radius-remote-name]")?.value === "Desk"`);

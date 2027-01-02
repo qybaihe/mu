@@ -39,7 +39,11 @@ move: ({ caller, ...args }, ctx) =>
    from `thingServer` that retires them after its own, `thing-value.ts`),
    `pi.things.remove` per cut workspace (`removal.ts`, which starts `pi.things.gone` per
    cleared one: `workspaceGone` hooks), the plugins' steps for removed persons (`persons-removed.ts`, the job
-   `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins).
+   `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins), and what an archive,
+   a restore or a clear did to workspaces (`changes.workspaceChanges`), queued per `WorkspaceChanges` handler's owner in
+   the table `workspace-change-queue` and drained by `pi.things.tell-workspace-changes`, keyed by the owner
+   (`workspace-changes.ts`: one change at a time in commit order, each narrowed to what still holds, deleted only once
+   the handler answered).
 
 **Records bound to things** (`thing-records.ts`, `ThingRecords` in `/v1/server`): a plugin reserves a row naming
 itself (`owner`), a token and a thing on the store's transaction line, so it is atomic with the thing's make, then
@@ -151,8 +155,8 @@ store refuses fails `MovePreview`'s source, which a holder waits out as a depend
 | Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, callerKey }`; every kind's admission reads its caller's answer there |
 | Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
 | Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `invite-links.ts`, `located.ts` | Whole lists (things, managed, the share list, invite links, picker; the agents picker's view too, paged on the wire, found from the agents' rows on the caller's places' paths and below) and keyed values (`Locate`; a place's plugin roles, `Workspace.roles`, by `plugin-roles.ts`, the rule `setRole`'s check reads too). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
-| Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children` (a present row with the line's own access, `ownAccess`: Private and the people and groups given a role right there, counted per viewer), descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
-| Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
+| Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's: the workspaces they have a role at, the things their role on where they live gives a tick of, `World.#seesThing`), `Workspace.children` (a present row with the line's own access, `ownAccess`: Private and the people and groups given a role right there, counted per viewer), descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
+| Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it, a children list told each workspace that came onto them or left |
 | Lines | `line-infos.ts` | `Workspace.info` and `Workspace.activity` per held workspace: two followers over one cached line, each told only a change of its part (a turn's facts reach no `info` follower) |
 | Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows and the rows naming their agents, a page at a time (a restore can make a session Private). `ArchivedPlace` (`archived-place.ts`): one archived line read by key and judged by the same rule, filed at Pi (asked by every archive-family write while held: a restore tool holds it for one call) |
 | Confirmations | `previews.ts`, `invite-links.ts`, `all-people.ts`, `move-preview.ts`, `pulses.ts`, `pulse-reads.ts` | What an open sheet shows, held only while it shows: a session's agents' things, the parties Private would stop, a party's inherited role, a selected link's people, a person's roles (computed lists and a value, asked again by any presence or name change, a link's people also at its expiry); a move's report and `HasWorkspaceOfKind`, read from the store at the World's pulses (a count it raises at each change that can touch them), one read out at a time, a read a pulse overtook dropped and read again, an unchanged value not told again. The page holds them: the invite sheet `InviteAgents`, Share's Private confirm and party sheet, a link's sheet and Revoke, a person's sheet, the move dialog `MovePreview` (`useMoveRead`) |
@@ -204,11 +208,12 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | A hold is denied, or `catchingUp` | `admission.ts`; the caller's answer from `Things.answerOf`; `rules.ts` for why; `workspace-object.ts` for a workspace |
 | A thing from above is missing at a place, or reads hidden | `rules.ts` `accessHere` (its switch there, else the place's default; one of an `override` kind hidden there hides that kind from above, but one shown there by its own switch), `list-rows.ts` `hiddenOf` (a Hide holder's hidden rows) |
 | A list misses a row, or a row doesn't update | `list-rows.ts` (the row rules: hidden, bare, from), `world.ts` `apply` and `#askLists` (what asks or patches it), `world-rows.ts` (splices), `caches.ts` (what is in memory: live rows, listed columns) |
-| A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle); a row that stays past its window: `expiries.ts` |
+| A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle); who sees a row: `world.ts` `#seesLine`, `#seesThing` (`AccessRules.letInAtPlace`); a row lost and still there, or given and missing: what routes the change to the view, `world-views.ts` (`apply`: `#present` for a role at a place, `#onThing` for one on a thing, `lost` for the views whose rows' order before can't be told), and `test/things/selection-oracle.test.ts`; a row that stays past its window: `expiries.ts` |
 | A make or a move is refused | `make.ts` (`prepareThings` for the things a workspace is made with), `requires.ts`, `makes.ts` (the offer: `make`, an `override` kind's one here, `appliesOnlyBelow`), `tree.ts` refusal functions (`oneHere`, `belowRefusal`) |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
 | A keyed make hangs, or a keyed thing's id changed | `keyed-make.ts` (the wait: `keyed-waits`, the id's runs in `running`); the thing made without `key` |
 | A kept thing can't be deleted, or comes back | `kept.ts` (`keptStays`: only server code removes it), `tree.ts` `removeRefusal`; its keeper's loop over the file (`keep-from-file.ts`: the verdict per key, its record in the keeper's report, `pi-roam config check`) |
+| A plugin not told of an archive, a restore or a removal (`WorkspaceChanges`) | `workspace-changes.ts` (the queue's rows by owner, `w.rows("workspace-change-queue")`; a run waiting for its owner's handler); where each change is pushed: `archive.ts` (`archive`, `restore`), `tree.ts` (`clear`); `test/things/workspace-changes.test.ts` |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts`; a kind's thing values (their owners, `ThingValueWriters`, their retirement after `deleted`): `thing-value.ts` |
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
@@ -225,7 +230,8 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 
 The layer's own test hosts (under `apps/roam/test/things/`): `world.ts` (the layer's core facet on a SQLite file with
 counted work, `reload`, `rows`), `world-probe.ts` (the World alone), `reference.ts` (the dumb model the differential
-test compares with);
+test and the Selections' oracle compare with), `random-writes.ts` and `selection-writes.ts` (the writes they make at
+random);
 the rest are [testing.md](testing.md)'s.
 
 ## What the layer guarantees
@@ -240,8 +246,9 @@ the rest are [testing.md](testing.md)'s.
 - **A write's frames are published before its answer.** When a write resolves, every hold and list it changed has
   been told on this server; another client receives the frames over its own link, later.
 - **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
-- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` survive a crash and
-  are retried with backoff (so they must be safe to repeat: [plugins.md](plugins.md) §3).
+- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` and the plugins'
+  handlers of workspace changes survive a crash and are retried with backoff (so they must be safe to repeat:
+  [plugins.md](plugins.md) §3).
 - **Archived is unreadable until restored;** removed is gone at the cut, its cleanup in the background.
 - **Hidden names:** a row says where it comes from by a workspace id on the reader's own path; an agent is named only
   for people present in its session.

@@ -24,6 +24,7 @@ export { useEvents, useHost, useMessages, useRegistry, useWatch } from "@earendi
 // The icons Pi Roam offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a
 // plugin imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export { AddIcon } from "@earendil-works/elanor-icons-react/add";
+export { AddToHomeScreenIcon } from "@earendil-works/elanor-icons-react/add-to-home-screen";
 export { AppsIcon } from "@earendil-works/elanor-icons-react/apps";
 export { ArchiveIcon } from "@earendil-works/elanor-icons-react/archive";
 export { ArrowBackIcon } from "@earendil-works/elanor-icons-react/arrow-back";
@@ -234,10 +235,10 @@ export { preHoldLocate, type TargetNamesAnswer, useTargetNames } from "../../thi
 export { locatedThing } from "../../things/locate.ts";
 export { inEffectOf, overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
-export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.
-export { PluginTexts, type PluginTextsEntry } from "../../things/shown-plugins.ts";
-export type { InterfaceHeading } from "../../things/thing-page.ts";
+export { PluginTexts, type PluginTextsEntry } from "../../things/plugin-texts.ts";
+export { CheckRow } from "../../things/row-tokens.ts";
+export type { InterfaceHeading, InterfaceOffer, InterfaceSortKey } from "../../things/thing-page.ts";
 export { type LockedFields, useFilePolicy, useLockedFields } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
@@ -266,14 +267,18 @@ export {
 // The Pi mark, the pixel π: Home in the corner button's menu and the apps sheet, and the coding app's start.
 export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
+export { type RegistryHold, useRegistryHold } from "./web/registry-hold.ts";
 export {
+	currentAddress,
 	homePath,
 	navigate,
 	type OnPiece,
+	type Route,
 	type RouteShape,
 	redirect,
 	replaceAddress,
 	type Target,
+	useRoute,
 	useScreenId,
 	type ViewRoute,
 } from "./web/route.ts";

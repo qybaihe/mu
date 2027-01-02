@@ -6,7 +6,7 @@
 import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/pi-roam/v1";
-import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 import { isStandalone, listedArgs, listedCalls, type Standalone } from "./cards.ts";
@@ -15,6 +15,7 @@ import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
 import { type LiveSlices, showsQueuedInput } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
+import { entryOf } from "./run-times.ts";
 
 /**
  * A tool call as rows carry it: its tool call id (pi-ai's), name and arguments, the answer that made it, and its result
@@ -172,8 +173,11 @@ export type TailRow =
 	/** A running script's call of a `standalone` tool (`toolCall`), its script's call `parent`. */
 	| { readonly kind: "live-nested"; readonly key: string; readonly parent: string; readonly toolCall: string };
 
+/** The place above a run of the agent (the `RunHead` token); `after`: the entry the run follows. */
+export type RunHeadRow = { readonly kind: "run-head"; readonly key: string; readonly after: EntryId | undefined };
+
 /** Any row the list draws. */
-export type AnyRow = Row | TailRow;
+export type AnyRow = Row | TailRow | RunHeadRow;
 
 /** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
 export const ANSWER_TAGS = githubTags;
@@ -202,10 +206,14 @@ export function scrollAnchorAlias(row: AnyRow): string | undefined {
 	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
 }
 
-/** The committed entry of a scroll anchor, checked because Chrome restores it from tab storage. */
+/**
+ * The committed entry of a scroll anchor (a message's own, the one a run follows), checked because Chrome restores it
+ * from tab storage.
+ */
 export function anchoredEntry(anchor: string): EntryId | undefined {
-	if (!anchor.startsWith("entry:")) return undefined;
-	const id = anchor.slice("entry:".length);
+	const prefix = ["entry:", "head:"].find((each) => anchor.startsWith(each));
+	if (prefix === undefined) return undefined;
+	const id = anchor.slice(prefix.length);
 	const entry = Number(id);
 	return Number.isSafeInteger(entry) && entry > 0 && String(entry) === id ? (entry as EntryId) : undefined;
 }
@@ -753,6 +761,78 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 }
 
 /**
+ * `rows` with a head above each run of the agent, all it does from a message to its answer: before its first row after a
+ * message to it (also one it takes while it works, which no new run begins with), a reset or the answer that ended the
+ * run before. Keyed by the entry it follows, so it stays as the run's first row goes from the live tail to its committed
+ * one. A run whose start isn't loaded (below the edge with more above, or a gap) has none.
+ */
+export function withRunHeads(rows: readonly AnyRow[], cache: RowCache<RunHeadRow>): readonly AnyRow[] {
+	const all: AnyRow[] = [];
+	let start: { readonly after: EntryId | undefined } | undefined;
+	for (const row of rows) {
+		// A stop's or failure's row is of the answer it cut off, whose words are the row before it.
+		const isCutOff = (row.kind === "marker" && row.marks === "stopped") || row.kind === "failed";
+		if (start !== undefined && isAgents(row) && !(isCutOff && row.entry.id === start.after)) {
+			const { after } = start;
+			const key = `head:${after ?? "start"}`;
+			all.push(cache.row(key, [after], () => ({ kind: "run-head", key, after })));
+			start = undefined;
+		}
+		all.push(row);
+		if (row.kind === "edge") start = row.more ? undefined : { after: undefined };
+		// What follows a cut-off answer without a message is the same run going on.
+		else if (row.kind === "gap" || isCutOff) start = undefined;
+		else {
+			const after = runBoundary(row);
+			if (after !== undefined) start = { after };
+		}
+	}
+	cache.sweep();
+	return all;
+}
+
+/** Whether `row` is the agent's own: its steps, its words, or how its run ended. */
+function isAgents(row: AnyRow): boolean {
+	switch (row.kind) {
+		case "edge":
+		case "gap":
+		case "user":
+		case "entry":
+		case "queued":
+		case "handed":
+		case "compacting":
+		case "run-head":
+			return false;
+		case "marker":
+			return row.marks === "stopped";
+		default:
+			return true;
+	}
+}
+
+/** The entry of `row` where a head may stand right after it; none for a row inside a run. */
+function runBoundary(row: AnyRow): EntryId | undefined {
+	switch (row.kind) {
+		case "user":
+			// Said to the people here (chat mode), not to the agent: its run goes on.
+			return row.entry.kind === KNOWN.chat ? undefined : row.entry.id;
+		case "entry":
+			return drawnInput(row.entry) === undefined ? undefined : row.entry.id;
+		case "marker":
+			return row.marks === "reset" || row.marks === "handoff" ? row.entry.id : undefined;
+		case "answer":
+			return row.final ? row.entry.id : undefined;
+		case "activity":
+		case "thought":
+			// An answer of only thinking ended its run.
+			if (row.answeredAt === undefined) return undefined;
+			return row.kind === "thought" ? row.entry.id : entryOf(row.steps.at(-1)!).id;
+		default:
+			return undefined;
+	}
+}
+
+/**
  * Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place, a
  * compaction's marker for the same task (the first one's key follows the row before it, not its task).
  */
@@ -776,13 +856,15 @@ function inPlaceOf(previous: Row): string | undefined {
 
 /**
  * Whether the run goes on after committed row `last` with a line of its own: not after an activity (the run's line
- * already), a final answer or a stop (the run is over: the busy slice lags them by a frame); after a failure only while
- * a fresh answer streams (a retry).
+ * already), a final answer (one of only thinking too) or a stop (the run is over: the busy slice lags them by a
+ * frame); after a failure only while a fresh answer streams (a retry).
  */
 function goesOn(last: Row, fresh: boolean): boolean {
 	switch (last.kind) {
 		case "activity":
 			return false;
+		case "thought":
+			return last.answeredAt === undefined;
 		case "answer":
 			return !last.final;
 		case "marker":

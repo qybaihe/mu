@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "ja",
 	messages: {
-		requestReviewRole: "ロールを付与…",
 		requestRoleTitle: (role: string) => `エージェントへの${role}ロール`,
 		requestRoleBeneficiary: (asker: string) => `ロールの付与先：${asker}`,
 		requestRoleBeneficiaryHidden: "ロールの付与先：エージェント（セッション名は利用できません）",
-		requestGiveRole: "ロールを付与",
 		requestRoleElectorate: "回答できるユーザー：リクエスト先のワークスペースの管理者（いない場合はオーナー）。",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${place}の${role}` : role;
@@ -284,6 +282,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)}はこのリンクだけで参加しているため、このPiから削除され、サインインも終了します。`,
 		open: "開く",
+		settings: "設定",
 		hideHere: "ここで無効化",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}にあります`,
 		livesIn: (place: string) => `${place}にあります`,
@@ -413,6 +412,9 @@ export const catalog = {
 		account: "アカウント",
 		profile: "プロフィール",
 		preferences: "環境設定",
+		toHomeScreen: "ホーム画面に追加",
+		asApp: "Piをアプリとして開く",
+		anotherDevice: "別のデバイスでサインイン",
 		yourAccount: "自分のアカウント",
 		managedByNamed: (name: string) => `${name}が管理`,
 		managedElsewhere: "別のワークスペースが管理",

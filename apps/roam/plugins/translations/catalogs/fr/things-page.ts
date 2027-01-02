@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "fr",
 	messages: {
-		requestReviewRole: "Attribuer un rôle…",
 		requestRoleTitle: (role: string) => `Accès ${role} pour un agent`,
 		requestRoleBeneficiary: (asker: string) => `Bénéficiaire du rôle : ${asker}`,
 		requestRoleBeneficiaryHidden: "Bénéficiaire du rôle : agent (nom de session non disponible)",
-		requestGiveRole: "Attribuer le rôle",
 		requestRoleElectorate:
 			"Qui peut répondre : les administrateurs de l’espace de travail demandé (ou le propriétaire s’il n’y en a aucun).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
@@ -305,6 +303,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`Seul ce lien a fait entrer ${LIST.format(names)} : ${names.length === 1 ? "cette personne est retirée" : "ces personnes sont retirées"} de ce Pi et ${names.length === 1 ? "ses" : "leurs"} connexions prennent fin.`,
 		open: "Ouvrir",
+		settings: "Paramètres",
 		hideHere: "Désactiver ici",
 		kindLivesIn: (kind: string, place: string) => `${kind} · se trouve dans ${place}`,
 		livesIn: (place: string) => `se trouve dans ${place}`,
@@ -433,6 +432,9 @@ export const catalog = {
 		account: "Compte",
 		profile: "Profil",
 		preferences: "Préférences",
+		toHomeScreen: "Ajouter à l’écran d’accueil",
+		asApp: "Ouvrir Pi comme une app",
+		anotherDevice: "Connecter un autre appareil",
 		yourAccount: "Votre compte",
 		managedByNamed: (name: string) => `Géré par ${name}`,
 		managedElsewhere: "Géré par un autre espace de travail",

@@ -66,8 +66,9 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
   - **Models and tools:** "Add Radius models to Pi" and "Add Radius tools to Pi", each on by default.
   - **Remote access:** the switch (off until an owner turns it on), the status (Off, Connecting…, Online with Open in
     Radius, Offline and trying again, with why), and **Name**: what Radius calls this Pi (one line, at most 63
-    characters; empty: this device's name). Press Enter or Save to store the name. **Port forwards** opens the Global
-    list for anyone who can read it, even while signed out or with remote access off.
+    characters; empty: this device's name). Press Enter or Save to store the name. **Port forwards** opens This
+    device's Settings, where its forwards are, for anyone who can read them, even while signed out or with remote access
+    off.
   - **Your machines at Radius:** "Show my Radius machines in Pi" (on by default), each machine with its status, last
     seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi; This device for this device's own
     agent), **Add a machine**: a one-time code with the commands that install Radius's agent on it (macOS and Linux;
@@ -117,6 +118,7 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     question.
   - **Updates at the start:** once the agent reads on after the server started (a Pi update starts it anew), an agent
     whose version differs from this Pi's pi-env is installed again; pi-env keeps a newer installed binary.
+    So is one launchd can't start, as after the Mac app it starts through was moved or deleted.
   - **Removed at Radius:** an agent of this Pi's account that a Pi installed is uninstalled and shows off; one
     installed by hand is left, the row says it was removed at Radius and offers its uninstall. Another account's agent
     is never touched.

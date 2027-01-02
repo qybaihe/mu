@@ -6,26 +6,25 @@ import { portsPlugin } from "./plugin.ts";
 /** The plugin's texts, by key. */
 export const messages = portsPlugin.messages({
 	en: {
-		kindTitle: "Port forwards",
-		// What hiding port forwards from above means at a place (`thingPage`'s `hiddenLine`).
-		hiddenLine:
-			"Disabled here: nobody here and below sees port forwards, and agents here and below get no port forward tools.",
-		tickRead: "See port forwards and which tools are on",
+		kindTitle: "Port forward tools",
+		// What disabling the tools from above means at a place (`thingPage`'s `hiddenLine`).
+		hiddenLine: "Disabled here: agents here and below get no port forward tools.",
+		tickRead: "See which tools are on",
 		tickUse: "Forward ports",
+		// The port tools still grant this tick to released readers.
 		tickManage: "Open and close port forwards",
 		tickEdit: "Switch the port forward tools on and off",
-		// The agents' tools' switches (Settings, under their heading, and the make form): the note above them, a row per
-		// tool.
-		toolsHeading: "Agent tools",
-		toolsNote: "Agents can manage forwards on the machine they work on.",
+		// The agents' tools' switches (Settings and the make form): the note above them, a row per tool.
+		toolsNote:
+			"Agents can give a program on their machine, such as a website they are building, its own link. An owner sees and closes these links in the machine's Settings.",
 		toolList: "List forwards",
 		toolOpen: "Open forwards",
 		toolOpenLine: "Agents can make a port public to anyone with the link.",
 		toolClose: "Close forwards",
-		// The Settings part.
+		// The forwards in a machine's Settings, under their heading.
+		forwards: "Port forwards",
 		settingsNote: "Give a local service, such as a development server, its own link.",
 		sessionNote: "Only ports forwarded by this session's agents are shown.",
-		unsupported: "No machines here support port forwarding.",
 		signedOut: "An owner needs to sign this Pi in to Radius to forward ports.",
 		remoteOff: "Remote access is off. An owner can turn it on to forward ports.",
 		details: "Details",

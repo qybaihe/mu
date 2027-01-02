@@ -36,7 +36,7 @@ export default defineFacet((_host, self) => {
 `PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, `ShareParts`, or the helper that contributes to it: `composerPart`,
 `sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
 `self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
-(`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
+(`CodingRailRows`, `CodingRailActions`, `TabMenuActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
 keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
 `PreferenceSections`) keep that key.
 
@@ -54,6 +54,8 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
+| `useDeviceWay()`, `isPhoneWay(way)` | how Pi goes onto the device the page shows on (`iphone`, `android`, `chrome`, `edge`), `undefined` where it can't or is an app already: for a place of yours that leads to Your settings' section (`MeModalRoute`, `meRoute.format(ThisDeviceSection)`) | hook |
+| `AddToHomeScreen` (`/v1/web/sign-in`) | on an iPhone: what an icon of Pi does, and the button to the page with the steps | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
 | `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |
@@ -107,7 +109,9 @@ target-api §20.
 | --- | --- | --- |
 | `PaneLayout` | the pane grid every view places: splits and tab groups, chips on a phone | token |
 | `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's | token |
-| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band | token |
+| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band, its context menu in it: a replacement draws its own, with the plugins' items (`useRegistry(TabMenuActions)`, those whose `appliesTo` takes `tab.shows`) or without | token |
+| `PaneTabMenu { tabs, shown, onShow, onClose }` | the ⋯ of a band, a phone's chips or its strip: the tabs, the shown one's actions, on a phone each tab's page with its items. A strip of your own draws it with the session's tabs (`tabs.views`) | token (use it) |
+| `TabMenuActions` | an item in a tab's own menu, `{ id, title, order, icon?, appliesTo?, run }`, given what the tab shows (`TabShows`). Recipe "I want my item in a tab's menu" | registry |
 
 ```tsx
 function MyTab({ tab, actions }: PaneTabProps) {
@@ -133,6 +137,9 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 | `TranscriptEntryLink { session, conversation, entry, children }` | One provider serves the whole page. Replace Coding's default with `componentOf(TranscriptEntryLink, MyLink, { replaces: true })`. Return `children(href)` synchronously for every visible committed entry, using the IDs without fetching data. Callers check `useComponent(TranscriptEntryLink)` before offering actions that require links. | token |
 | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
 | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
+| `MessageFoot { session, conversation, entry, author }` | the place under a stored message's bubble, on its side (`entry`: the message's; `author`: who sent it, an `InputAuthor`, none where its entry names nobody), empty without a plugin; what a plugin draws brings its own spacing. One plugin fills it. Recipe "I want something under a message: a link to it, what it cost" | token |
+| `RunHead { session, conversation, after }` | the place above a run of the agent (from a message to its answer), a row of its own, live and loaded alike (`after`: the entry the run follows, none at the start); no such row without a plugin, no gap where one draws nothing. One plugin fills it. Recipe "I want to show who is speaking, or something else, above each run of the agent" | token |
+| `RunLine { session, conversation, run, root, children }` | a run of the agent's work between two texts: `run` (`subscribe`, `get`: its steps so far, live, each call as its card gets it, and its times); `root` goes on the outermost element drawn; `children` is the built-in line, which opens the steps view. Recipe "I want the agent's steps shown in the chat, not only one line" | token |
 | `SessionParts`: `{ slot: "header", part, component }`, `sidePart({ token, title, icon, component, … })` | an item of a session frame's header; a view of a session's area ("+" menu, `useSessionSide().open`) | registry |
 | `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
 | `useSessionSide()`, `useOpenConversation()` | the session's area around the caller (open a view); open a subagent's conversation | hook |
@@ -155,7 +162,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | --- | --- | --- |
 | `CommandGroup`, `CommandItem`, `CommandMenuButton` | `/v1/web/commands` | a command menu page's choices; the menu's button |
 | `fileViewer(self, viewer)` (`FileViewers`), `FilesPane`, `FilePane`, `FolderPicker`, `FilePicker`, `FileLinksProvider` | `/v1/web/files` | how files show; the files' views; the pickers |
-| `homePart(self, part)` (`HomeParts`), the squares (`ThingSquare`, `ProviderSquare`, `Act`, `Hero`, …) | `/v1/web/home` | Home's tiles and pieces |
+| `homePart(self, part)` (`HomeParts`), the squares (`ThingSquare`, `ProviderSquare`, `Act`, `Hero`, …) | `/v1/web/home` | a tile on Home for your app (recipes.md, "I want my app on Home: a tile"); Home's pieces |
 | `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`) | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
 | `ModelPicker`, `ProviderMark`, `ModelCommands`, `ModelChoices`, `ThinkingChoices`, `ModelsRow`, … | `/v1/web/providers` | model choice and providers' rows |
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |

@@ -10,6 +10,7 @@ import type {
 	KindName,
 	MessageData,
 	ParamsOf,
+	PluginName,
 	TableItem,
 	ThingId,
 	ViewId,
@@ -27,6 +28,7 @@ import {
 import { type ComponentType, createElement, useCallback } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { useNamedHeld } from "../api/v1/web/held.ts";
+import type { PluginWaitOptions } from "../api/v1/web/plugin-wait.ts";
 import type { ErasedRoute } from "../api/v1/web/route.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
@@ -338,18 +340,21 @@ const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
 
 /**
  * Thing `thing` of kind `Kind`, seen from `workspace` (none: nothing held, loading): the page's one reference
- * (`useHeld`) while it is mounted, its hold following what `read` names (its first answer carries them).
+ * (`useHeld`, its `options` too) while it is mounted, its hold following what `read` names (its first answer carries
+ * them).
  */
 export function useThing<K extends AnyKind, const R extends Read<K["contract"]> = readonly []>(
 	Kind: K,
 	workspace: WorkspaceId,
 	thing: IdOf<K> | undefined,
 	read: R,
+	options?: PluginWaitOptions,
 ): Hold<K["contract"], R> {
 	return useHeld<K["contract"], R>(
 		Kind.contract,
 		thing === undefined ? undefined : paramsOf<K>(workspace, thing),
 		read,
+		options,
 	);
 }
 
@@ -559,12 +564,25 @@ function ownView(view: WorkspaceKindView<Read<typeof Workspace>, unknown>): OwnV
 	return { kind: "own", entry: workspaceEntry(view, undefined) };
 }
 
+/** One kind offered under an interface in the add dialog, passed to `InterfaceHeading.sortKey`. */
+export type InterfaceOffer = {
+	readonly kind: KindName;
+	readonly plugin: PluginName;
+	readonly title: string;
+	readonly overriding: boolean;
+};
+
+/** Key ordering an interface's offered kinds: lower numbers first, ties broken alphabetically by title. */
+export type InterfaceSortKey = (offer: InterfaceOffer) => number;
+
 /**
  * An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`),
  * and the Settings face of the kinds implementing it where a kind declares none of its own (`face`).
  */
 export type InterfaceHeading = {
 	readonly interface: InterfaceIdentity;
+	/** Order within this interface's add list: lower keys first, then by title. Without a key, by title alone. */
+	readonly sortKey?: InterfaceSortKey;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
 	readonly face?: ThingFace;
@@ -584,11 +602,9 @@ export const InterfaceHeadings = thingsPlugin.registry<
 export function interfaceHeading(
 	self: FacetSelf,
 	Interface: ThingInterface,
-	{ title, icon, face }: { readonly title: MessageData; readonly icon: ComponentType; readonly face?: ThingFace },
+	heading: Omit<InterfaceHeading, "interface">,
 ): void {
-	collect(self, InterfaceHeadings, [
-		{ interface: Interface.identity, title, icon, ...(face === undefined ? {} : { face }) },
-	]);
+	collect(self, InterfaceHeadings, [{ ...heading, interface: Interface.identity }]);
 }
 
 /**

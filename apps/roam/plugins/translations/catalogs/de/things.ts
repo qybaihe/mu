@@ -10,13 +10,20 @@ export const catalog = {
 		notAvailable: "Nicht verfügbar",
 		noView: "Hier gibt es noch keine Ansicht dafür.",
 		selectionUnknown: "Diese Liste ist nicht verfügbar.",
-		selectionOwners: "Nur Eigentümer dürfen diese Liste sehen.",
 		targetNamesTooMany: "Zu viele Namen auf einmal angefragt.",
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich erneut.",
 		restoreInProgress: "Eine Wiederherstellung läuft: Pi nimmt keine Änderungen an, bis sie fertig ist.",
 		restoreUnderway: "Eine Wiederherstellung läuft bereits.",
 		restartToContinue: "Pi wurde aktualisiert, während es lief. Starte Pi neu, um diese Sitzung zu verwenden.",
 		unknownError: "Etwas ist schiefgelaufen.",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`Das braucht eine andere Version von ${title}${version === "" ? "" : ` (${version} ist installiert)`}. ${owner ? "Aktualisiere" : "Bitte einen Eigentümer,"} ${title} oder das Plugin, das dies zeigt${owner ? "" : ", zu aktualisieren"}.`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title} braucht eine andere Version eines Plugins, das es nutzt. ${owner ? "Aktualisiere deine Plugins." : "Bitte einen Eigentümer, die Plugins zu aktualisieren."}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`Das braucht ${title}, das nicht installiert ist. ${owner ? "Installiere es, um dies zu verwenden." : "Bitte einen Eigentümer, es zu installieren."}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`Das braucht ${title}, das ausgeschaltet ist. ${owner ? "Schalte es ein, um dies zu verwenden." : "Bitte einen Eigentümer, es einzuschalten."}`,
 		notReachable: "Dies ist von hier aus nicht erreichbar.",
 		tickPresent: "Anwesend",
 		tickRequest: "Anfragen",

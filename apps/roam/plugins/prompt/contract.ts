@@ -3,6 +3,7 @@
 // what agents do: a setup agent writes them, a session's own agents (Editors of their session) don't.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+import { MANAGED, ManageOff, toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -16,6 +17,7 @@ export const InstructionsText = str();
 export const InstructionsKind = promptPlugin.thing("instructions", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	state: { text: InstructionsText },
 	methods: {
 		/** Replaces the text. */
@@ -63,10 +65,12 @@ export const SomeSwitches = obj({
  * folder, each by its switch (all on unless set). Read gives the switches (people see them, the agents get the files);
  * Edit changes them (`set`), a person's at Editor, the agents' only at Admin (it changes what agents get). The plugin
  * seeds one in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`: Override here).
+ * Version 1: plugins written for 1.12.0 get it as `AgentsFilesKind` (`moved.json`).
  */
-export const AgentsFilesKind = promptPlugin.thing("agents-files", {
+export const AgentsFilesKindV1 = promptPlugin.thing("agents-files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: SWITCHES,
 	methods: {
@@ -86,6 +90,23 @@ export const AgentsFilesKind = promptPlugin.thing("agents-files", {
 	input: SomeSwitches,
 	seed: { name: "AGENTS.md files", input: {} },
 });
+
+/** AGENTS.md files (`AgentsFilesKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const AgentsFilesKind = AgentsFilesKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["serverGlobal", "machineGlobal", "workingFolder", "disabled"] })
+			.changeTick("edit", { gives: ["read", "set", "switchTool"] }),
+	{
+		input: obj({
+			serverGlobal: opt(bool()),
+			machineGlobal: opt(bool()),
+			workingFolder: opt(bool()),
+			disabled: opt(ManageOff),
+		}),
+	},
+);
 
 /** An AGENTS.md files thing's id. */
 export type AgentsFilesId = IdOf<typeof AgentsFilesKind>;
@@ -112,10 +133,12 @@ export const SomeSkillsSwitches = obj({ user: opt(bool()), project: opt(bool()) 
  * Skills: while the agents hold one with Read, the skills its switches turn on are listed in their prompt (see the
  * file's head). Read gives the switches; Edit sets some (`set`), a person's at Editor, the agents' only at Admin. Seeded
  * in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`).
+ * Version 1: plugins written for 1.12.0 get it as `SkillsKind` (`moved.json`).
  */
-export const SkillsKind = promptPlugin.thing("skills", {
+export const SkillsKindV1 = promptPlugin.thing("skills", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: SKILLS_SWITCHES,
 	methods: {
@@ -131,6 +154,16 @@ export const SkillsKind = promptPlugin.thing("skills", {
 	input: SomeSkillsSwitches,
 	seed: { name: "Skills", input: {} },
 });
+
+/** Skills (`SkillsKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const SkillsKind = SkillsKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["user", "project", "disabled"] })
+			.changeTick("edit", { gives: ["read", "set", "switchTool"] }),
+	{ input: obj({ user: opt(bool()), project: opt(bool()), disabled: opt(ManageOff) }) },
+);
 
 /** A skills thing's id. */
 export type SkillsId = IdOf<typeof SkillsKind>;
@@ -157,10 +190,12 @@ export const SomeTemplatesSwitches = obj({ user: opt(bool()), project: opt(bool(
  * Prompt templates: the templates its switches turn on are offered where the agents work (see the file's head). Read
  * gives the switches; Edit sets some (`set`), a person's at Editor, the agents' only at Admin. Seeded in Pi; a nearer
  * one, made as Edit says, replaces it for its subtree (`override`).
+ * Version 1: plugins written for 1.12.0 get it as `TemplatesKind` (`moved.json`).
  */
-export const TemplatesKind = promptPlugin.thing("templates", {
+export const TemplatesKindV1 = promptPlugin.thing("templates", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: TEMPLATES_SWITCHES,
 	methods: {
@@ -177,6 +212,31 @@ export const TemplatesKind = promptPlugin.thing("templates", {
 	seed: { name: "Prompt templates", input: {} },
 });
 
+/** Prompt templates (`TemplatesKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const TemplatesKind = TemplatesKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["user", "project", "disabled"] })
+			.changeTick("edit", { gives: ["read", "set", "switchTool"] }),
+	{ input: obj({ user: opt(bool()), project: opt(bool()), disabled: opt(ManageOff) }) },
+);
+
 /** A prompt templates thing's id. */
 export type TemplatesId = IdOf<typeof TemplatesKind>;
 export const TemplatesId = str<TemplatesId>();
+
+/** The instructions tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const INSTRUCTIONS_SWITCHES = ["read", "write", "make"] as const;
+
+/**
+ * The instructions tools (`pi.prompt.instructions-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may do with instructions stays the instructions': their Read and Edit.
+ */
+export const InstructionsToolsKind = promptPlugin.thing(
+	"instructions-tools",
+	toolSwitches(INSTRUCTIONS_SWITCHES, "Instructions tools"),
+);
+
+/** An instructions tools thing's id. */
+export type InstructionsToolsId = IdOf<typeof InstructionsToolsKind>;

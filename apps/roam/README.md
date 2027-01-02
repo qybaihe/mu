@@ -14,11 +14,11 @@ pi-roam login           get into the Pi, started unless it runs: sign it in to R
                         (--radius), or a fresh owner link for this machine (--link); asks which
 pi-roam logout          sign the running Pi out of Radius
 pi-roam server          run the server in the foreground
-pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, start time and
-                        session workers
+pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, build, start time
+                        and session workers
 pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
                         it names)
-pi-roam restart         stop, then start in the background
+pi-roam restart         stop, then start this build in the background, listening as before unless a listen flag is given
 pi-roam apply           build the plugins changed since the start or the last apply, roll them out, and name the base
                         files changed since the start ("restart needed": `pi-roam restart` applies them)
 pi-roam list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
@@ -35,12 +35,16 @@ pi-roam plugin check    check a plugin's repository (the working folder by defau
 pi-roam plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
                         another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and
                         plugins.on
-pi-roam plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
+pi-roam plugin list     the running Pi's plugins: where each comes from, on or off, what locks it, what it needs and
+                        lacks (--json: for programs)
 pi-roam plugin install <source> [--yes]
-                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it
-                        found and asks first (--yes: doesn't)
-pi-roam plugin remove|update|retry [<source>]
-                        remove an added source, update one (or every source with an update), try one again
+                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi, with the plugins it
+                        requires that say where they come from: it shows all it found and asks once (--yes: doesn't)
+pi-roam plugin remove|retry <source>
+                        remove an added source (asking first where other plugins need its own), try one again
+pi-roam plugin update [<source>] [--yes]
+                        update one, or every source with an update; one whose new version requires more plugins shows
+                        them and asks once (--yes: doesn't)
 pi-roam plugin check-updates|sources [--json]
                         every plugin source with its version and state; check-updates asks their registries first
 ```
@@ -92,12 +96,15 @@ What that means for the setup:
   `proxy_set_header Host $http_host`, `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers.
 - The hop from the proxy to Pi is clear text, sign-in tokens included: keep it on a private network or a tunnel
   (WireGuard, SSH), never across one others can read.
+- The page's and the plugins' addresses also answer with `/pwa` in front (`/pwa/x/<plugin>/…` is `/x/<plugin>/…`: where
+  the app on an Android phone lives). A proxy that blocks or protects one of them has to do the same for it under
+  `/pwa`. Pi's own (`/_pi-roam/…`: sign-in, invites) have one address.
 - A host name is no secret and no access control: anyone who reaches the port skips the proxy and whatever it checks
   (a login, a client certificate, a rate limit). Firewall the port to the proxy.
 
 `--public-host <name>` admits one more host name, so the first sign-in works through the proxy before any is listed:
-the start prints the owner link at `https://<name>` too. It lasts as long as the server, through the supervisor's
-restarts, until `pi-roam stop` or `pi-roam restart`; Public address's Settings show it among the other allowed names,
+the start prints the owner link at `https://<name>` too. It lasts through restarts until `pi-roam stop`, or a `pi-roam
+restart` with other listen flags; Public address's Settings show it among the other allowed names,
 and removing it there doesn't end it. Add it under Public address to keep it across starts. A start that asks a running
 Pi for a `--host` or `--public-host` it doesn't have is refused: restart it with them. `pi-roam status` says where it
 listens.
@@ -204,7 +211,8 @@ first apply; a release records none, its code changes by an upgrade).
   makes);
   `html-widgets` (HTML widgets the agent writes, every version kept, each shown in a sandboxed frame of its own origin
   through the widget route, the HTML itself the agents' only; the agents' `frames` (who has a widget open) and `run`
-  (code in an open frame); a widget's `pi.send` to the session's agent, drawn in the transcript; errors an open widget
+  (code in an open frame); a widget's `pi.send` to the session's agent, drawn in the transcript; its
+  `pi.download`, a file saved once the person said so in Pi's question; errors an open widget
   hits reach the agents' next request, with who reported them);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below

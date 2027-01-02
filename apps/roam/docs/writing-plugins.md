@@ -23,13 +23,13 @@ reading-list/
   contract.ts       the starter kind: a counter (acme.reading-list.counter), its method and two ticks
   server.ts         the counter's server: a value per counter, no store
   web.tsx           its view: the count and a +1
-  test/server.test.ts  test/counter-view.test.tsx    a server test (kindServer) and a page test (stand-ins)
+  test/server.test.ts  test/counter-view.test.tsx    a server test (kindServer) and a component test (a real page)
   README.md  CHANGELOG.md  tsconfig.json  biome.json  .gitignore
 ```
 
 The starter is the recipe "I want the smallest plugin: a counter" (`pi:recipes`, `docs/recipes/rc-counter/`) renamed
 for your plugin: rename the kind and grow it from there. It has no agent tool, no Settings part and no worker facet
-(step 4).
+(step 4). Tools for the agents always come from a set a place can switch off: the README it writes says where to start.
 
 **Names** (`pi:names`, `docs/names.md`): dot-separated kebab-case parts starting with a letter (`acme.reading-list`),
 yours to make unique; `pi.` and `earendil.` are Pi's own and refused. Every name the plugin declares is
@@ -46,28 +46,46 @@ npm install --ignore-scripts
 npm run format        # Biome writes Pi Roam's formatting (a long name reflows plugin.ts)
 npm run check         # tsc, Biome, pi-roam plugin check
 npm test              # the server tests: node --import @earendil-works/pi-roam/v1/testing/register --test "test/*.test.ts"
-npm run test:page     # the page tests (*.test.tsx) on page stand-ins
+npm run test:page     # the component tests (*.test.tsx), in a page of Chrome or Chromium (CHROMIUM_BIN names one it doesn't find)
 ```
 
 `tsconfig.json` extends `@earendil-works/pi-roam/tsconfig.plugin.json` and `biome.json` `@earendil-works/pi-roam/biome.plugin.json`:
 Pi Roam's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options.
-Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`.
-`--import @earendil-works/pi-roam/v1/testing/register` strips the types of another plugin's contract installed from npm
-(plugins ship as source, and Node strips no file under `node_modules`); ESM only, so the package is `"type":
-"module"` (`pi:testing` "Commands", `docs/testing.md`). `pi-roam plugin check` reads the files only and says what
+Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`; what
+`--import …/testing/register` is for: `pi:testing` "Commands" (`docs/testing.md`). `pi-roam plugin check` reads the files only and says what
 breaks the rules of steps 1 and 8, each finding with its fix.
 
 ## 3. Change it
 
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
-edit is pending until applied. Its dependencies are yours to install: Pi Roam never runs npm in your folder. After a
-change to `package.json` the row says to run `npm install` there, then Apply: Apply takes your install as done once
-npm's `package-lock.json` lists the dependencies your `package.json` does (an Apply before the install leaves it
-asked for; without a lockfile it takes it as done), and builds the plugin with `node_modules` as it is (a package you
-didn't install fails the build, naming it); no restart. Only Apply does this, not turning a plugin on or off or Check
-again. A restart remains only for a package listed in `chord.external` (a native module) that `npm install` moved to
-another version: Node keeps the version it loaded until the Pi restarts, and the row says so; one at the same version
-applies without one. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
+edit is pending until applied.
+
+**Nobody reloads the page.** An apply loads the new code into the server, the running sessions and every open page by
+itself. Where page code changed, each page draws itself anew: it keeps its address, scroll positions, open panes and
+what is in page slots (a message's draft), and loses what only a component held: a pane's own state, text typed into a
+field without a slot, an open menu or sheet, the focus (`pi:page`, "A plugin apply: the page mounted anew"). Only Pi's own
+code needs more: the apply names those files (`restartNeeded`), and `pi__control__plugins__restart({})` loads them; the
+pages come back by themselves then too.
+
+**While a person tries it,** keep each round short:
+
+1. The plugin is a folder source, as `new` makes it. Installed from GitHub or npm, remove that source first (its data
+   stays), then install your folder: a second source of the same name is refused.
+2. Make one small change. Run `npx tsc -p .` and the test of what changed (step 2's command with that one file), then
+   apply.
+3. Say what to try, and wait for their answer before the next change.
+
+Reviews, the whole test suite, docs, screenshots, the version and the push come once they are happy. One exception: a
+change of who may do what, or of stored data (step 7), is reviewed before other people get it, and an apply gives it to
+everyone on this Pi.
+
+A folder source's dependencies are yours to install: Pi Roam never runs npm in your folder. After a change to
+`package.json` the row says to run `npm install` there, then Apply: Apply takes your install as done once
+npm's lockfiles show it (an Apply before the install leaves it asked for, and says so) and builds the plugin with
+`node_modules` as it is (a package you didn't install fails the build, naming it); no restart. Only Apply does this, not
+turning a plugin on or off or Check again. With packages in `chord.external` (a native module) the install needs a
+restart of Pi instead: Node keeps what it loaded, and the row says so. The whole rule: Pi Roam's `docs/base.md`,
+"Plugin sources". Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
 the shape and its rules in `pi:plugins` §1, names in `pi:names`. A whole plugin to compare against: `examples/hello` in
 Pi Roam's folder, the scaffold's output, checked and tested on every change of Pi Roam.
 
@@ -77,16 +95,28 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
   `configuration: true` in its `thingPage`, so Settings and "+ New" show it with the configuration and it is shared
   through its place; one whose things people make and work in (the starter's counter) leaves it out. `pi:plugins` §2
   "A kind", "Configuration or content".
-- An agent tool for your kind: recipe "I want an agent tool for my kind"; `pi:harness` (`docs/harness.md`).
+- Tools for the agents: recipe "I want to give agents tools" (a whole plugin, `docs/recipes/rc-dice/`), and "I want an
+  agent tool for my kind" where they act on your things. They come from a set, a switch per tool, so each place decides
+  what its agents have; never from `thingTools`, which gives them to every session. `pi:harness` (`docs/harness.md`),
+  "The rule".
 - A view, its address, the phone and the desktop: recipe "I want a view for my kind, and its piece of the address";
   `pi:page` (`docs/page.md`).
-- An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`).
+- An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`). It isn't on Home by itself: recipe "I want my app on Home: a tile".
+- An app a phone or a desktop installs, its icon beside Pi's: recipe "I want my plugin to be an app on a phone, beside Pi"
+  (a whole plugin, `docs/recipes/rc-clock/`).
 - Another look for a part of Pi Roam's pages (the title bar, the coding rail, a session's tabs) or a part of your own in
   them: `pi:ui-extension-points` (`docs/ui-extension-points.md`), every token, registry and hook with its import.
 - A setting on a thing: recipe "I want a setting on a thing"; on a place's Settings face: "I want my plugin's settings on
   a place's Settings face".
 - A workspace kind: recipe "I want a workspace kind".
+- A list of things: of one workspace, recipe "I want a list of things in a view"; of a project with everything below it,
+  "I want every document in a project, with those of its sessions and the projects below it".
 - One thing of your kind in the Pi: recipe "I want one thing of my kind in Pi".
+- Another plugin yours needs, or does more with where it is there: recipe "I want my plugin to bring the plugins it
+  needs".
+- A contract other plugins use, and its next versions: recipe "I want to change a contract other plugins use"; what else of
+  yours they use (registries, components, schemas, helpers), and how each may change: `pi:plugins` §6, "When other plugins
+  use yours".
 
 ## 5. Configuration and policy in your plugin
 
@@ -115,20 +145,83 @@ admin" shows it whole).
 
 What a third party's test may use and which tier proves what: `pi:testing` "What runs where: the tiers"
 (`docs/testing.md`). A kind's server: `kindServer` from `/v1/testing` (the starter's `test/server.test.ts`); its view:
-page stand-ins from `/v1/testing/page` (`test/counter-view.test.tsx`); an agent tool: `testHarness`; end to end:
+a component test, `componentPage` from `/v1/testing/component` (`test/counter-view.test.tsx`); an agent tool: `testHarness`; end to end:
 `testServer`. Chord directly and Pi Roam's shared `test/` helpers are the built-ins' only.
 
-## 7. Data changes after shipping
+## 7. Data changes after shipping, and a new Pi Roam
+
+**When Pi Roam is updated under your plugin,** the plugin stays as it is. A Pi builds it with its own, newer files and
+gives it the contracts and schemas of the version in its `devDependencies` (`"@earendil-works/pi-roam": "1.13.0"`, one
+exact version): `ControlPlugins` keeps the methods and answers you wrote against, and a Pi schema you store stays the
+one you stored. Functions, components and hooks are the running Pi's, which change by adding wherever they can. Where a
+release breaks something, its changelog, `pi:changelog` (`CHANGELOG.md`), says who is hit and shows the change as code
+before and after, under "Breaking Changes".
+
+**The exact version matters.** With a range, a Pi takes your contracts from the version in your repository's lockfile,
+which npm doesn't publish, else from the lowest version the range admits: what works for you then fails for others. With
+no version at all your plugin gets the running Pi's newest, and breaks when a name moves. Write it in the `package.json`
+your plugin's dependencies come from; in a repository of several plugins the top one will do. A change in a lockfile alone
+counts after the next edit of the code or a restart of Pi.
+
+**To use something newer,** read "Breaking Changes" and "Changed" of every version above the one you built against, up to
+the one you move to: names that mean something newer now are under "Changed", each with the name the older one has now
+(`PluginDetailsV1`). Then
+
+```sh
+npm install --save-dev --save-exact @earendil-works/pi-roam@1.13.0   # without --save-exact npm writes a range
+npm run check && npm test
+```
+
+and raise the peer range to it. From then on your plugin gets that version's contracts, on every Pi, so a raise is a change
+of your code like any other: one a bot proposes (Dependabot, Renovate) needs the type check and the tests before it is
+merged. A Pi schema in your contract or your stored data may be another one now: `pi:plugins` §6, "When other plugins use
+yours", shows what to write then.
 
 Once a version ran somewhere, its stored data changes only by a version and a migration, with a test that opens the old
 store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after it shipped".
 
+The same goes for a contract other plugins use: one version of your plugin runs in a Pi, the newest, and it has to serve
+those built against the older ones: `pi:plugins` §6, "Your contracts have users", and the recipe "I want to change a
+contract other plugins use".
+
 ## 8. Share it
+
+The whole `package.json`, as `new` writes it (its versions are the running Pi Roam's and its tools'), renamed for npm and
+with a contract of another plugin it imports:
+
+```json
+{
+	"name": "@acme/reading-list",
+	"version": "0.1.0",
+	"description": "Links to read later, for people and agents.",
+	"keywords": ["pi-roam-plugin"],
+	"license": "MIT",
+	"repository": "github:acme/reading-list",
+	"type": "module",
+	"exports": { "./contract": "./contract.ts" },
+	"engines": { "node": ">=26.15.1" },
+	"dependencies": { "@acme/voice": "1.6.0" },
+	"peerDependencies": { "@earendil-works/pi-roam": "^1.12.0" },
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0",
+		"@biomejs/biome": "2.3.5",
+		"@testing-library/dom": "10.4.2",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+	}
+}
+```
 
 - Publish the repository on npm as source: no build, `"type": "module"`, `exports` naming your contracts only
   (`"./contract": "./contract.ts"`), never an `own*.ts` (`pi:plugins` §1 "Your plugin's API is its contract files").
-- `@earendil-works/pi-roam` stays a peer (`^` the version you tested) and a dev dependency, never in `dependencies`, nor
-  React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
+- `@earendil-works/pi-roam` stays a peer (`^` the version you tested) and a dev dependency at that exact version (no
+  range: it says which contracts your plugin knows), never in `dependencies`, nor React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.
@@ -139,9 +232,12 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
   npm refuses to publish such a package.
 - On GitHub, give the repository the topic `pi-roam-plugin` (`gh repo edit --add-topic pi-roam-plugin`): GitHub's
   search finds plugins by `topic:pi-roam-plugin`. A topic is the repository's setting, not a file's.
-- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A pinned source
-  (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their ranges at each
-  install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
+- What a person sees when yours is installed, updated, turned off or removed, with the plugins it requires:
+  `pi:plugins` §1, "What an install brings along".
+- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page; from a repository
+  `git:github.com/<owner>/<repository>`, which needs git on that computer (`pi:plugins` §1, "What the computer needs").
+  A pinned source (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their
+  ranges at each install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
 
 ## 9. Where it lives
 
@@ -183,13 +279,21 @@ The docs say how; the code shows it. Pi Roam's package folder on the machine (a 
 install's `node_modules`, the workspace's `packages/` in a checkout): their type declarations are each package's
 `dist/` (`.d.ts`), and Chord's docs its `docs/` (`plugin-authoring.md`, `design.md`).
 
+What changed between releases, and what to change in your plugin where one breaks it, is `pi:changelog`, `CHANGELOG.md` in
+the same folder ([on GitHub](https://github.com/earendil-works/pi/blob/main/apps/roam/CHANGELOG.md)): read its "Breaking Changes" from the
+version you built against up to the one you move to.
+
 You need not look for them: an agent whose session holds Work on This device is told the folders in its prompt, and
 the docs tool's list answers them as `root` (`pi__docs__tools__list({})`: `{ root, plugins, api, web, chord,
 chordDocs, durable, ai }`, each a full path).
 
 ## 12. Pitfalls
 
+- Rows you keep by a session or a person stay for good unless you remove them once that one is gone: `pi:plugins` §7,
+  "Rows of a session or a person go with it".
 - An owner's sign-in link is single use: open a new one for each browser.
 - `pi.` and `earendil.` names are refused outside Pi Roam's shipped plugins: a copied built-in needs a name of your own.
+- Page code never reads `location.pathname`, `location.href` or `document.URL`: `useRoute()` in a component,
+  `currentAddress()` elsewhere (`/v1/web`; `pi:page`, "The address and links"). `pi-roam plugin check` warns about them.
 - A dashed part reads `_` in tool names (step 1).
 - A long name: run `npm run format` before the first `npm run check`.

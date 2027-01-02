@@ -88,6 +88,22 @@ async function refusal(run: () => Promise<unknown>): Promise<string> {
 }
 
 describe("the files", () => {
+	it("the guide's whole package.json is the scaffold's, renamed, with a repository and a dependency", async () => {
+		const guide = await readFile(join(APP, "docs/writing-plugins.md"), "utf8");
+		const shown = JSON.parse(/```json\n(\{\n\t"name": "@acme\/[^`]*)```/.exec(guide)?.[1] ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		const written = JSON.parse(await readFile(join(APP, "examples/hello/package.json"), "utf8")) as Record<
+			string,
+			unknown
+		>;
+		const { name: _name, description: _description, ...rest } = written;
+		const { name: _shown, description: _said, repository, dependencies, ...same } = shown;
+		assert.deepEqual(same, rest);
+		assert.deepEqual([typeof repository, typeof dependencies], ["string", "object"]);
+	});
+
 	it("are the listed ones; plugin.json and plugin.ts name one plugin, the maker A's reader judges", async () => {
 		const files = repositoryFiles(
 			{ name: "acme.reading-list", title: "Reading list", description: "Links." },
@@ -117,22 +133,20 @@ describe("the files", () => {
 		assert.equal(derivedTitle("acme.reading-list"), "Reading list");
 	});
 
-	it("the recipe's files with three names replaced and nothing else changed", async () => {
+	it("the recipe's files with two names replaced and nothing else changed", async () => {
 		const texts = await recipe();
 		const files = repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, ROAM, texts);
 		for (const file of RECIPE_FILES) {
 			const back = files
 				.get(file)!
 				.replaceAll("acme.reading-list", "acme.counter")
-				.replaceAll("readingListPlugin", "counterPlugin")
-				.replace('name: "acme.counter", facet', 'name: "rc-counter", facet');
+				.replaceAll("readingListPlugin", "counterPlugin");
 			assert.equal(back, texts[file], file);
 		}
-		assert.match(files.get("test/counter-view.test.tsx")!, /facets: \[\{ name: "acme\.reading-list", facet/);
 		// A new name holding the old ones is replaced once.
 		const nested = repositoryFiles({ name: "acme.counter.rc-counter", title: "R", description: "D" }, ROAM, texts);
 		assert.match(nested.get("contract.ts")!, /rcCounterPlugin\.thing\("counter"/);
-		assert.match(nested.get("test/counter-view.test.tsx")!, /name: "acme\.counter\.rc-counter", facet/);
+		assert.match(nested.get("plugin.ts")!, /plugin\("acme\.counter\.rc-counter"\)/);
 	});
 
 	it("package.json: the manifest's description, the pi-roam-plugin keyword, MIT; peer ^version, dev dependency exact, the tool pins; a release's tarballs and overrides as they are", async () => {

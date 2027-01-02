@@ -74,11 +74,11 @@ export const catalog = {
 		restartFileCount: (count: number) => (count === 1 ? "1 archivo" : `${formatNumber(count)} archivos`),
 		restartInstallsWhy: (count: number) =>
 			count === 1
-				? "Reinicio necesario: dependencias de 1 plugin instaladas"
-				: `Reinicio necesario: dependencias de ${formatNumber(count)} plugins instaladas`,
+				? "Reinicio necesario: dependencias de 1 plugin modificadas"
+				: `Reinicio necesario: dependencias de ${formatNumber(count)} plugins modificadas`,
 		restartInstallCount: (count: number) => (count === 1 ? "1 plugin" : `${formatNumber(count)} plugins`),
 		restartInstalls:
-			"Dependencias instaladas que solo un reinicio carga (un módulo nativo que Node mantiene cargado):",
+			"Dependencias que solo un reinicio carga (paquetes que Node mantiene cargados): ejecuta npm install en sus carpetas y después reinicia:",
 		whatChanged: "Cambios",
 		toApplyHeading: "Por aplicar",
 		whyFiles: "archivos modificados",
@@ -120,7 +120,7 @@ export const catalog = {
 		lineFailed: "Con errores",
 		lineChanged: "Modificado",
 		lineInstall: "Requiere instalación",
-		lineInstallRestart: "Dependencias instaladas: reinicia para cargarlas",
+		lineInstallRestart: "Requiere instalación y después un reinicio",
 		lineOffPending: "Desactivado · aún no se ha quitado en todas partes",
 		lineOnPending: "Activado · aún no se ejecuta en todas partes",
 		needs: (count: number) =>
@@ -163,7 +163,10 @@ export const catalog = {
 		originInstalled: "Instalado",
 		originYours: "Tuyo",
 		pluginWarnings: "Advertencias",
+		pluginNeedsMissing: "Necesita (no instalados)",
 		pluginNeedsOff: "Necesita (desactivados)",
+		pluginNeedsOld: "Necesita una versión más reciente",
+		orNewer: (plugin: string, version: string) => `${plugin} ${version} o posterior`,
 		pluginRequires: "Requiere",
 		pluginNeededBy: "Necesario para",
 		changelog: "Registro de cambios",
@@ -208,9 +211,15 @@ export const catalog = {
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns:
 			"Su código de servidor se ejecuta en el equipo del servidor, con acceso a todos los datos de este Pi.",
+		previewRunsAll:
+			"El código de servidor de todos ellos se ejecuta en el equipo del servidor, con acceso a todos los datos de este Pi.",
+		previewWith: "Se añade también",
+		previewUpdates: (label: string, from: string, to: string) => `${label}, se actualiza de ${from} a ${to}`,
 		requiresOn: (name: string) => `Requiere ${name} (activado)`,
 		requiresOff: (name: string) => `Requiere ${name} (desactivado)`,
 		requiresMissing: (name: string) => `Requiere ${name} (no instalado)`,
+		requiresAdded: (name: string) => `Requiere ${name} (se instala también)`,
+		requiresUpdated: (name: string) => `Requiere ${name} (se actualiza también)`,
 		turnOnWith: (name: string) => `Activar también ${name}`,
 		install: "Instalar",
 		installing: "Instalando…",
@@ -243,12 +252,14 @@ export const catalog = {
 		sourceDepsChanged: (folder: string) =>
 			`Dependencias modificadas: ejecuta npm install en ${folder} y después Aplicar`,
 		sourceDepsChangedRestart: (folder: string) =>
-			`Dependencias instaladas en ${folder}: reinicia este Pi para cargarlas`,
+			`Dependencias modificadas: ejecuta npm install en ${folder} y después reinicia este Pi`,
 		upToDate: "Actualizado",
 		updateAvailable: (version: string) => `Actualización disponible: ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} necesita Pi Roam ${needs}`,
 		checkFailed: (why: string) => `No se pudo buscar actualizaciones: ${why}`,
 		updateTo: (version: string) => `Actualizar a ${version}`,
+		update: "Actualizar",
+		updateAsk: (label: string) => `¿Actualizar ${label}?`,
 		updating: "Actualizando…",
 		retrying: "Reintentando…",
 		remove: "Quitar",
@@ -256,6 +267,7 @@ export const catalog = {
 		removeWhat: (names: readonly string[]) =>
 			`Sus complementos se detienen (${LIST.format(names)}); sus datos se conservan.`,
 		removeWhatNone: "Sus complementos se detienen; sus datos se conservan.",
+		removeWhole: (what: string, needed: readonly string[]) => [what, ...needed.map((each) => `${each}.`)].join(" "),
 		neededBy: (plugin: string, requires: string) => `${plugin} necesita ${requires}`,
 		dismiss: "Descartar",
 		updateAll: (count: number) => `Actualizar todo (${formatNumber(count)})`,
@@ -274,6 +286,8 @@ export const catalog = {
 		hostStopped: "detenido",
 		hostFailed: "con errores",
 		buildFailedNoHost: (plugin: string) => `${plugin} · error al compilar (ningún host lo ejecutó)`,
+		applyInstallsWaiting: (plugins: string) => `Esperando npm install: ${plugins}`,
+		applyInstallsRestart: (plugins: string) => `Requiere reiniciar Pi: ${plugins}`,
 		applyFailedShort: "Con errores",
 		changesShort: (count: number) => (count === 1 ? "1 cambio" : `${formatNumber(count)} cambios`),
 		connecting: "Conectando…",
@@ -325,6 +339,18 @@ export const catalog = {
 		owner: "Propietario",
 		signIns: "Inicios de sesión",
 		anotherDevice: "Iniciar sesión en otro dispositivo",
+		toHomeScreen: "Añadir a la pantalla de inicio",
+		toHomeScreenLine: "Pi tendrá su propio icono y se abrirá sin el navegador alrededor. Tu sesión sigue iniciada.",
+		asApp: "Abrir Pi como app",
+		asAppLine: "Pi tendrá su propia ventana y su propio icono. Tu sesión sigue iniciada.",
+		androidMenu:
+			"Puede que Pi ya esté en tu pantalla de inicio. Si no, abre el menú del navegador y elige Añadir a pantalla de inicio.",
+		chromeMenu:
+			"Puede que Pi ya sea una app aquí. Si no, abre el menú del navegador, luego Enviar, guardar y compartir, y elige Instalar Pi Roam.",
+		edgeMenu:
+			"Puede que Pi ya sea una app aquí. Si no, abre el menú del navegador, luego Más herramientas, Aplicaciones, y elige Instalar este sitio como una aplicación.",
+		isOnHome: "Pi está en tu pantalla de inicio.",
+		isApp: "Pi ya es una app en este ordenador.",
 		signInsHint: "Todos los navegadores y dispositivos con tu sesión iniciada.",
 		thisBrowser: "Este navegador",
 		otherSignIns: "Otros inicios de sesión",

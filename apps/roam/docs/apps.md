@@ -92,7 +92,8 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
 which sets the default only while none is set, so an owner's choice (Start app under This Pi in Preferences) is
-never replaced. Home draws two buttons, Coding and Craft an app. To list every app but the one drawing the page,
+never replaced. Home draws a tile for Coding, then one for every plugin that adds one (`homePart` with `slot: "tile"`, `/v1/web/home`;
+recipes.md, "I want my app on Home: a tile"): registering an app puts none there. To list every app but the one drawing the page,
 a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome/switcher.ts`, `entriesOf`).
 
 ## Rules
@@ -157,7 +158,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   place's sessions, folders and things start under its name. Hovering over a row whose name ends in an ellipsis shows
   the full name in a tooltip. On desktop, root rows leave 22 px at the start and 16 px
   at the end. In the phone drawer they leave 16 px on both sides (8 px inset and 8 px row padding). No lines divide
-  the rail. The gap between Pinned and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
+  the rail. The gap between Pinned and the tree is 12 px, as is the gap between the root's last row and Global;
+  sections stand 8 px apart (`coding/rail.module.css`).
 
   An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
   "Nothing here yet". With things shown, the note appears only if none of them shows either. The tree leaves out
@@ -416,7 +418,7 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 ### Settings screens
 
 In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
-leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
+leads on to the person's own modal route (Profile, Preferences, Pi on this device, Sign in another device, Sign-ins); pressed again while Global settings is open,
 it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
 the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its
@@ -432,7 +434,8 @@ on a phone.
 A host that names the target itself (a session's pane, by its tab) draws `<Settings target={target} titled="host" />`:
 no head, so no Rename row either.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
-separate action for its content.
+separate action for its content, beside Share… and the plugins' items of the rail's rows (`CodingRailActions`,
+`CodingRailRows`' `actions`), which so reach a thing with things hidden in the rail too.
 
 On desktop, Global Settings opens a thing's Settings face to the right of the Things list. Each pane scrolls
 independently, and the list keeps its open groups. On phones and in narrow windows, the thing's Settings face
@@ -640,8 +643,9 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   Search renders the commands plugin's `CommandMenuButton` with its label as children and the phone drawer's
   `close` as its `onPress`. Header contributions stay mounted while the menu is open.
 - **A group** uses `{ slot: "body", part, order, component, title? }`, below the header actions. Pinned
-  (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
-  `RailRowView` so they open and have the menu.
+  (`pi.coding.pinned-section`) has order 10, Places (`pi.coding.places`) 50 and Archive
+  (`pi.coding.archive-section`) 90: an order between 50 and 90 puts your group below the tree, above Archive. Draw
+  rows through `RailRowView` so they open and have the menu.
 
   The rail draws a `title` above the section even if the section draws nothing. Without a `title`, an empty section
   takes no room. Pinned omits `title` and draws its own label when the reader has pins. It uses Elanor's group
@@ -664,9 +668,17 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any
   kind. Put a kind's own items in its `CodingRailRows` entry. `order` places items among the base items, from
-  Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
+  Pin or Unpin at 2 to Settings at 65. Slots 70-89 come after Share and Settings. Archive and Delete… always
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
+- **An item in the menu of an open tab** is the pane grid's, not the rail's: `TabMenuActions` (`/v1/web/layout`), its entry
+  the same shape, given what the tab shows. The session area says it for each of its tabs (`Pane.shows`,
+  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind. The app's own
+  items there are Share… (order 1), where the reader may share what the tab shows and its kind is shared on its own (its
+  face's `share`), and Settings (2), before any plugin's; in its own session screen only, never in a frame another app
+  places (`plugins/coding/tab-items.ts`). A thing or a place the app shows by itself in its main area has the same menu, a
+  `TitleBarItem` holding `PaneTabMenu` over one tab that can't close, its `host` the workspace it is seen from
+  (`plugins/coding/screen-menu.tsx`); none on a Settings face, which has Share already.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
@@ -781,7 +793,7 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   as memo props, the menus apart so a fold or a move renders no line), `coding/rail-menu.tsx` (an open menu holding
   its levels), `coding/fixtures/` (a level source answering a named state).
 - Lists: `coding/rail-sections.tsx` (Places: plain recursion, `OwnLevel`, `RowLevel` and `LevelView`, a component
-  per open level holding what it draws; the root's Archive).
+  per open level holding what it draws; Archive, a section of its own).
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx`
@@ -799,6 +811,6 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   and only the switching paragraph of "The chrome"; §20 "A place's Settings". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
   points ("I want my plugin's settings on a place's Settings face", "I want my own group in the coding rail", …), "I
-  want a settings screen per level in my app", "I want an app for home".
+  want a settings screen per level in my app", "I want my app on Home: a tile", "I want an app for home".
 - Source: `src/things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `test/things/app-order.test.ts`,
   `coding/test/`, `chrome/test/corner-button.test.ts`.

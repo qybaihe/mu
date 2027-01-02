@@ -1,7 +1,7 @@
 # pi-env agent
 
 `pi-env agent` keeps a machine permanently reachable for its owner through Radius, without SSH: the same binary as
-`pi-env serve`, run as a user service, connected outbound to the owner's Radius relay. Through it the owner's Pi (p2)
+`pi-env serve`, run as a user service, connected outbound to the owner's Radius relay. Through it the owner's Pi
 runs pi-env sessions on the machine, exactly as over SSH ([protocol.md](protocol.md)), and the machine's local HTTP
 services are reachable as port forwards. In Radius such a machine is a server row of kind `env`.
 
@@ -126,7 +126,7 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 | `agent.log` | state | the agent's log, moved to `agent.log.1` at 1 MiB (one generation kept) |
 
 On Linux and Android pi-env reads no `XDG_*` variable: every command must find the enrollment, whether it runs from
-a login shell, a plain `ssh host command` (how p2 runs `status` and `install`), cron or a service manager, and each of
+a login shell, a plain `ssh host command` (how a client runs `status` and `install`), cron or a service manager, and each of
 those sets the variables differently, if at all. Following them would let one shell enroll the machine a second time
 and another's `uninstall` remove nothing. An `XDG_DATA_HOME` or `XDG_STATE_HOME` that would put the directories
 elsewhere is named in a warning (stderr; the agent's log for the agent). macOS reads no variable, and Windows'
@@ -142,16 +142,25 @@ puts the next one in the Tools folder.
 
 ## Relay host
 
-The agent ports the host side of p2's brain (`apps/p2/plugins/radius/brain.ts`) to Rust, with the relay protocol of
+The agent is a host on Radius's relay, with the relay protocol of
 Radius (`packages/gateway/src/servers/protocol.ts`).
 
 - It connects `wss://<gateway>/v1/servers/<serverId>/connect?replace=1&name=<name>` with `Authorization: Bearer
   <access token>`, offering only `pi-server.host.v5`. The name is the configured one, else the host name.
 - Heartbeat: a `ping` after 20 s without any message from the relay, the connection counts as lost after 60 s
-  (wall-clock time, so a sleep is noticed at once). Reconnects back off from 1 s, doubling, to 30 s.
+  (wall-clock time, so a sleep is noticed at once).
+- Reconnects back off from 1 s, doubling, to 30 s, and to 5 min while they are refused with 409; at least as long as
+  a refusal's `Retry-After` (seconds, at most an hour) asks, each up to a quarter longer at random. A connection that
+  lasted a minute starts the backoff over; a shorter one does not.
 - Replacement: a host closed with 1012 "Server host replaced" was replaced by another agent with the same server ID;
   it reconnects without `replace`, so the relay answers 409 until the other one is gone, and replaces again once it
   is connected.
+- Copied machines: an image or a container made of an enrolled machine carries its `agent.json` and
+  `credentials.json`, so every copy is the same machine to Radius. One is connected, the others wait with 409 for as
+  long as they run and their credentials hold, and their `status` and log say so (with Radius's answer). Leave the
+  data directory out of images and enroll each machine at its first start (`pi-env install --code-stdin`); a copy that
+  runs already becomes a machine of its own with `pi-env install --code CODE` (and its `--state DIR`, if any) and an
+  ordinary code from Add machine. A re-enroll code would keep the copied server ID and revoke the other copies.
 - Tokens: the access token is refreshed (`grant_type=refresh_token`) when it expires within 5 minutes, and after the
   gateway answered 401 for it; a returned refresh token replaces the stored one. A refresh refused with 400 or 401
   means the machine was removed (after Remove, the host connect answers 401 `invalid_token` and the refresh
@@ -193,8 +202,7 @@ Env channel sessions have the operations `forwards`, `forwardSet` and `forwardRe
 
 ### Forward proxy
 
-A channel naming a forward goes to `localhost:<port>` of that forward (127.0.0.1 first, then ::1), as p2's
-`#openForward` does:
+A channel naming a forward goes to `localhost:<port>` of that forward (127.0.0.1 first, then ::1):
 
 - An unknown forward answers 404 "This port forward does not exist (any more)." (HTTP) or is refused with 1008
   (WebSocket). An anonymous channel (no principal, from the public `pub--` origin) reaches only forwards marked public;
@@ -244,9 +252,24 @@ the socket's lock.
 | system | service | validated |
 |---|---|---|
 | Linux | systemd user unit `~/.config/systemd/user/<name>.service` running `<data>/bin/pi-env agent` (`Restart=always`, `RestartSec=2`), `daemon-reload`, `enable`, `restart`; then `loginctl enable-linger $USER`, with a warning when that fails. Without a user systemd (`systemctl --user show-environment` fails): `none`, with `nohup` and crontab `@reboot` instructions | compiles (clippy for aarch64 and x86_64 musl); not run |
-| macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
-| Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
+| macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5, `ProcessType` `Interactive`), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
+| Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, `Priority` 4, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
 | Android (Termux) | `~/.termux/boot/<name>` (needs the Termux:Boot app) and a start now, detached; no restart after a crash | **unvalidated**: compiles (clippy for aarch64-linux-android) |
+
+Priority: what the agent runs is work a person waits for, and it inherits the service's priority, so the service has the
+normal one. launchd throttles the CPU and I/O of a job without `ProcessType` (its threads stay at priority 20, whatever
+QoS they ask for); `Interactive` gives it an app's limits, none. A scheduled task without `Priority` runs at 7: below
+normal, with low I/O priority. systemd's defaults are already normal. `install` writes the definition anew and restarts
+the service whenever it replaces the binary, so an installed agent gets a changed definition with its next update.
+
+The Mac app's permissions (macOS): the privacy system counts a launchd job as the program launchd started, also after an
+exec. So when the Pi Roam app is installed, `install` makes the LaunchAgent start the app's executable, which execs
+the agent: `Pi Roam.app/Contents/MacOS/Pi Roam --pi-env-agent <data>/bin/pi-env agent`. Prompts then name Pi Roam, and
+what a person allowed it holds for the agent and what it runs. Nothing else differs: the same job, label and process.
+`install` looks for `Pi Roam.app`, then `Pi Roam Dev.app`, in `~/Applications`, then `/Applications`, and takes the
+first whose `Info.plist` has `PiEnvAgent` (an older app would open its window). It decides only when it writes the
+LaunchAgent: an app installed later is used from the next pi-env update or `install --force`, and once the app is
+deleted or moved, the agent doesn't start until `install` runs again, which a Pi Roam server does at its start.
 
 Login environment (POSIX): a service starts with a bare environment (launchd's PATH is `/usr/bin:/bin:/usr/sbin:/sbin`).
 At startup, before any other thread, the agent runs `$SHELL -l -c 'env -0'` (the shell from `SHELL`, else the password
@@ -261,7 +284,7 @@ this on every start, whether or not a service started it, so changes to the logi
   "Enrollment") instead of always using a new server ID.
 - `install --service-name NAME` is an addition: tests need a label of their own, and it allows several agents per user.
   `agent.json` records the service (`service: {kind, name}`) so `status` and `uninstall` find it.
-- Forward URLs have no trailing slash (p2's own forward views add one).
+- Forward URLs have no trailing slash.
 - `forwards` items always carry `public` (a boolean); `url` and `publicUrl` are absent while the machine's origin is
   unknown.
 - The login environment is captured on every POSIX start of `agent`, not only under a service.

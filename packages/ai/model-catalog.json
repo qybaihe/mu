@@ -1242,6 +1242,46 @@
       "type": "chat"
     },
     {
+      "id": "eu.anthropic.claude-fable-5-2",
+      "name": "Claude Fable 5.2 (EU)",
+      "api": "bedrock-converse-stream",
+      "provider": "amazon-bedrock",
+      "baseUrl": "https://bedrock-runtime.eu-central-1.amazonaws.com",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 8.8,
+        "output": 44,
+        "cacheRead": 0.22,
+        "cacheWrite": 11
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 128000,
+      "compat": {
+        "supportsStrictMode": true
+      },
+      "thinkingLevelMap": {
+        "xhigh": "xhigh",
+        "max": "max",
+        "off": null
+      },
+      "inputLimits": {
+        "images": {
+          "maxPerMessage": 20,
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
       "name": "Claude Haiku 4.5 (EU)",
       "api": "bedrock-converse-stream",
@@ -1723,8 +1763,8 @@
         "cacheRead": 0,
         "cacheWrite": 0
       },
-      "contextWindow": 128000,
-      "maxTokens": 8192,
+      "contextWindow": 131072,
+      "maxTokens": 131072,
       "inputLimits": {
         "images": {
           "maxPerMessage": 20,
@@ -2540,6 +2580,51 @@
       "type": "chat"
     },
     {
+      "id": "global.moonshotai.kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash (Global)",
+      "api": "bedrock-converse-stream",
+      "provider": "amazon-bedrock",
+      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.36,
+        "output": 1.44,
+        "cacheRead": 0.0072,
+        "cacheWrite": 0.54
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsReasoningReplay": false
+      },
+      "inputLimits": {
+        "images": {
+          "maxPerMessage": 20,
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "global.openai.gpt-5.6-luna",
       "name": "GPT-5.6 Luna (Global)",
       "api": "bedrock-converse-stream",
@@ -3314,6 +3399,9 @@
       },
       "contextWindow": 200000,
       "maxTokens": 64000,
+      "compat": {
+        "supportsStrictMode": true
+      },
       "inputLimits": {
         "images": {
           "maxPerMessage": 20,
@@ -3394,6 +3482,9 @@
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
+      "compat": {
+        "supportsStrictMode": true
+      },
       "thinkingLevelMap": {
         "xhigh": "xhigh",
         "max": "max"
@@ -3430,6 +3521,9 @@
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
+      "compat": {
+        "supportsStrictMode": true
+      },
       "thinkingLevelMap": {
         "xhigh": "xhigh",
         "max": "max"
@@ -6488,8 +6582,8 @@
         "cacheRead": 0,
         "cacheWrite": 0
       },
-      "contextWindow": 128000,
-      "maxTokens": 8192,
+      "contextWindow": 131072,
+      "maxTokens": 131072,
       "inputLimits": {
         "images": {
           "maxPerMessage": 20,
@@ -6560,6 +6654,51 @@
       "maxTokens": 1048576,
       "thinkingLevelMap": {
         "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsReasoningReplay": false
+      },
+      "inputLimits": {
+        "images": {
+          "maxPerMessage": 20,
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "us.moonshotai.kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash (US)",
+      "api": "bedrock-converse-stream",
+      "provider": "amazon-bedrock",
+      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.396,
+        "output": 1.584,
+        "cacheRead": 0.00792,
+        "cacheWrite": 0.594
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "thinkingLevelMap": {
+        "off": null,
         "minimal": null,
         "low": "low",
         "medium": "medium",
@@ -12055,7 +12194,7 @@
       "cost": {
         "input": 1.25,
         "output": 5,
-        "cacheRead": 0.625,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 128000,
@@ -12089,7 +12228,7 @@
       "cost": {
         "input": 0.075,
         "output": 0.3,
-        "cacheRead": 0.0375,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 128000,
@@ -12168,7 +12307,16 @@
         "input": 2.5,
         "output": 15,
         "cacheRead": 0.25,
-        "cacheWrite": 0
+        "cacheWrite": 2.5,
+        "tiers": [
+          {
+            "inputTokensAbove": 272000,
+            "input": 5,
+            "output": 22.5,
+            "cacheRead": 0.5,
+            "cacheWrite": 5
+          }
+        ]
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
@@ -12299,8 +12447,17 @@
       "cost": {
         "input": 30,
         "output": 180,
-        "cacheRead": 0,
-        "cacheWrite": 0
+        "cacheRead": 30,
+        "cacheWrite": 30,
+        "tiers": [
+          {
+            "inputTokensAbove": 272000,
+            "input": 60,
+            "output": 270,
+            "cacheRead": 60,
+            "cacheWrite": 60
+          }
+        ]
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
@@ -12344,7 +12501,16 @@
         "input": 5,
         "output": 30,
         "cacheRead": 0.5,
-        "cacheWrite": 0
+        "cacheWrite": 5,
+        "tiers": [
+          {
+            "inputTokensAbove": 272000,
+            "input": 10,
+            "output": 45,
+            "cacheRead": 1,
+            "cacheWrite": 10
+          }
+        ]
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
@@ -12387,8 +12553,17 @@
       "cost": {
         "input": 30,
         "output": 180,
-        "cacheRead": 0,
-        "cacheWrite": 0
+        "cacheRead": 30,
+        "cacheWrite": 30,
+        "tiers": [
+          {
+            "inputTokensAbove": 272000,
+            "input": 60,
+            "output": 270,
+            "cacheRead": 60,
+            "cacheWrite": 60
+          }
+        ]
       },
       "contextWindow": 1000000,
       "maxTokens": 128000,
@@ -14493,6 +14668,52 @@
       "type": "chat"
     },
     {
+      "id": "accounts/fireworks/models/glm-5p4",
+      "name": "GLM-5.4",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.4,
+        "output": 4.4,
+        "cacheRead": 0.26,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 131072,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "accounts/fireworks/models/hy4-flash",
       "name": "Hy4 flash",
       "api": "anthropic-messages",
@@ -14510,6 +14731,54 @@
         "cacheWrite": 0
       },
       "contextWindow": 524288,
+      "maxTokens": 65536,
+      "compat": {
+        "allowEmptySignature": true,
+        "sendSessionAffinityHeaders": true,
+        "supportsEagerToolInputStreaming": false,
+        "supportsCacheControlOnTools": false,
+        "supportsLongCacheRetention": false,
+        "forceAdaptiveThinking": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": null
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/models/hy4p1-flash",
+      "name": "Hy4.1 flash",
+      "api": "anthropic-messages",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.07,
+        "output": 0.281,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 524283,
       "maxTokens": 65536,
       "compat": {
         "allowEmptySignature": true,
@@ -14717,6 +14986,56 @@
       },
       "thinkingLevelMap": {
         "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/models/kimi-k3p2-flash",
+      "name": "Kimi K3.2 Flash",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 1048573,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "openai",
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
         "minimal": null,
         "low": "low",
         "medium": null,
@@ -14966,6 +15285,44 @@
       "type": "chat"
     },
     {
+      "id": "accounts/fireworks/models/nemotron-3p5-super-vl",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "api": "anthropic-messages",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.2,
+        "output": 0.5,
+        "cacheRead": 0.04,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 8192,
+      "compat": {
+        "allowEmptySignature": true,
+        "sendSessionAffinityHeaders": true,
+        "supportsEagerToolInputStreaming": false,
+        "supportsCacheControlOnTools": false,
+        "supportsLongCacheRetention": false
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
       "name": "Nemotron 3.5 Lightning 30B A3B",
       "api": "anthropic-messages",
@@ -15094,7 +15451,7 @@
         "cacheRead": 0.075,
         "cacheWrite": 0
       },
-      "contextWindow": 262144,
+      "contextWindow": 1048573,
       "maxTokens": 262144,
       "compat": {
         "allowEmptySignature": true,
@@ -15207,6 +15564,54 @@
         "medium": null,
         "high": "high",
         "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/models/ultramarine-1p5-flash",
+      "name": "Ultramarine 1.5 Flash",
+      "api": "anthropic-messages",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1,
+        "cacheRead": 0.03,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "compat": {
+        "allowEmptySignature": true,
+        "sendSessionAffinityHeaders": true,
+        "supportsEagerToolInputStreaming": false,
+        "supportsCacheControlOnTools": false,
+        "supportsLongCacheRetention": false,
+        "forceAdaptiveThinking": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
         "max": "max"
       },
       "inputLimits": {
@@ -16524,6 +16929,52 @@
       "type": "chat"
     },
     {
+      "id": "accounts/fireworks/routers/glm-5p4-spot",
+      "name": "GLM-5.4 Spot",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.7,
+        "output": 2.2,
+        "cacheRead": 0.13,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 131072,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "accounts/fireworks/routers/glm-fast-latest",
       "name": "GLM 5.3 Fast (Latest)",
       "api": "openai-completions",
@@ -16984,6 +17435,56 @@
       "type": "chat"
     },
     {
+      "id": "accounts/fireworks/routers/kimi-k3p1-pro-flex",
+      "name": "Kimi K3.1 Pro Flex",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1,
+        "output": 5,
+        "cacheRead": 0.1,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "openai",
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "accounts/fireworks/routers/kimi-k3p1-pro-spot",
       "name": "Kimi K3.1 Pro Spot",
       "api": "openai-completions",
@@ -17164,6 +17665,156 @@
       },
       "thinkingLevelMap": {
         "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p2-flash-flex",
+      "name": "Kimi K3.2 Flash Flex",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 1048573,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "openai",
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p2-flash-spot",
+      "name": "Kimi K3.2 Flash Spot",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 1048573,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "openai",
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "accounts/fireworks/routers/kimi-k3p2-flash-us",
+      "name": "Kimi K3.2 Flash (US)",
+      "api": "openai-completions",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.375,
+        "output": 1.5,
+        "cacheRead": 0.0075,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048573,
+      "maxTokens": 1048573,
+      "compat": {
+        "supportsStrictMode": true,
+        "supportsStore": false,
+        "sendSessionAffinityHeaders": true,
+        "supportsLongCacheRetention": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "openai",
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
         "minimal": null,
         "low": "low",
         "medium": null,
@@ -17376,6 +18027,54 @@
       "type": "chat"
     },
     {
+      "id": "accounts/fireworks/routers/muse-spark-open-ultrafast",
+      "name": "Muse Spark Open Ultra-fast",
+      "api": "anthropic-messages",
+      "provider": "fireworks",
+      "baseUrl": "https://api.fireworks.ai/inference",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 3.125,
+        "output": 10.625,
+        "cacheRead": 0.375,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "compat": {
+        "allowEmptySignature": true,
+        "sendSessionAffinityHeaders": true,
+        "supportsEagerToolInputStreaming": false,
+        "supportsCacheControlOnTools": false,
+        "supportsLongCacheRetention": false,
+        "forceAdaptiveThinking": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": null
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "accounts/fireworks/routers/nemotron-3-ultra-nvfp4-spot",
       "name": "Nemotron 3 Ultra 550B A55B Spot",
       "api": "anthropic-messages",
@@ -17504,7 +18203,7 @@
         "cacheRead": 0.0375,
         "cacheWrite": 0
       },
-      "contextWindow": 262144,
+      "contextWindow": 1048573,
       "maxTokens": 262144,
       "compat": {
         "allowEmptySignature": true,
@@ -19046,64 +19745,6 @@
       "type": "chat"
     },
     {
-      "id": "grok-4.5",
-      "name": "Grok 4.5",
-      "api": "openai-responses",
-      "provider": "github-copilot",
-      "baseUrl": "https://api.individual.githubcopilot.com",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 2,
-        "output": 6,
-        "cacheRead": 0.5,
-        "cacheWrite": 0,
-        "tiers": [
-          {
-            "inputTokensAbove": 200000,
-            "input": 4,
-            "output": 12,
-            "cacheRead": 1,
-            "cacheWrite": 0
-          }
-        ]
-      },
-      "contextWindow": 500000,
-      "maxTokens": 128000,
-      "headers": {
-        "User-Agent": "GitHubCopilotChat/0.35.0",
-        "Editor-Version": "vscode/1.107.0",
-        "Editor-Plugin-Version": "copilot-chat/0.35.0",
-        "Copilot-Integration-Id": "vscode-chat"
-      },
-      "compat": {
-        "supportsStrictMode": true
-      },
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": null,
-        "max": null
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
       "id": "grok-4.7",
       "name": "Grok 4.7",
       "api": "openai-responses",
@@ -20039,7 +20680,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 32768,
+      "maxTokens": 65536,
       "thinkingLevelMap": {
         "off": null,
         "minimal": null,
@@ -20086,7 +20727,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 32768,
+      "maxTokens": 65536,
       "thinkingLevelMap": {
         "off": null,
         "minimal": null,
@@ -21343,6 +21984,51 @@
       "type": "chat"
     },
     {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "api": "google-vertex",
+      "provider": "google-vertex",
+      "baseUrl": "https://{location}-aiplatform.googleapis.com",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.075,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 65536,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": "minimal",
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": null
+      },
+      "compat": {
+        "thinkingConfig": "level",
+        "requiresToolCallId": true,
+        "supportsStrictMode": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "gemini-robotics-er-2-preview",
       "name": "Gemini Robotics-ER 2 Preview",
       "api": "google-vertex",
@@ -21542,8 +22228,8 @@
       ],
       "cost": {
         "input": 0.9,
-        "output": 2.7,
-        "cacheRead": 0.0297,
+        "output": 2.1,
+        "cacheRead": 0.03,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -21751,7 +22437,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 163840,
-      "maxTokens": 65536,
+      "maxTokens": 64000,
       "compat": {
         "supportsStrictMode": true
       },
@@ -21835,11 +22521,11 @@
       "cost": {
         "input": 0.2156,
         "output": 0.6468,
-        "cacheRead": 0.00686,
+        "cacheRead": 0.0069,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 384000,
+      "maxTokens": 262144,
       "compat": {
         "supportsStrictMode": true
       },
@@ -21875,9 +22561,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.888188,
-        "output": 1.5082,
-        "cacheRead": 0.2,
+        "input": 1.3,
+        "output": 2.6,
+        "cacheRead": 0.1,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -21907,9 +22593,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.55,
-        "output": 2,
-        "cacheRead": 0.3,
+        "input": 0.9,
+        "output": 2.6,
+        "cacheRead": 0.0873,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -21940,9 +22626,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
-        "output": 0.2,
-        "cacheRead": 0.02,
+        "input": 0.05,
+        "output": 0.24,
+        "cacheRead": 0.024,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -21983,9 +22669,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.051,
-        "output": 0.25,
-        "cacheRead": 0.0021,
+        "input": 0.045,
+        "output": 0.27,
+        "cacheRead": 0.0025,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22026,9 +22712,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.04,
-        "output": 0.08,
-        "cacheRead": 0.034,
+        "input": 0.07,
+        "output": 0.12,
+        "cacheRead": 0.0091,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22137,9 +22823,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.06375,
-        "output": 0.19125,
-        "cacheRead": 0.031875,
+        "input": 0.049,
+        "output": 0.175,
+        "cacheRead": 0.024,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -22171,9 +22857,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.108,
-        "output": 0.324,
-        "cacheRead": 0.09,
+        "input": 0.059,
+        "output": 0.098,
+        "cacheRead": 0.029,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -22276,7 +22962,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 128000,
-      "maxTokens": 128000,
+      "maxTokens": 8192,
       "compat": {
         "supportsStrictMode": true
       },
@@ -22420,9 +23106,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.3,
-        "output": 1.2,
-        "cacheRead": 0.04,
+        "input": 0.26,
+        "output": 1.08,
+        "cacheRead": 0.035,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22715,9 +23401,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.105,
-        "output": 0.3,
-        "cacheRead": 0.0125,
+        "input": 0.21,
+        "output": 0.6,
+        "cacheRead": 0.025,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22758,9 +23444,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.0525,
-        "output": 0.15,
-        "cacheRead": 0.00625,
+        "input": 0.105,
+        "output": 0.3,
+        "cacheRead": 0.0125,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22946,9 +23632,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.93,
-        "output": 5.05,
-        "cacheRead": 0.071,
+        "input": 1.2,
+        "output": 4.5,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -22991,29 +23677,6 @@
         "input": 0.3,
         "output": 1.2,
         "cacheRead": 0.06,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "maxTokens": 262144,
-      "compat": {
-        "supportsStrictMode": true
-      },
-      "type": "chat"
-    },
-    {
-      "id": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
-      "name": "Nemotron 3 Nano 30B A3B",
-      "api": "openai-completions",
-      "provider": "huggingface",
-      "baseUrl": "https://router.huggingface.co/v1",
-      "reasoning": true,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0.06,
-        "output": 0.24,
-        "cacheRead": 0.012,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -23365,29 +24028,6 @@
       "type": "chat"
     },
     {
-      "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
-      "name": "Qwen3 30B-A3B Instruct 2507",
-      "api": "openai-completions",
-      "provider": "huggingface",
-      "baseUrl": "https://router.huggingface.co/v1",
-      "reasoning": false,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0.1,
-        "output": 0.3,
-        "cacheRead": 0.1,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "maxTokens": 16384,
-      "compat": {
-        "supportsStrictMode": true
-      },
-      "type": "chat"
-    },
-    {
       "id": "Qwen/Qwen3-32B",
       "name": "Qwen3 32B",
       "api": "openai-completions",
@@ -23690,7 +24330,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 32768,
+      "maxTokens": 65536,
       "compat": {
         "supportsStrictMode": true
       },
@@ -23796,8 +24436,8 @@
       ],
       "cost": {
         "input": 0.1,
-        "output": 0.88,
-        "cacheRead": 0.045,
+        "output": 0.89,
+        "cacheRead": 0.035,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -23861,12 +24501,12 @@
         "image"
       ],
       "cost": {
-        "input": 0.04,
-        "output": 1.35,
-        "cacheRead": 0.018,
+        "input": 0.11,
+        "output": 1.24,
+        "cacheRead": 0.033,
         "cacheWrite": 0
       },
-      "contextWindow": 1000000,
+      "contextWindow": 262144,
       "maxTokens": 131072,
       "compat": {
         "supportsStrictMode": true
@@ -23904,9 +24544,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.02,
-        "output": 0.15,
-        "cacheRead": 0,
+        "input": 0.06,
+        "output": 0.1,
+        "cacheRead": 0.0015,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24056,9 +24696,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.834,
-        "output": 2.501,
-        "cacheRead": 0.042,
+        "input": 0.417,
+        "output": 1.2505,
+        "cacheRead": 0.021,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24099,9 +24739,52 @@
         "image"
       ],
       "cost": {
-        "input": 0.0195,
-        "output": 0.07175,
-        "cacheRead": 0.001025,
+        "input": 0.035,
+        "output": 0.1405,
+        "cacheRead": 0.0015,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 65536,
+      "compat": {
+        "supportsStrictMode": true
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": null
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "tencent/Hy4.1-flash",
+      "name": "Hy4.1 flash",
+      "api": "openai-completions",
+      "provider": "huggingface",
+      "baseUrl": "https://router.huggingface.co/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.055,
+        "output": 0.165,
+        "cacheRead": 0.00165,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24148,7 +24831,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 1048576,
+      "maxTokens": 262144,
       "compat": {
         "supportsStrictMode": true
       },
@@ -24187,7 +24870,7 @@
       "cost": {
         "input": 0.06,
         "output": 0.24,
-        "cacheRead": 0.01,
+        "cacheRead": 0.012,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24228,8 +24911,8 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
-        "output": 0.5,
+        "input": 0.3,
+        "output": 1,
         "cacheRead": 0.03,
         "cacheWrite": 0
       },
@@ -24240,49 +24923,6 @@
       },
       "thinkingLevelMap": {
         "off": null,
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "thinkingmachines/Inkling-Small",
-      "name": "Inkling Small",
-      "api": "openai-completions",
-      "provider": "huggingface",
-      "baseUrl": "https://router.huggingface.co/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.45,
-        "output": 1.2,
-        "cacheRead": 0.1,
-        "cacheWrite": 0
-      },
-      "contextWindow": 524288,
-      "maxTokens": 524288,
-      "compat": {
-        "supportsStrictMode": true
-      },
-      "thinkingLevelMap": {
-        "off": "none",
         "minimal": "minimal",
         "low": "low",
         "medium": "medium",
@@ -24319,7 +24959,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 32768,
       "compat": {
         "supportsStrictMode": true
       },
@@ -24346,9 +24986,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.25,
-        "output": 0.8,
-        "cacheRead": 0.05,
+        "input": 0.07,
+        "output": 0.14,
+        "cacheRead": 0.0014,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24555,9 +25195,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.0698,
-        "output": 1.32,
-        "cacheRead": 0,
+        "input": 0.0774,
+        "output": 1.554,
+        "cacheRead": 0.0765,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -24588,9 +25228,52 @@
         "image"
       ],
       "cost": {
-        "input": 0.042,
-        "output": 0.184,
-        "cacheRead": 0.041,
+        "input": 0.05,
+        "output": 0.12,
+        "cacheRead": 0.03,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "compat": {
+        "supportsStrictMode": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "zai-org/GLM-5.4",
+      "name": "GLM-5.4",
+      "api": "openai-completions",
+      "provider": "huggingface",
+      "baseUrl": "https://router.huggingface.co/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.12,
+        "output": 0.9,
+        "cacheRead": 0.18,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -26533,129 +27216,6 @@
   ],
   "moonshotai": [
     {
-      "id": "kimi-k2.6",
-      "name": "Kimi K2.6",
-      "api": "openai-completions",
-      "provider": "moonshotai",
-      "baseUrl": "https://api.moonshot.ai/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.95,
-        "output": 4,
-        "cacheRead": 0.16,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "maxTokens": 262144,
-      "compat": {
-        "supportsStore": false,
-        "supportsReasoningEffort": false,
-        "maxTokensField": "max_tokens",
-        "supportsStrictMode": false,
-        "thinkingFormat": "deepseek",
-        "supportsMidConvoSystemMessages": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "api": "openai-completions",
-      "provider": "moonshotai",
-      "baseUrl": "https://api.moonshot.ai/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.95,
-        "output": 4,
-        "cacheRead": 0.19,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "maxTokens": 262144,
-      "compat": {
-        "supportsStore": false,
-        "supportsReasoningEffort": false,
-        "maxTokensField": "max_tokens",
-        "supportsStrictMode": false,
-        "thinkingFormat": "deepseek",
-        "supportsMidConvoSystemMessages": true
-      },
-      "thinkingLevelMap": {
-        "off": null
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "kimi-k2.7-code-highspeed",
-      "name": "Kimi K2.7 Code HighSpeed",
-      "api": "openai-completions",
-      "provider": "moonshotai",
-      "baseUrl": "https://api.moonshot.ai/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 1.9,
-        "output": 8,
-        "cacheRead": 0.38,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "maxTokens": 262144,
-      "compat": {
-        "supportsStore": false,
-        "supportsReasoningEffort": false,
-        "maxTokensField": "max_tokens",
-        "supportsStrictMode": false,
-        "thinkingFormat": "deepseek",
-        "supportsMidConvoSystemMessages": true
-      },
-      "thinkingLevelMap": {
-        "off": null
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
       "id": "kimi-k3",
       "name": "Kimi K3",
       "api": "openai-completions",
@@ -26791,6 +27351,56 @@
         "medium": null,
         "high": "high",
         "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "api": "openai-completions",
+      "provider": "moonshotai",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "compat": {
+        "supportsStore": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsStrictMode": false,
+        "thinkingFormat": "openai",
+        "requiresReasoningContentOnAssistantMessages": true,
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
         "max": "max"
       },
       "inputLimits": {
@@ -27079,6 +27689,56 @@
         }
       },
       "type": "chat"
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "api": "openai-completions",
+      "provider": "moonshotai-cn",
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.2991,
+        "output": 1.1966,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "compat": {
+        "supportsStore": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsStrictMode": false,
+        "thinkingFormat": "openai",
+        "requiresReasoningContentOnAssistantMessages": true,
+        "supportsMidConvoSystemMessages": true,
+        "supportsMidConvoToolAdditions": true
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
     }
   ],
   "nebius": [
@@ -27168,6 +27828,100 @@
     {
       "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
       "name": "DeepSeek V4.1 Flash 1017 (fast)",
+      "api": "openai-completions",
+      "provider": "nebius",
+      "baseUrl": "https://api.tokenfactory.nebius.com/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.6,
+        "output": 2.4,
+        "cacheRead": 0.012,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 384000,
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsLongCacheRetention": false
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "api": "openai-completions",
+      "provider": "nebius",
+      "baseUrl": "https://api.tokenfactory.nebius.com/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 384000,
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsLongCacheRetention": false
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
+      "name": "DeepSeek V4.1 Flash 1214 (fast)",
       "api": "openai-completions",
       "provider": "nebius",
       "baseUrl": "https://api.tokenfactory.nebius.com/v1",
@@ -27451,6 +28205,53 @@
         "medium": "medium",
         "high": "high",
         "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "moonshotai/Kimi-K3.2-Flash",
+      "name": "Kimi K3.2 Flash",
+      "api": "openai-completions",
+      "provider": "nebius",
+      "baseUrl": "https://api.tokenfactory.nebius.com/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "maxTokensField": "max_tokens",
+        "supportsLongCacheRetention": false
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
         "max": "max"
       },
       "inputLimits": {
@@ -31835,6 +32636,51 @@
       "type": "chat"
     },
     {
+      "id": "crux-alpha-free",
+      "name": "Crux-Alpha Free",
+      "api": "openai-completions",
+      "provider": "opencode",
+      "baseUrl": "https://opencode.ai/inference/openai/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "compat": {
+        "supportsStore": false,
+        "supportsStrictMode": true,
+        "maxTokensField": "max_tokens"
+      },
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
       "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro",
       "api": "openai-completions",
@@ -32543,40 +33389,6 @@
         "input": 0.56,
         "output": 1.76,
         "cacheRead": 0.104,
-        "cacheWrite": 0
-      },
-      "contextWindow": 1000000,
-      "maxTokens": 131072,
-      "compat": {
-        "supportsStore": false,
-        "supportsStrictMode": true,
-        "maxTokensField": "max_tokens"
-      },
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "type": "chat"
-    },
-    {
-      "id": "glm-5.3-fast",
-      "name": "GLM-5.3 Fast",
-      "api": "openai-completions",
-      "provider": "opencode",
-      "baseUrl": "https://opencode.ai/inference/openai/v1",
-      "reasoning": true,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 2.8,
-        "output": 8.8,
-        "cacheRead": 0.52,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -34162,7 +34974,7 @@
     },
     {
       "id": "hy4-flash-free",
-      "name": "Hy4 flash Free",
+      "name": "Hy4.1 flash Free",
       "api": "openai-completions",
       "provider": "opencode",
       "baseUrl": "https://opencode.ai/inference/openai/v1",
@@ -34293,53 +35105,6 @@
         "output": 10,
         "cacheRead": 0.2,
         "cacheWrite": 2
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 1048576,
-      "compat": {
-        "supportsStore": false,
-        "supportsStrictMode": true,
-        "maxTokensField": "max_tokens",
-        "supportsMidConvoSystemMessages": true,
-        "supportsMidConvoToolAdditions": true
-      },
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "kimi-k3.1-pro-fast",
-      "name": "Kimi K3.1 Pro Fast",
-      "api": "openai-completions",
-      "provider": "opencode",
-      "baseUrl": "https://opencode.ai/inference/openai/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
-        "cacheWrite": 4
       },
       "contextWindow": 1048576,
       "maxTokens": 1048576,
@@ -34564,10 +35329,10 @@
         "maxTokensField": "max_tokens"
       },
       "thinkingLevelMap": {
-        "off": "none",
+        "off": null,
         "minimal": null,
-        "low": null,
-        "medium": null,
+        "low": "low",
+        "medium": "medium",
         "high": "high",
         "xhigh": null,
         "max": null
@@ -34920,8 +35685,7 @@
       "baseUrl": "https://opencode.ai/inference/openai/v1",
       "reasoning": true,
       "input": [
-        "text",
-        "image"
+        "text"
       ],
       "cost": {
         "input": 0,
@@ -34944,16 +35708,6 @@
         "high": "high",
         "xhigh": "xhigh",
         "max": null
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
       },
       "type": "chat"
     },
@@ -35144,8 +35898,8 @@
       "type": "chat"
     },
     {
-      "id": "subq-savant-1.4-free",
-      "name": "SubQ Savant 1.4 Free",
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4",
       "api": "openai-responses",
       "provider": "opencode",
       "baseUrl": "https://opencode.ai/inference/openai/v1",
@@ -35155,9 +35909,52 @@
         "image"
       ],
       "cost": {
-        "input": 0,
-        "output": 0,
-        "cacheRead": 0,
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
+        "cacheWrite": 0
+      },
+      "contextWindow": 4194304,
+      "maxTokens": 4194304,
+      "compat": {
+        "sessionAffinityFormat": "openai-nosession"
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "api": "openai-responses",
+      "provider": "opencode",
+      "baseUrl": "https://opencode.ai/inference/openai/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
         "cacheWrite": 0
       },
       "contextWindow": 4194304,
@@ -35647,40 +36444,6 @@
       "type": "chat"
     },
     {
-      "id": "glm-5.3-fast",
-      "name": "GLM-5.3 Fast",
-      "api": "openai-completions",
-      "provider": "opencode-go",
-      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
-      "reasoning": true,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 2.8,
-        "output": 8.8,
-        "cacheRead": 0.52,
-        "cacheWrite": 0
-      },
-      "contextWindow": 1000000,
-      "maxTokens": 131072,
-      "compat": {
-        "supportsStore": false,
-        "supportsStrictMode": true,
-        "maxTokensField": "max_tokens"
-      },
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "type": "chat"
-    },
-    {
       "id": "glm-5.3-flash",
       "name": "GLM-5.3-Flash",
       "api": "openai-completions",
@@ -35977,7 +36740,7 @@
     },
     {
       "id": "hy4-flash",
-      "name": "Hy4 flash",
+      "name": "Hy4.1 flash",
       "api": "openai-completions",
       "provider": "opencode-go",
       "baseUrl": "https://opencode.ai/inference/go/openai/v1",
@@ -36108,53 +36871,6 @@
         "output": 10,
         "cacheRead": 0.2,
         "cacheWrite": 2
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 1048576,
-      "compat": {
-        "supportsStore": false,
-        "supportsStrictMode": true,
-        "maxTokensField": "max_tokens",
-        "supportsMidConvoSystemMessages": true,
-        "supportsMidConvoToolAdditions": true
-      },
-      "thinkingLevelMap": {
-        "off": null,
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "kimi-k3.1-pro-fast",
-      "name": "Kimi K3.1 Pro Fast",
-      "api": "openai-completions",
-      "provider": "opencode-go",
-      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
-        "cacheWrite": 4
       },
       "contextWindow": 1048576,
       "maxTokens": 1048576,
@@ -36682,8 +37398,8 @@
       "type": "chat"
     },
     {
-      "id": "subq-savant-1.4-free",
-      "name": "SubQ Savant 1.4 Free",
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4",
       "api": "openai-responses",
       "provider": "opencode-go",
       "baseUrl": "https://opencode.ai/inference/go/openai/v1",
@@ -36693,9 +37409,52 @@
         "image"
       ],
       "cost": {
-        "input": 0,
-        "output": 0,
-        "cacheRead": 0,
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
+        "cacheWrite": 0
+      },
+      "contextWindow": 4194304,
+      "maxTokens": 4194304,
+      "compat": {
+        "sessionAffinityFormat": "openai-nosession"
+      },
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "api": "openai-responses",
+      "provider": "opencode-go",
+      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
         "cacheWrite": 0
       },
       "contextWindow": 4194304,
@@ -37053,13 +37812,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.019,
-        "output": 0.13,
-        "cacheRead": 0.0006,
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 4096,
+      "maxTokens": 393216,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -37098,13 +37857,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.55,
-        "output": 1.4,
-        "cacheRead": 0.077,
+        "input": 0.21,
+        "output": 1.1,
+        "cacheRead": 0.0021,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 393216,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -37462,51 +38221,6 @@
     },
     {
       "type": "chat",
-      "id": "~moonshotai/kimi-latest:tee",
-      "name": "MoonshotAI: Kimi Latest (TEE)",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": "none",
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 1.85,
-        "output": 9.5,
-        "cacheRead": 0.140045,
-        "cacheWrite": 0
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 65535,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
       "id": "~moonshotai/kimi-pro-latest",
       "name": "MoonshotAI: Kimi Pro Latest",
       "api": "openai-completions",
@@ -37572,13 +38286,13 @@
         "image"
       ],
       "cost": {
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
+        "input": 2.7,
+        "output": 13.5,
+        "cacheRead": 0.27,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 65535,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -38125,20 +38839,31 @@
         "max": "max"
       },
       "input": [
-        "text"
+        "text",
+        "image"
       ],
       "cost": {
-        "input": 1.8,
-        "output": 5.75,
-        "cacheRead": 0.45,
+        "input": 1.4,
+        "output": 4.4,
+        "cacheRead": 0.25998,
         "cacheWrite": 0
       },
-      "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "contextWindow": 262144,
+      "maxTokens": 131072,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
         "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
       }
     },
     {
@@ -38336,8 +39061,8 @@
         "text"
       ],
       "cost": {
-        "input": 0.448,
-        "output": 1.357,
+        "input": 0.409,
+        "output": 1.226,
         "cacheRead": 0.015,
         "cacheWrite": 0
       },
@@ -38364,9 +39089,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.85,
-        "output": 2.65,
-        "cacheRead": 0.028475,
+        "input": 1.6,
+        "output": 5.05,
+        "cacheRead": 0.0544,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -39107,43 +39832,6 @@
       },
       "contextWindow": 200000,
       "maxTokens": 32000,
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
-      "id": "anthropic/claude-opus-4.1:batch",
-      "name": "Anthropic: Claude Opus 4.1 (batch)",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 7.5,
-        "output": 37.5,
-        "cacheRead": 0.75,
-        "cacheWrite": 9.375
-      },
-      "contextWindow": 200000,
-      "maxTokens": 32000,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "cacheControlFormat": "anthropic",
-        "sendSessionAffinityHeaders": true
-      },
       "inputLimits": {
         "images": {
           "resize": {
@@ -40720,6 +41408,31 @@
     },
     {
       "type": "chat",
+      "id": "deepseek/deepseek-v3.2:tee",
+      "name": "DeepSeek: DeepSeek V3.2 (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 1.42,
+        "output": 4.7,
+        "cacheRead": 0.2982,
+        "cacheWrite": 0
+      },
+      "contextWindow": 163840,
+      "maxTokens": 65536,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
       "id": "deepseek/deepseek-v4-flash",
       "name": "DeepSeek: DeepSeek V4 Flash 0423",
       "api": "openai-completions",
@@ -40847,7 +41560,7 @@
       "cost": {
         "input": 0.2156,
         "output": 0.6468,
-        "cacheRead": 0.00686,
+        "cacheRead": 0.0069,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -40890,13 +41603,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.888188,
-        "output": 1.5082,
-        "cacheRead": 0.2,
+        "input": 1.3,
+        "output": 2.6,
+        "cacheRead": 0.1,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 393216,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -41007,13 +41720,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.098,
-        "output": 0.294,
-        "cacheRead": 0.00294,
+        "input": 0.04,
+        "output": 0.3,
+        "cacheRead": 0.0111,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 393216,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -41145,13 +41858,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.019,
-        "output": 0.13,
-        "cacheRead": 0.0006,
+        "input": 0.15,
+        "output": 0.6,
+        "cacheRead": 0.003,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 4096,
+      "maxTokens": 393216,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -41191,13 +41904,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.035,
-        "output": 0.133,
-        "cacheRead": 0.001,
+        "input": 0.05,
+        "output": 0.15,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 384000,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -41237,13 +41950,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.55,
-        "output": 1.4,
-        "cacheRead": 0.077,
+        "input": 0.21,
+        "output": 1.1,
+        "cacheRead": 0.0021,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 393216,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -41426,54 +42139,6 @@
     },
     {
       "type": "chat",
-      "id": "google/gemini-2.5-pro-preview",
-      "name": "Google: Gemini 2.5 Pro Preview 06-05",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": null
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 1.25,
-        "output": 10,
-        "cacheRead": 0.125,
-        "cacheWrite": 0.375,
-        "tiers": [
-          {
-            "inputTokensAbove": 200000,
-            "input": 2.5,
-            "output": 15,
-            "cacheRead": 0.25,
-            "cacheWrite": 0.375
-          }
-        ]
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 65536,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
       "id": "google/gemini-3-flash-preview",
       "name": "Google: Gemini 3 Flash Preview",
       "api": "openai-completions",
@@ -41605,51 +42270,6 @@
       "type": "chat",
       "id": "google/gemini-3.1-flash-lite",
       "name": "Google: Gemini 3.1 Flash Lite",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": "none",
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": null,
-        "max": null
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.25,
-        "output": 1.5,
-        "cacheRead": 0.025,
-        "cacheWrite": 0.083333
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 65536,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
-      "id": "google/gemini-3.1-flash-lite-preview",
-      "name": "Google: Gemini 3.1 Flash Lite Preview",
       "api": "openai-completions",
       "baseUrl": "https://openrouter.ai/api/v1",
       "provider": "openrouter",
@@ -42100,10 +42720,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075,
-        "cacheWrite": 0.041667
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -42145,10 +42765,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.375,
-        "output": 1.875,
-        "cacheRead": 0.0375,
-        "cacheWrite": 0.041667
+        "input": 0.75,
+        "output": 3.75,
+        "cacheRead": 0.075,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -42190,10 +42810,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075,
-        "cacheWrite": 0.041667
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -42235,10 +42855,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.375,
-        "output": 1.875,
-        "cacheRead": 0.0375,
-        "cacheWrite": 0.041667
+        "input": 0.75,
+        "output": 3.75,
+        "cacheRead": 0.075,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -42280,10 +42900,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.825,
-        "output": 4.125,
-        "cacheRead": 0.0825,
-        "cacheWrite": 0.041667
+        "input": 1.65,
+        "output": 8.25,
+        "cacheRead": 0.165,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -42325,10 +42945,10 @@
         "image"
       ],
       "cost": {
-        "input": 0.375,
-        "output": 1.875,
-        "cacheRead": 0.0375,
-        "cacheWrite": 0.041667
+        "input": 0.75,
+        "output": 3.75,
+        "cacheRead": 0.075,
+        "cacheWrite": 0.083333
       },
       "contextWindow": 1048576,
       "maxTokens": 65536,
@@ -43028,12 +43648,12 @@
       ],
       "cost": {
         "input": 0.08,
-        "output": 0.16,
-        "cacheRead": 0,
+        "output": 0.45,
+        "cacheRead": 0.04,
         "cacheWrite": 0
       },
       "contextWindow": 131072,
-      "maxTokens": 16384,
+      "maxTokens": 117964,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -43063,9 +43683,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.075,
-        "output": 0.225,
-        "cacheRead": 0.0375,
+        "input": 0.032878,
+        "output": 0.120553,
+        "cacheRead": 0.009225,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -43171,9 +43791,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.2,
-        "output": 0.4,
-        "cacheRead": 0,
+        "input": 0.083,
+        "output": 0.14,
+        "cacheRead": 0.042,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -43243,13 +43863,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.096,
-        "output": 0.296,
-        "cacheRead": 0.05664,
+        "input": 0.095,
+        "output": 0.29,
+        "cacheRead": 0.05605,
         "cacheWrite": 0
       },
-      "contextWindow": 262144,
-      "maxTokens": 235929,
+      "contextWindow": 131072,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -43312,9 +43932,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.075,
-        "output": 0.225,
-        "cacheRead": 0.015,
+        "input": 0.4,
+        "output": 1.2,
+        "cacheRead": 0.08,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -43714,10 +44334,10 @@
         "input": 0.1,
         "output": 0.5,
         "cacheRead": 0.004,
-        "cacheWrite": 0.125
+        "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 524288,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -43762,7 +44382,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "maxTokens": 524288,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -43808,6 +44428,51 @@
       },
       "contextWindow": 1048576,
       "maxTokens": 943718,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "meta/muse-glimmer-1.5:tee",
+      "name": "Meta: Muse Glimmer 1.5 (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": null
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.039,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -44339,8 +45004,8 @@
         "cacheRead": 0.05,
         "cacheWrite": 0
       },
-      "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "contextWindow": 1000000,
+      "maxTokens": 524288,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -44355,56 +45020,6 @@
             "jpegQuality": 80
           }
         }
-      }
-    },
-    {
-      "type": "chat",
-      "id": "mistralai/codestral-2508",
-      "name": "Mistral: Codestral 2508",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": false,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0.3,
-        "output": 0.9,
-        "cacheRead": 0.03,
-        "cacheWrite": 0
-      },
-      "contextWindow": 256000,
-      "maxTokens": 204800,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      }
-    },
-    {
-      "type": "chat",
-      "id": "mistralai/codestral-2508:batch",
-      "name": "Mistral: Codestral 2508 (batch)",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": false,
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0.15,
-        "output": 0.45,
-        "cacheRead": 0.015,
-        "cacheWrite": 0
-      },
-      "contextWindow": 256000,
-      "maxTokens": 204800,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
       }
     },
     {
@@ -44573,9 +45188,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.084,
-        "output": 0.24,
-        "cacheRead": 0.01,
+        "input": 0.168,
+        "output": 0.48,
+        "cacheRead": 0.02,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -44618,9 +45233,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.042,
-        "output": 0.12,
-        "cacheRead": 0.005,
+        "input": 0.084,
+        "output": 0.24,
+        "cacheRead": 0.01,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -44782,7 +45397,7 @@
       "cost": {
         "input": 1.5,
         "output": 7.5,
-        "cacheRead": 0,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -44827,7 +45442,7 @@
       "cost": {
         "input": 0.75,
         "output": 3.75,
-        "cacheRead": 0,
+        "cacheRead": 0.075,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -44867,6 +45482,31 @@
       },
       "contextWindow": 131072,
       "maxTokens": 16384,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
+      "id": "mistralai/mistral-nemo:tee",
+      "name": "Mistral: Mistral Nemo (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": false,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.03,
+        "output": 0.03,
+        "cacheRead": 0.015,
+        "cacheWrite": 0
+      },
+      "contextWindow": 131072,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -45264,51 +45904,6 @@
     },
     {
       "type": "chat",
-      "id": "moonshotai/kimi-k3:tee",
-      "name": "MoonshotAI: Kimi K3 (TEE)",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": "none",
-        "minimal": null,
-        "low": "low",
-        "medium": null,
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 1.85,
-        "output": 9.5,
-        "cacheRead": 0.140045,
-        "cacheWrite": 0
-      },
-      "contextWindow": 1048576,
-      "maxTokens": 65535,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
       "id": "moonshotai/kimi-k3.1-pro",
       "name": "MoonshotAI: Kimi K3.1 Pro",
       "api": "openai-completions",
@@ -45419,9 +46014,54 @@
         "image"
       ],
       "cost": {
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
+        "input": 2.7,
+        "output": 13.5,
+        "cacheRead": 0.27,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "moonshotai/kimi-k3.2-flash",
+      "name": "MoonshotAI: Kimi K3.2 Flash",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -45653,9 +46293,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.025,
-        "output": 0.1,
-        "cacheRead": 0.005,
+        "input": 0.05,
+        "output": 0.16,
+        "cacheRead": 0.01,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -49992,11 +50632,45 @@
       "cost": {
         "input": 0.0296,
         "output": 0.136,
-        "cacheRead": 0,
+        "cacheRead": 0.0148,
         "cacheWrite": 0
       },
       "contextWindow": 131072,
       "maxTokens": 117964,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
+      "id": "openai/gpt-oss-120b:tee",
+      "name": "OpenAI: gpt-oss-120b (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": null,
+        "max": null
+      },
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.12,
+        "output": 0.5,
+        "cacheRead": 0.042,
+        "cacheWrite": 0
+      },
+      "contextWindow": 131072,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -50060,7 +50734,7 @@
       "cost": {
         "input": 0.024,
         "output": 0.112,
-        "cacheRead": 0,
+        "cacheRead": 0.012,
         "cacheWrite": 0
       },
       "contextWindow": 131072,
@@ -50086,13 +50760,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.17,
-        "output": 0.36,
-        "cacheRead": 0.09,
+        "input": 0.07,
+        "output": 0.2,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 131072,
-      "maxTokens": 65536,
+      "maxTokens": 117964,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -50673,13 +51347,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.14,
-        "output": 0.8,
-        "cacheRead": 0.05,
+        "input": 0.09,
+        "output": 0.55,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 235929,
+      "maxTokens": 16384,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -50724,12 +51398,37 @@
       ],
       "cost": {
         "input": 0.1,
-        "output": 0.3,
-        "cacheRead": 0.1,
+        "output": 0.32,
+        "cacheRead": 0.05,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 235929,
+      "maxTokens": 65536,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
+      "id": "qwen/qwen3-30b-a3b-instruct-2507:tee",
+      "name": "Qwen: Qwen3 30B A3B Instruct 2507 (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": false,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.1,
+        "output": 0.32,
+        "cacheRead": 0.05,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -50879,6 +51578,31 @@
     },
     {
       "type": "chat",
+      "id": "qwen/qwen3-coder-next:tee",
+      "name": "Qwen: Qwen3 Coder Next (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": false,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.11,
+        "output": 0.8,
+        "cacheRead": 0.0495,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 65536,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
       "id": "qwen/qwen3-next-80b-a3b-instruct",
       "name": "Qwen: Qwen3 Next 80B A3B Instruct",
       "api": "openai-completions",
@@ -50954,6 +51678,42 @@
         "input": 0.15,
         "output": 0.6,
         "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 16384,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "qwen/qwen3-vl-30b-a3b-instruct:tee",
+      "name": "Qwen: Qwen3 VL 30B A3B Instruct (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": false,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.17,
+        "output": 0.65,
+        "cacheRead": 0.085,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -51059,13 +51819,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.26,
-        "output": 2.6,
+        "input": 0.195,
+        "output": 1.56,
         "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 81920,
+      "maxTokens": 65536,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51131,13 +51891,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
+        "input": 0.14,
         "output": 1,
         "cacheRead": 0.05,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 235929,
+      "maxTokens": 81920,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51167,13 +51927,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.45,
-        "output": 3,
-        "cacheRead": 0.22,
+        "input": 0.5,
+        "output": 3.6,
+        "cacheRead": 0.3,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 81920,
+      "maxTokens": 235929,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51322,14 +52082,14 @@
       "cost": {
         "input": 0.3,
         "output": 1.8,
-        "cacheRead": 0,
+        "cacheRead": 0.03,
         "cacheWrite": 0.375,
         "tiers": [
           {
             "inputTokensAbove": 256000,
             "input": 0.375,
             "output": 2.25,
-            "cacheRead": 0,
+            "cacheRead": 0.0375,
             "cacheWrite": 0.46875
           }
         ]
@@ -51365,13 +52125,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.45,
+        "input": 0.32,
         "output": 3.2,
-        "cacheRead": 0.1,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
-      "maxTokens": 32768,
+      "maxTokens": 81920,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51475,14 +52235,14 @@
       "cost": {
         "input": 0.1875,
         "output": 1.125,
-        "cacheRead": 0,
+        "cacheRead": 0.01875,
         "cacheWrite": 0.234375,
         "tiers": [
           {
             "inputTokensAbove": 256000,
             "input": 0.75,
             "output": 3,
-            "cacheRead": 0,
+            "cacheRead": 0.075,
             "cacheWrite": 0.9375
           }
         ]
@@ -51520,14 +52280,14 @@
       "cost": {
         "input": 0.325,
         "output": 1.95,
-        "cacheRead": 0,
+        "cacheRead": 0.0325,
         "cacheWrite": 0.40625,
         "tiers": [
           {
             "inputTokensAbove": 256000,
             "input": 1.3,
             "output": 3.9,
-            "cacheRead": 0,
+            "cacheRead": 0.13,
             "cacheWrite": 1.625
           }
         ]
@@ -51585,7 +52345,7 @@
         ]
       },
       "contextWindow": 1000000,
-      "maxTokens": 65536,
+      "maxTokens": 131072,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -51809,9 +52569,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.16,
-        "output": 2,
-        "cacheRead": 0.04,
+        "input": 0.12,
+        "output": 1.5,
+        "cacheRead": 0.03,
         "cacheWrite": 0
       },
       "contextWindow": 262144,
@@ -52358,13 +53118,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.125,
-        "output": 0.4,
-        "cacheRead": 0.015,
+        "input": 0.26,
+        "output": 1,
+        "cacheRead": 0.04,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
-      "maxTokens": 131072,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -52632,6 +53392,31 @@
     },
     {
       "type": "chat",
+      "id": "scaledown/toolcall-fast",
+      "name": "ScaleDown: Toolcall Fast",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": false,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.04,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 100000,
+      "maxTokens": 90000,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      }
+    },
+    {
+      "type": "chat",
       "id": "scaledown/toolcall:free",
       "name": "ScaleDown: Toolcall (free)",
       "api": "openai-completions",
@@ -52727,8 +53512,8 @@
         "cacheRead": 0.1,
         "cacheWrite": 0
       },
-      "contextWindow": 1000000,
-      "maxTokens": 64000,
+      "contextWindow": 1048576,
+      "maxTokens": 943718,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -52848,9 +53633,99 @@
         "image"
       ],
       "cost": {
-        "input": 0.07,
-        "output": 0.281,
+        "input": 0.05,
+        "output": 0.2,
         "cacheRead": 0.003,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 943718,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "tencent/hy4.1-flash",
+      "name": "Tencent: Hy4.1 flash",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": null
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.035,
+        "output": 0.1405,
+        "cacheRead": 0.0015,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 65536,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "id": "tencent/hy4.1-flash:tee",
+      "name": "Tencent: Hy4.1 flash (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": null,
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": null
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.6,
+        "output": 2.4,
+        "cacheRead": 0.06,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -52938,9 +53813,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.06,
-        "output": 0.24,
-        "cacheRead": 0.012,
+        "input": 0.02475,
+        "output": 0.099,
+        "cacheRead": 0.01176,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -53028,13 +53903,13 @@
         "image"
       ],
       "cost": {
-        "input": 0.15,
-        "output": 0.5,
-        "cacheRead": 0.03,
+        "input": 0.19,
+        "output": 1.5,
+        "cacheRead": 0,
         "cacheWrite": 0
       },
-      "contextWindow": 1048576,
-      "maxTokens": 943718,
+      "contextWindow": 262144,
+      "maxTokens": 40960,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -53080,51 +53955,6 @@
       },
       "contextWindow": 524288,
       "maxTokens": 471859,
-      "compat": {
-        "thinkingFormat": "openrouter",
-        "supportsStrictMode": true,
-        "sendSessionAffinityHeaders": true
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "chat",
-      "id": "thinkingmachines/inkling-small",
-      "name": "Thinking Machines: Inkling Small",
-      "api": "openai-completions",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "provider": "openrouter",
-      "reasoning": true,
-      "thinkingLevelMap": {
-        "off": "none",
-        "minimal": "minimal",
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "xhigh": null,
-        "max": "max"
-      },
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.45,
-        "output": 1.2,
-        "cacheRead": 0.1,
-        "cacheWrite": 0
-      },
-      "contextWindow": 524288,
-      "maxTokens": 262144,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -54064,13 +54894,13 @@
         "text"
       ],
       "cost": {
-        "input": 0.966,
-        "output": 3.036,
-        "cacheRead": 0.1794,
+        "input": 1.19,
+        "output": 3.74,
+        "cacheRead": 0.6,
         "cacheWrite": 0
       },
-      "contextWindow": 200000,
-      "maxTokens": 128000,
+      "contextWindow": 204800,
+      "maxTokens": 131072,
       "compat": {
         "thinkingFormat": "openrouter",
         "supportsStrictMode": true,
@@ -54089,9 +54919,9 @@
         "text"
       ],
       "cost": {
-        "input": 1.25,
-        "output": 4,
-        "cacheRead": 0.2,
+        "input": 1.95,
+        "output": 6.2,
+        "cacheRead": 0.312,
         "cacheWrite": 0
       },
       "contextWindow": 202752,
@@ -54123,9 +54953,9 @@
         "text"
       ],
       "cost": {
-        "input": 0.62,
-        "output": 2.42,
-        "cacheRead": 0.14,
+        "input": 0.065,
+        "output": 5.2,
+        "cacheRead": 0.055,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -54578,6 +55408,51 @@
     },
     {
       "type": "chat",
+      "id": "z-ai/glm-5.4:tee",
+      "name": "Z.ai: GLM 5.4 (TEE)",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "provider": "openrouter",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 1.4,
+        "output": 4.4,
+        "cacheRead": 0.25998,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 131072,
+      "compat": {
+        "thinkingFormat": "openrouter",
+        "supportsStrictMode": true,
+        "sendSessionAffinityHeaders": true
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      }
+    },
+    {
+      "type": "chat",
       "id": "z-ai/glm-5v-turbo",
       "name": "Z.ai: GLM 5V Turbo",
       "api": "openai-completions",
@@ -54631,7 +55506,7 @@
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0,
-        "imageOutput": 2.694611
+        "imageOutput": 3.592814
       },
       "inputLimits": {
         "images": {
@@ -55064,74 +55939,8 @@
     },
     {
       "type": "image",
-      "id": "google/gemini-3-pro-image-preview",
-      "name": "Google: Nano Banana Pro (Gemini 3 Pro Image Preview)",
-      "api": "openrouter-chat-images",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "image",
-        "text"
-      ],
-      "output": [
-        "image",
-        "text"
-      ],
-      "cost": {
-        "input": 2,
-        "output": 12,
-        "cacheRead": 0.2,
-        "cacheWrite": 0.375,
-        "imageOutput": 120
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "image",
       "id": "google/gemini-3.1-flash-image",
       "name": "Google: Nano Banana 2 (Gemini 3.1 Flash Image)",
-      "api": "openrouter-chat-images",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "image",
-        "text"
-      ],
-      "output": [
-        "image",
-        "text"
-      ],
-      "cost": {
-        "input": 0.5,
-        "output": 3,
-        "cacheRead": 0,
-        "cacheWrite": 0,
-        "imageOutput": 60
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      }
-    },
-    {
-      "type": "image",
-      "id": "google/gemini-3.1-flash-image-preview",
-      "name": "Google: Nano Banana 2 (Gemini 3.1 Flash Image Preview)",
       "api": "openrouter-chat-images",
       "provider": "openrouter",
       "baseUrl": "https://openrouter.ai/api/v1",
@@ -56290,27 +57099,6 @@
     },
     {
       "type": "image",
-      "id": "recraft/recraft-v2",
-      "name": "Recraft: Recraft V2",
-      "api": "openrouter-images",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "text"
-      ],
-      "output": [
-        "image"
-      ],
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0,
-        "imageOutput": 5.269461
-      }
-    },
-    {
-      "type": "image",
       "id": "recraft/recraft-v3",
       "name": "Recraft: Recraft V3",
       "api": "openrouter-images",
@@ -57265,29 +58053,6 @@
     },
     {
       "type": "classifier",
-      "id": "~perplexity/pplx-decider-flash-latest",
-      "name": "Perplexity: Decider Flash Latest",
-      "api": "typesafe-system-one",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.01,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "compat": {
-        "imageInput": "state-image-urls",
-        "sendImageOptInHeader": false
-      }
-    },
-    {
-      "type": "classifier",
       "id": "~perplexity/pplx-decider-flash-latest:free",
       "name": "Perplexity: Decider Flash Latest (free)",
       "api": "typesafe-system-one",
@@ -57367,7 +58132,7 @@
         "image"
       ],
       "cost": {
-        "input": 0.021,
+        "input": 0.042,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -57572,12 +58337,12 @@
         "image"
       ],
       "cost": {
-        "input": 0.24,
+        "input": 0.192,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
       },
-      "contextWindow": 65536,
+      "contextWindow": 65537,
       "compat": {
         "imageInput": "state-image-urls",
         "sendImageOptInHeader": false
@@ -57768,8 +58533,8 @@
     },
     {
       "type": "classifier",
-      "id": "langchain/raven-1:free",
-      "name": "LangChain: raven-1 (free)",
+      "id": "langchain/raven-1",
+      "name": "LangChain: raven-1",
       "api": "typesafe-system-one",
       "provider": "openrouter",
       "baseUrl": "https://openrouter.ai/api/v1",
@@ -57777,7 +58542,7 @@
         "text"
       ],
       "cost": {
-        "input": 0,
+        "input": 0.001875,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -58039,28 +58804,6 @@
     },
     {
       "type": "classifier",
-      "id": "nvidia/nemotron-3.5-decision-8b:free",
-      "name": "NVIDIA: Nemotron 3.5 Decision 8B (free)",
-      "api": "typesafe-system-one",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
-      },
-      "contextWindow": 131072,
-      "compat": {
-        "imageInput": "state-image-urls",
-        "sendImageOptInHeader": false
-      }
-    },
-    {
-      "type": "classifier",
       "id": "openai/gpt-6-luna-decisions",
       "name": "OpenAI: GPT-6 Luna Decisions",
       "api": "typesafe-system-one",
@@ -58117,29 +58860,6 @@
       ],
       "cost": {
         "input": 0.02,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144,
-      "compat": {
-        "imageInput": "state-image-urls",
-        "sendImageOptInHeader": false
-      }
-    },
-    {
-      "type": "classifier",
-      "id": "perplexity/pplx-decider-flash-v1.2",
-      "name": "Perplexity: Decider Flash V1.2",
-      "api": "typesafe-system-one",
-      "provider": "openrouter",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "input": [
-        "text",
-        "image"
-      ],
-      "cost": {
-        "input": 0.01,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -58412,7 +59132,7 @@
         "image"
       ],
       "cost": {
-        "input": 0.021,
+        "input": 0.042,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -63213,20 +63933,10 @@
       "type": "chat",
       "lab": "Mistral AI",
       "cost": {
-        "input": 0.105,
-        "output": 0.3,
-        "cacheRead": 0.0125,
+        "input": 0.21,
+        "output": 0.6,
+        "cacheRead": 0.025,
         "cacheWrite": 0
-      },
-      "discount": {
-        "percent": 50,
-        "endsAt": "2027-01-01T00:00:00Z",
-        "listCost": {
-          "input": 0.21,
-          "output": 0.6,
-          "cacheRead": 0.025,
-          "cacheWrite": 0
-        }
       },
       "enabled": true,
       "providers": [
@@ -63273,20 +63983,10 @@
       "type": "chat",
       "lab": "Mistral AI",
       "cost": {
-        "input": 0.0525,
-        "output": 0.15,
-        "cacheRead": 0.00625,
+        "input": 0.105,
+        "output": 0.3,
+        "cacheRead": 0.0125,
         "cacheWrite": 0
-      },
-      "discount": {
-        "percent": 50,
-        "endsAt": "2027-01-01T00:00:00Z",
-        "listCost": {
-          "input": 0.105,
-          "output": 0.3,
-          "cacheRead": 0.0125,
-          "cacheWrite": 0
-        }
       },
       "enabled": true,
       "providers": [
@@ -64102,35 +64802,6 @@
       "api": "pi-decision",
       "provider": "radius",
       "baseUrl": "https://radius.pi.dev/v1"
-    },
-    {
-      "id": "pplx-decider-flash",
-      "name": "Decider Flash",
-      "type": "classifier",
-      "input": [
-        "text",
-        "image"
-      ],
-      "contextWindow": 262144,
-      "cost": {
-        "input": 0.01,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
-      },
-      "lab": "Perplexity",
-      "enabled": true,
-      "providers": [
-        {
-          "id": "openrouter",
-          "name": "OpenRouter",
-          "credential": "radius",
-          "source": "radius"
-        }
-      ],
-      "api": "pi-decision",
-      "provider": "radius",
-      "baseUrl": "https://radius.pi.dev/v1"
     }
   ],
   "together": [
@@ -64410,9 +65081,9 @@
         "image"
       ],
       "cost": {
-        "input": 0.06,
-        "output": 0.24,
-        "cacheRead": 0.0012,
+        "input": 0.09,
+        "output": 0.36,
+        "cacheRead": 0.0015,
         "cacheWrite": 0
       },
       "contextWindow": 1048576,
@@ -66777,46 +67448,6 @@
       "type": "chat"
     },
     {
-      "id": "anthropic/claude-opus-4.8-fast",
-      "name": "Claude Opus 4.8 (Fast)",
-      "api": "anthropic-messages",
-      "baseUrl": "https://ai-gateway.vercel.sh",
-      "provider": "vercel-ai-gateway",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "compat": {
-        "allowEmptySignature": true,
-        "forceAdaptiveThinking": true,
-        "supportsTemperature": false
-      },
-      "cost": {
-        "input": 10,
-        "output": 50,
-        "cacheRead": 1,
-        "cacheWrite": 12.5
-      },
-      "contextWindow": 1000000,
-      "maxTokens": 128000,
-      "thinkingLevelMap": {
-        "xhigh": "xhigh",
-        "max": "max"
-      },
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
       "id": "anthropic/claude-opus-5",
       "name": "Claude Opus 5",
       "api": "anthropic-messages",
@@ -68621,9 +69252,9 @@
         "allowEmptySignature": true
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075,
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -68655,9 +69286,9 @@
         "allowEmptySignature": true
       },
       "cost": {
-        "input": 0.375,
-        "output": 1.875,
-        "cacheRead": 0.0375,
+        "input": 0.75,
+        "output": 3.75,
+        "cacheRead": 0.075,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -68689,9 +69320,9 @@
         "allowEmptySignature": true
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075,
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -68723,9 +69354,9 @@
         "allowEmptySignature": true
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075,
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15,
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
@@ -68864,8 +69495,8 @@
         "cacheRead": 0.15,
         "cacheWrite": 0
       },
-      "contextWindow": 1000000,
-      "maxTokens": 1000000,
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
       "inputLimits": {
         "images": {
           "resize": {
@@ -68898,8 +69529,8 @@
         "cacheRead": 0.3,
         "cacheWrite": 0
       },
-      "contextWindow": 1000000,
-      "maxTokens": 1000000,
+      "contextWindow": 1048576,
+      "maxTokens": 1048576,
       "inputLimits": {
         "images": {
           "resize": {
@@ -69035,29 +69666,6 @@
       },
       "contextWindow": 1000000,
       "maxTokens": 32768,
-      "type": "chat"
-    },
-    {
-      "id": "inception/mercury-3",
-      "name": "Mercury 3",
-      "api": "anthropic-messages",
-      "baseUrl": "https://ai-gateway.vercel.sh",
-      "provider": "vercel-ai-gateway",
-      "reasoning": true,
-      "input": [
-        "text"
-      ],
-      "compat": {
-        "allowEmptySignature": true
-      },
-      "cost": {
-        "input": 0.1,
-        "output": 0.35,
-        "cacheRead": 0.01,
-        "cacheWrite": 0
-      },
-      "contextWindow": 1000000,
-      "maxTokens": 131072,
       "type": "chat"
     },
     {
@@ -69901,29 +70509,6 @@
       "type": "chat"
     },
     {
-      "id": "mistral/codestral",
-      "name": "Mistral Codestral",
-      "api": "anthropic-messages",
-      "baseUrl": "https://ai-gateway.vercel.sh",
-      "provider": "vercel-ai-gateway",
-      "reasoning": false,
-      "input": [
-        "text"
-      ],
-      "compat": {
-        "allowEmptySignature": true
-      },
-      "cost": {
-        "input": 0.3,
-        "output": 0.9,
-        "cacheRead": 0.03,
-        "cacheWrite": 0
-      },
-      "contextWindow": 128000,
-      "maxTokens": 4000,
-      "type": "chat"
-    },
-    {
       "id": "mistral/ministral-14b",
       "name": "Ministral 14B",
       "api": "anthropic-messages",
@@ -70326,79 +70911,11 @@
       "cost": {
         "input": 0.95,
         "output": 4,
-        "cacheRead": 0.16,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262000,
-      "maxTokens": 262000,
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "moonshotai/kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "api": "anthropic-messages",
-      "baseUrl": "https://ai-gateway.vercel.sh",
-      "provider": "vercel-ai-gateway",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "compat": {
-        "allowEmptySignature": true
-      },
-      "cost": {
-        "input": 0.95,
-        "output": 4,
         "cacheRead": 0.19,
         "cacheWrite": 0
       },
-      "contextWindow": 256000,
-      "maxTokens": 32768,
-      "inputLimits": {
-        "images": {
-          "resize": {
-            "maxWidth": 2000,
-            "maxHeight": 2000,
-            "maxBytes": 4718592,
-            "jpegQuality": 80
-          }
-        }
-      },
-      "type": "chat"
-    },
-    {
-      "id": "moonshotai/kimi-k2.7-code-highspeed",
-      "name": "Kimi K2.7 Code High Speed",
-      "api": "anthropic-messages",
-      "baseUrl": "https://ai-gateway.vercel.sh",
-      "provider": "vercel-ai-gateway",
-      "reasoning": true,
-      "input": [
-        "text",
-        "image"
-      ],
-      "compat": {
-        "allowEmptySignature": true
-      },
-      "cost": {
-        "input": 1.9,
-        "output": 8,
-        "cacheRead": 0.38,
-        "cacheWrite": 0
-      },
       "contextWindow": 262144,
-      "maxTokens": 32768,
+      "maxTokens": 262144,
       "inputLimits": {
         "images": {
           "resize": {
@@ -70532,6 +71049,40 @@
         "output": 20,
         "cacheRead": 0.2,
         "cacheWrite": 5
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "moonshotai/kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "api": "anthropic-messages",
+      "baseUrl": "https://ai-gateway.vercel.sh",
+      "provider": "vercel-ai-gateway",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "compat": {
+        "allowEmptySignature": true
+      },
+      "cost": {
+        "input": 0.3,
+        "output": 1.2,
+        "cacheRead": 0.006,
+        "cacheWrite": 0
       },
       "contextWindow": 1048576,
       "maxTokens": 131072,
@@ -74211,7 +74762,7 @@
         "allowEmptySignature": true
       },
       "cost": {
-        "input": 0,
+        "input": 0.05,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -75115,7 +75666,7 @@
         "cacheRead": 0.003,
         "cacheWrite": 0
       },
-      "contextWindow": 1024000,
+      "contextWindow": 262144,
       "maxTokens": 64000,
       "inputLimits": {
         "images": {
@@ -75150,6 +75701,40 @@
       },
       "contextWindow": 1024000,
       "maxTokens": 64000,
+      "type": "chat"
+    },
+    {
+      "id": "tencent/hy4.1-flash",
+      "name": "Tencent Hy4.1 Flash",
+      "api": "anthropic-messages",
+      "baseUrl": "https://ai-gateway.vercel.sh",
+      "provider": "vercel-ai-gateway",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "compat": {
+        "allowEmptySignature": true
+      },
+      "cost": {
+        "input": 0.056,
+        "output": 0.2248,
+        "cacheRead": 0.0024,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 131072,
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
       "type": "chat"
     },
     {
@@ -75298,6 +75883,40 @@
       },
       "contextWindow": 524288,
       "maxTokens": 131072,
+      "type": "chat"
+    },
+    {
+      "id": "vercel/auto",
+      "name": "Auto",
+      "api": "anthropic-messages",
+      "baseUrl": "https://ai-gateway.vercel.sh",
+      "provider": "vercel-ai-gateway",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "compat": {
+        "allowEmptySignature": true
+      },
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 872000,
+      "maxTokens": 128000,
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
       "type": "chat"
     },
     {
@@ -75709,7 +76328,7 @@
         "cacheWrite": 0
       },
       "contextWindow": 1000000,
-      "maxTokens": 1000000,
+      "maxTokens": 131072,
       "type": "chat"
     },
     {
@@ -76096,7 +76715,7 @@
         "text"
       ],
       "cost": {
-        "input": 0,
+        "input": 0.0018,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -76222,7 +76841,25 @@
         "text"
       ],
       "cost": {
-        "input": 0.04,
+        "input": 0.035,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144
+    },
+    {
+      "type": "classifier",
+      "id": "nace-ai/drex-max-v2.5",
+      "name": "Drex Max v2.5",
+      "api": "typesafe-system-one",
+      "provider": "vercel-ai-gateway",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.035,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -76264,24 +76901,6 @@
         "cacheWrite": 0
       },
       "contextWindow": 32000
-    },
-    {
-      "type": "classifier",
-      "id": "perplexity/pplx-decider-flash-v1.2",
-      "name": "Decider Flash V1.2 4B",
-      "api": "typesafe-system-one",
-      "provider": "vercel-ai-gateway",
-      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
-      "input": [
-        "text"
-      ],
-      "cost": {
-        "input": 0.01,
-        "output": 0,
-        "cacheRead": 0,
-        "cacheWrite": 0
-      },
-      "contextWindow": 262144
     },
     {
       "type": "classifier",
@@ -76438,7 +77057,7 @@
         "text"
       ],
       "cost": {
-        "input": 0.021,
+        "input": 0.042,
         "output": 0,
         "cacheRead": 0,
         "cacheWrite": 0
@@ -76642,6 +77261,58 @@
         "high": "high",
         "xhigh": "xhigh",
         "max": null
+      },
+      "inputLimits": {
+        "images": {
+          "resize": {
+            "maxWidth": 2000,
+            "maxHeight": 2000,
+            "maxBytes": 4718592,
+            "jpegQuality": 80
+          }
+        }
+      },
+      "type": "chat"
+    },
+    {
+      "id": "grok-5-beta",
+      "name": "Grok 5 Beta",
+      "api": "openai-responses",
+      "provider": "xai",
+      "baseUrl": "https://api.grok.com/v1",
+      "reasoning": true,
+      "input": [
+        "text",
+        "image"
+      ],
+      "contextWindow": 576000,
+      "maxTokens": 128000,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      },
+      "compat": {
+        "supportsLongCacheRetention": false
+      },
+      "cost": {
+        "input": 1,
+        "output": 3,
+        "cacheRead": 0.1,
+        "cacheWrite": 0,
+        "tiers": [
+          {
+            "inputTokensAbove": 255999,
+            "input": 2,
+            "output": 6,
+            "cacheRead": 0.2,
+            "cacheWrite": 0
+          }
+        ]
       },
       "inputLimits": {
         "images": {

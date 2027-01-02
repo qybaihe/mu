@@ -1,6 +1,6 @@
 // French catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "Lire le code source",
 		frameTitle: "Le widget",
 		version: (version: number) => `Version ${version}`,
-		newest: "Dernière",
-		goToNewest: "Aller à la dernière",
-		errors: (count: number) => (count <= 1 ? `${formatNumber(count)} erreur` : `${formatNumber(count)} erreurs`),
 		makeHtml: "HTML",
 		makeMissing: "Collez le HTML du widget.",
 		noVersion: "Cette version du widget n’existe pas ici.",
@@ -27,5 +24,25 @@ export const catalog = {
 		tooLarge: "Le widget dépasserait 2 Mio.",
 		stateRefused: "Le changement d’état demandé par le widget n’est pas valide.",
 		stateTooLarge: "L’état du widget dépasserait 1 Mio.",
+		downloadTitle: "Enregistrer ce fichier ?",
+		downloadText: "Le widget veut enregistrer un fichier sur votre appareil.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "Enregistrer",
+		toolsTitle: "Outils de widgets",
+		toolsNote: "Les agents créent des widgets pour les personnes : graphiques, formulaires, petits outils.",
+		toolsHidden: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de widgets.",
+		toolRead: "Lire comment un widget est construit",
+		toolWrite: "Réécrire des widgets",
+		toolWriteLine: "Remplace tout le widget par une nouvelle version.",
+		toolEdit: "Modifier des widgets",
+		toolEditLine: "Une nouvelle version dont des parties changent.",
+		toolState: "Lire les données enregistrées",
+		toolStateLine: "Ce que des personnes ont saisi ou fait dans un widget.",
+		toolChangeState: "Modifier les données enregistrées",
+		toolErrors: "Voir ce qui ne va pas dans un widget",
+		toolFrames: "Voir qui a ouvert un widget",
+		toolRun: "Exécuter du code dans les widgets ouverts",
+		toolRunLine: "S’exécute sur l’écran de quiconque a ouvert le widget.",
+		toolMake: "Créer des widgets",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

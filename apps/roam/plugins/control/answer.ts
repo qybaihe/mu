@@ -32,6 +32,7 @@ import {
 	type SourceRow,
 	type SourcesChanged,
 	type SwitchedAnswer,
+	type UpdateAnswer,
 } from "./contract.ts";
 
 /**
@@ -40,15 +41,21 @@ import {
  */
 export type Named = (plugin: string) => string;
 
+/** What an apply says of plugins whose `plugin.json` changed and that no host reports (`manifests`); none: nothing. */
+export function manifestLines(manifests: readonly string[]): string[] {
+	return manifests.length === 0 ? [] : [`plugin.json changed: ${manifests.join(", ")}`];
+}
+
 /** Each plugin by its Chord name, as the record has it. */
 export const AS_RECORDED: Named = (plugin) => plugin;
 
 /**
  * `record` with its lines, a restart needed naming `restartBy` as what applies it (`pi-roam restart`, a tool's name),
- * each plugin as `named` names it.
+ * then the installs Apply left (one line for those waiting for `npm install`, one for those only a restart of Pi
+ * loads), each plugin as `named` names it.
  */
 export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named = AS_RECORDED): ApplyAnswer {
-	const { comparison, restartNeeded, stopped } = record;
+	const { comparison, restartNeeded, stopped, installs } = record;
 	return {
 		...record,
 		lines: [
@@ -70,6 +77,12 @@ export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
+			...(installs === undefined || installs.waiting.length === 0
+				? []
+				: [`waiting for npm install: ${installs.waiting.map((plugin) => named(plugin)).join(", ")}`]),
+			...(installs === undefined || installs.restart.length === 0
+				? []
+				: [`needs a restart of Pi: ${installs.restart.map((plugin) => named(plugin)).join(", ")}`]),
 		],
 	};
 }
@@ -249,7 +262,7 @@ export async function configAnswer(report: () => Promise<ConfigCheck>, context: 
  * doesn't.
  */
 export function sourceAnswer(
-	answer: InstallAnswer | SourcesChanged,
+	answer: InstallAnswer | SourcesChanged | UpdateAnswer,
 	restartBy: string,
 ): { readonly lines: string[]; readonly failed: boolean } {
 	switch (answer.kind) {
@@ -262,10 +275,23 @@ export function sourceAnswer(
 			const rollout = rolloutLines(answer.rollout, restartBy);
 			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} loads its native modules`] : [];
 			const switched = switchedLines(answer.switched);
+			const sources = [answer, ...answer.with];
 			return {
-				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
-				failed: rollout.failed || outcomeUnsettled(answer.outcome) || switched.failed,
+				lines: [
+					...sources.map(({ label, outcome }) => outcomeLine(label, outcome)),
+					...answer.notes,
+					...rollout.lines,
+					...switched.lines,
+					...restart,
+				],
+				failed: rollout.failed || sources.some(({ outcome }) => outcomeUnsettled(outcome)) || switched.failed,
 			};
+		}
+		case "asks":
+			return { lines: [`${answer.preview.label}: ${answer.why}`], failed: true };
+		case "updated": {
+			const { lines, failed } = sourceAnswer(answer.changed, restartBy);
+			return { lines: [...lines, ...answer.notes], failed };
 		}
 		case "changed": {
 			const rollout = rolloutLines(answer.rollout, restartBy);
@@ -381,7 +407,7 @@ function rowState(row: SourceRow): string {
 		case "deps_changed":
 			return state.next === "apply"
 				? "dependencies changed: run npm install in its folder, then Apply"
-				: "dependencies installed: restart this Pi (a chord.external package changed its version, which Node keeps loaded)";
+				: "dependencies changed: run npm install in its folder, then restart this Pi (it lists chord.external packages, which Node keeps loaded)";
 		case "ready":
 			break;
 	}

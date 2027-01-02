@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "ko",
 	messages: {
-		requestReviewRole: "역할 부여…",
 		requestRoleTitle: (role: string) => `에이전트의 ${role} 권한`,
 		requestRoleBeneficiary: (asker: string) => `역할 받을 대상: ${asker}`,
 		requestRoleBeneficiaryHidden: "역할 받을 대상: 에이전트(세션 이름을 알 수 없음)",
-		requestGiveRole: "역할 부여",
 		requestRoleElectorate: "응답할 수 있는 사용자: 요청된 워크스페이스의 관리자(관리자가 없으면 소유자).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${place}의 ${role}` : role;
@@ -282,6 +280,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)}은(는) 이 링크로만 참여했으므로 이 Pi에서 제거되고 로그인이 종료됩니다.`,
 		open: "열기",
+		settings: "설정",
 		hideHere: "여기서 비활성화",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}에 있음`,
 		livesIn: (place: string) => `${place}에 있음`,
@@ -410,6 +409,9 @@ export const catalog = {
 		account: "계정",
 		profile: "프로필",
 		preferences: "환경설정",
+		toHomeScreen: "홈 화면에 추가",
+		asApp: "Pi를 앱으로 열기",
+		anotherDevice: "다른 기기에서 로그인",
 		yourAccount: "내 계정",
 		managedByNamed: (name: string) => `${name}에서 관리`,
 		managedElsewhere: "다른 워크스페이스에서 관리",

@@ -3112,6 +3112,9 @@ builds it.
      reloads stay leak-free with no module maps to keep by hand, and what we ship in `/v1*` is what we support.
      Supersedes 172's built-in kinds through `/v1` and its cost, 174's base input of the built-in kinds' contracts, 120
      addendum 2's `/v1/server` re-exports and 135's `/v1/worker` export of the things plugin's worker contract.
+     SUPERSEDED IN PART (Mario, 2027-01-01): a plugin outside Pi Roam still copies the running Pi's file, but a name that
+     moved since the release it was written for is the older thing (`moved.json`), so `accepts` serves it: Chord's
+     `docs/decisions.md`, "A published name as the plugin's release had it".
 249. DECIDED (Mario, ERNDL-1704): **the things layer is the base's** (`apps/roam/src/things`, served by the core facets
      `pi.things` on the server and the page): the definitions behind `plugin()` (kinds, interfaces, workspaces, roles
      and ticks, marks, selections), the runtime plugins call (`thingServer`, `thingPage`, hooks, lists) and its server
@@ -3683,3 +3686,76 @@ builds it.
      - **The page:** Move is offered only where Share's check holds: a place's own Share (`usePlaceActs`' `moveTo`,
        the rail's and the Settings' Move), a thing row's `shares` (`RailRow.shares`, the row sheet, the thing's
        Settings); a bare row never offers Move.
+
+## A Selection of things is everyone's (2026-12-25)
+
+274. DECIDED (Mario, 2026-12-24: "there must be a reason this is owner only? figure it out. seems like a shitty limit";
+     target §14 "Selections"): **a person present in a Selection's workspace holds it whatever it selects, and gets the
+     things they may see.** How, below, is what we built and why. Amends target §14, which kept a Selection of thing
+     kinds to an owner and the server.
+     - **Why it was an owner's:** no reason was written down. It came with the first World views (ERNDL-1379,
+       2026-12-01), built for Super Admin's "Everything", when a thing could be linked into several workspaces with
+       ticks given per link: who saw a row was a union over links and rows, and an owner was the one viewer for whom it
+       was simple. Both are gone: a thing lives in one place and people have roles (228), Super Admin is removed (232).
+     - **The rule is the one there is:** the viewer's role on the thing where it lives gives at least one tick of its
+       kind for people (`AccessRules.letInAtPlace`, which `ThingPlace` answers by). No rule of its own, so a Selection
+       shows exactly what opens. An owner and the server see what they saw.
+     - **A role on one thing alone** puts its row in, in a place the person isn't present in: `ThingPlace` answers for it,
+       `Locate` finds it at its home and its page opens; `ThingsList` is empty there because it lists a place to those
+       present in it, which a Selection above the place is not about. Rejected: leaving the row out (the one way to find
+       what was shared would be its link).
+     - **That row carries the id of its direct place** (`parent`), never its name, though the person isn't present there
+       (Mario agreed, 2026-12-25). The order was that no name or id of such a place leaves the server; this one tells them
+       nothing new: opening the thing needs it, its link names it, and `ThingPlace` answers it to the same person
+       (`Locate`, `Workspace` and `TargetNames` even name the place and those above to them, as the way there). The
+       other way: `parent` empty, and each open asks where the thing is first.
+     - **Nothing tells of a hidden place above it,** neither name nor id, for things and for workspaces alike (Mario
+       agreed, 2026-12-25): in an order by place, what is in a hidden place stands in the nearest above it the viewer is
+       present in, and a place right below a hidden one has its own id after its name, so two of one name stay apart.
+       Before, the order of every Selection, sessions' too, had the ids of the hidden places on the way.
+     - **Agents** still hold none: nothing asks for it, and what an agent reaches comes through its tools.
+     - **Found on the way:** an owner's Selection grouped or sorted by place kept the things of a session archived or
+       removed: a row is looked for by the order it had, and a place's name is in that order only while the viewer is
+       present there, which nobody is once it is gone. The same would have hit every person given or losing a role at a
+       place. So where a row of a view was in a place its viewer came to or left in a commit, or that is gone, or left it
+       in that commit, the view goes over its rows once (`View.settleWhole`), as a mass change does; where none was, it
+       doesn't (a session's Private flag would else cost every list by place a pass over all its rows).
+     - **In children lists (target §8), older than this:** a place shown inert only because it leads to a session stayed
+       there, by name, once that session was archived or removed. `PresencePaths` now tells a list which workspaces came
+       onto its viewer's paths or left them, whatever the cause, instead of each kind of change guessing the row.
+     - **Cost:** a row what a session's costs, and one index read of the thing's own role rows (`docs/performance.md`,
+       "People's Selections"). A role row on a thing, the maker's among them, used to build every view of its party around
+       the thing's place again; it now evaluates that thing's row in them. One at a place holding others built a view
+       over it again whole; it now evaluates what is under the place, for sessions too.
+
+## Closed is closed, and an agent takes away only what it could have put there (2026-12-25)
+
+275. DECIDED (Mario, 2026-12-25: "editor for humans, admin for agents"; target §3 `placeAtLeast`, §8 "Things come
+     down"): **a closed place ("Inherit things" off) hides everything from above but what somebody showed there, whatever
+     its kind asks; and a kind agents make only as Admin, or never, asks Admin of agents to disable, move or delete one
+     of its things: `placeAtLeast: { people: editor, agents: admin }`.** No option, nothing recorded, no stored change.
+     - **Problem 1, an agent deleted what restricts it:** a person puts Document tools into a session with "Make
+       documents" off. The session's agents are Editor of it; making or switching a set takes Admin of them, deleting
+       one took only Move, an Editor's. They deleted it, and at the next request Pi's set gave them the tool again. The
+       same with an AGENTS.md files thing, instructions, an MCP server.
+     - **Why `placeAtLeast`:** it was there for this (who may disable, move or delete one thing of a kind at a place),
+       is recorded for a kind whose plugin is off, and the lists' `places` already tell pages by it. Rejected: a rule of
+       its own that reads the kind's `make` (a second rule for the same question).
+     - **Problem 2, the exception:** until now a closed place kept the things of every kind with a `placeAtLeast`
+       (a review of 2026-12-20: an Editor should not take a place out of an agent network by closing it). With the rung on
+       every tool set, closing would have hidden none of them. Mario drops it: closing only takes away, it connects to
+       nobody new, and in both of his closed places Agent to agent had to be disabled by hand. Rejected: an option on
+       the kind that says which of the two it wants (built and taken back: one more thing for every author to know, and a
+       kind whose plugin is off would have needed it recorded).
+     - **Which kinds:** every built-in one but those agents make as Editor (documents, widgets, boards), a session's
+       agent thing (fixed: nobody moves or deletes it) and Agent to agent (Admin of people too).
+       `test/place-at-least.test.ts` holds it.
+     - **Opening a closed place, and showing one thing there, stays:** people at Editor, agents at Admin (Hide's tick); a
+       kind's own rung on top (Agent to agent: Admin).
+     - **"Agents in here can change this" is no guard:** off, the agents working at a place don't get the set's own make,
+       config and switch; an agent that is Admin there still deletes, moves, hides and shows. Built and taken back:
+       the agents' `remove` and `move` refused a set whose `manage` was off where they sat, Admin or not (Mario: "what do
+       you think sudo is for").
+     - **The cost:** an agent that made such a thing while an elevation gave it Admin can't delete it once that ended.
+     - **After the update** places closed already lose Agent to agent, and other plugins' things with a `placeAtLeast`,
+       until somebody shows one there. Their authors change nothing.

@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "es",
 	messages: {
-		requestReviewRole: "Asignar rol…",
 		requestRoleTitle: (role: string) => `Acceso de ${role} para un agente`,
 		requestRoleBeneficiary: (asker: string) => `Recibe el rol: ${asker}`,
 		requestRoleBeneficiaryHidden: "Recibe el rol: agente (nombre de sesión no disponible)",
-		requestGiveRole: "Asignar rol",
 		requestRoleElectorate:
 			"Quién puede responder: los administradores del espacio de trabajo solicitado (o el propietario si no hay ninguno).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
@@ -302,6 +300,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)} solo ${names.length === 1 ? "entró" : "entraron"} con este enlace, así que ${names.length === 1 ? "sale" : "salen"} de este Pi y se cierran sus sesiones.`,
 		open: "Abrir",
+		settings: "Ajustes",
 		hideHere: "Desactivar aquí",
 		kindLivesIn: (kind: string, place: string) => `${kind} · está en ${place}`,
 		livesIn: (place: string) => `está en ${place}`,
@@ -432,6 +431,9 @@ export const catalog = {
 		account: "Cuenta",
 		profile: "Perfil",
 		preferences: "Preferencias",
+		toHomeScreen: "Añadir a la pantalla de inicio",
+		asApp: "Abrir Pi como app",
+		anotherDevice: "Iniciar sesión en otro dispositivo",
 		yourAccount: "Tu cuenta",
 		managedByNamed: (name: string) => `Gestionado por ${name}`,
 		managedElsewhere: "Gestionado por un espacio de trabajo de otro lugar",

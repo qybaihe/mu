@@ -5482,8 +5482,11 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   for an `index.*` file) and its folder's files, those as the watcher's layout showed them when the build started and
   still shows after a rescan of them at its end. A part the start did not show, or that changed while the build ran
   (also one that came back: names sets and link targets are compared by identity, a commit making a new one for every
-  change), counts as differing: at most one extra rebuild, never a resolution blessed that the build did not make. What
-  lies in `node_modules` or `.git` is no part of a view. A plugin is dirty while a record differs from disk, was built
+  change), counts as differing: at most one extra rebuild, never a resolution blessed that the build did not make. A
+  directory of the view first listed while the build ran (a copied file's, watched only since another facet that copied
+  from it runs; Mario, 2026-12-24) is no change: the build is made again at once. Before, a plugin whose worker's and
+  page's facets copied a built-in's contract said "changed" after an apply that made both kinds' first sets, until the
+  next apply, with no file edited. What lies in `node_modules` or `.git` is no part of a view. A plugin is dirty while a record differs from disk, was built
   as another plugin record, or is missing once its kind's first set exists (before it nothing runs, so a start shows no
   changes), and while it still runs (a kind's current set, a running record) though discovery no longer has it (a
   removal to deliver: every rollout ships it again until one delivers it to every host of its kinds; its records go
@@ -6212,3 +6215,107 @@ and "A watch waits through a first failure" (natives).
   text's line starts, kept in a `WeakMap` by the published script: it goes with the last kept set showing the script.
 - (Tests: `published.test.ts` "page positions", `script-positions.test.ts`: real builds run in V8 under their URLs,
   the combined file's parts, a set no longer kept, the names, the parsed map collected.)
+
+## The app kit and the workers component are gone (2026-12-24; the owner: "fully remove p2 and the code it uses", "the chord terminal code can stay")
+
+- **Problem:** Chord carried a second application stack beside Pi Roam's. The app kit (`chord/app`: `startServer`,
+  `startWorker`, sign-ins, the owner link, device pairing, invites, users, `Files`, export and import per address) had no
+  app; p2 used its file storage and the workers component (`createWorkers`, `workerMain`), and p2 is gone. Pi Roam has
+  its own of each: its server's start, sign-in, files, backup, and the runner plugin for its workers.
+- **Rule:** Chord gives components (host, store, HTTP, plugins, surfaces, links), an app wires them. `chord/app`,
+  `chord/app/files`, `createWorkers`, `workerMain`, the worker base bundle and the build memo's worker bases are removed.
+  `chord/workers` is what an app's own runner takes: `processLock`, `processLockState`, the crossing of errors and
+  reports, the comparison of what a worker runs (it was `chord/workers/child`, whose entry is removed). `flushDir` is in
+  `chord/files`.
+- **Kept on purpose:** the terminal surface, its client and its launcher (a terminal client for Pi Roam is planned). The
+  launcher still pairs a device over `/_chord/pair`, which the app's server now answers itself (`src/node/tui/README.md`,
+  "Pairing"). General features Pi Roam does not use yet stay too: telemetry ingest and its SQLite store, link compression,
+  themes, preferences, host data's export and import, `installPlugin`, `cached` members.
+- **Superseded:** "The app kit, point 1" to "point 5" (deny by default, of point 3, stands: it is the HTTP component's, design
+  §23), "App kit naming and export", "Sign-ins, not sessions", "Files v2",
+  "The kit's owner is a principal the app chooses", "The kit serves the reload control", and what the workers decisions say
+  of `createWorkers` ("Workers start from the base code the server booted with", "A lost worker link is recovered from", "A
+  worker's exit is published after its link's work ended", "worker errors in public"). They stay here as the reasons
+  behind what an app's runner has to get right; the exit order is in design §23 as the runner's duty.
+- (Tests: the web, terminal, React and reload suites run on `test/node/test-app.ts`, Chord's components wired by hand, its
+  workers in-process hosts over memory links.)
+
+## A principal can be updated while its links are open (2026-12-25; the owner: closing a renamed person's links is "brutal")
+
+- **Problem:** a principal is copied from the app's data when a link opens and stays for the link's life. Pi Roam's
+  carries the person's name; its key is the person's id alone. After Mario renamed himself to Leo, his messages still
+  reached agents as "Mario" on every device, on the server and on every worker, until each device's link closed. A
+  worker learns a caller only from the `hold` message, so nothing the app does on the server reaches a hold it relayed.
+- **Rule:** `host.updatePrincipal((principal) => next | undefined, ctx)` on the host that stamped the links. The kind and
+  the principal key must stay (`invalid/args`, nothing changed). It replaces whom the links' holds act for; the hosts
+  behind the routes get one `principal { origin, holds, principal }` message per link and origin. Calls that start
+  afterwards see the new principal; a call under way keeps its own. Design §4 "Principal updates", §22.
+- **Objects keep the principal they were made with** (the owner: the smaller change). What an object does for itself (its
+  references, its routines) stays as its factory saw it, so a name is read from `ctx.principal`. Built first and taken
+  out again: an object acting for its first holder as that is now, its references following. It wasn't needed for calls
+  on the links' holds, and finding whom an object acts for through its holders ran in circles where an object holds
+  itself or two hold each other.
+- **Rejected:** closing the links (every page reconnects for a name; calls under way are lost); a `principal` on each
+  `call` (bytes on every call for a rare event, and it changes what a call means); broadcasting old and new principal
+  to every child, as `revoke` does (a child would have to compare principals by value, over all its holds); changing the
+  principal object in place (it is the app's, caches are keyed by it, and calls under way would change their author);
+  running the factories again (a rename would restart objects).
+- **`PROTOCOL_VERSION` 6** (the owner: "we need to keep this clean"): every message kind bumps it. An additive message
+  without a bump was considered (a newer worker under a server not restarted yet would have gone on working) and
+  rejected: hosts of different versions refuse each other, with no exception to know about.
+- (Tests: `host-principal-update.test.ts`, `message.test.ts`, `telemetry-ingest/facet.test.ts`; example `104-principal-update.ts`.)
+
+## HTTP: a second address for some paths (2027-01-01; the owner: "yes", to Chord's part too)
+
+- **Problem:** an installed web app's scope is one path prefix, and Chrome on Android uses it both ways. It offers no
+  install for a page under an installed app's scope, so an app with the scope `/` keeps every plugin of it from having an
+  installable app of its own at that origin. A narrower scope (`/w/`) leaves pages of the app and of its plugins outside,
+  and a load outside the scope shows a browser's bar in the app's window. So the app needs a prefix that holds all of its
+  pages and that nothing else of the origin uses.
+- **Rule:** `createHttp(host, { mirror: { prefix: "/pwa", covers: ["", "w", "x"] } })`: the root and the paths with these
+  first segments answer under the prefix too. It is taken off before admission (`mirror.ts`, `withoutMirror`), so nothing
+  behind it, plugin code included, can tell or has to. A redirect to a covered path is answered under it (`underMirror`),
+  since a route names its own paths without it and the client would leave.
+- **Why a list of what it covers, compared as sent:** a second address is a second spelling for everything that decides
+  by path: an app's own check of a link it is handed (Pi Roam's desktop apps refuse links to its sign-in pages), a proxy
+  in front. The paths such checks guard must have one address. A list of those would miss the next one and has to decode as
+  the router does (`%5F`); what is not listed is out in every spelling, and a listed segment spelled otherwise is out too.
+- **Why in Chord:** the app's base can't do it. A wrap runs after the route matched, and a server of the app's own in
+  front (`nodeRequest`, `fetch`) would rewrite a raw target by hand, before Chord's checks of it, and the upgrade's too.
+- **Why a setting, not a contribution:** a plugin adding or moving it would change the address of every other plugin's
+  pages ("Settings are arguments, extensions are registries").
+- **What it does not do:** it rewrites no link in a page, sets no cookie's path, and does not extend contributed `scripts`
+  paths: a script a page loads by a relative address under the prefix needs the nonce, as any script outside those paths.
+  Keeping a page's absolute links under the prefix is the client's (Pi Roam's service worker).
+- **Who decides by path outside Chord** sees both addresses of a covered path: a proxy in front that blocks or protects
+  `/x/…` has to do so for `/pwa/x/…`.
+- **Rejected:** every path under the prefix (built first: a deep link `<app>://open/<pi>/pwa/_pi-roam/invite/…` then
+  passed the released apps' check by path); registering routes twice (each wrap, socket and check by path would have a
+  second spelling to forget); a redirect from the prefix to the path (the window would be outside the scope).
+- (Tests: `mirror.test.ts`.)
+
+## A published name as the plugin's release had it (2027-01-01; the owner: yes to the design, the change in Chord and old versions kept for all of 1.x)
+
+Restores "Contracts come from where the plugin's code came from" (2026-11-01) for the files an app's API publishes, and
+supersedes ERNDL-1704's rule for plugins outside the app ("every plugin copies the running app's file"): they still copy
+the running app's file, but a name that moved since their release is the older thing. Built-in plugins are as before.
+
+- **Problem:** a plugin of another repository is built again after an app's update, with the running app's published
+  files. So its version-1 code imported version 2 and claimed it, `accepts` was never used and it read members that were
+  gone: what the November decision was written against.
+- **Rule:** `AppApi.files.releaseOf(packages)` names the release a package was written for, by its `package.json`s, the
+  nearest first, and what moved since: `{ "./v3/notes": { Notes: "NotesV1" } }`. An import of that subpath from the
+  package's files gets a module of the build's own, `export { NotesV1 as Notes }` of the running file and every other
+  name of it, those added since too. The plugin asks for version 1, and `accepts` maps.
+- **Code is the running app's:** functions, components and hooks talk to the running app, so an older copy of them fits
+  worse than today's.
+- **Whose release:** an installed dependency's is its own `package.json`'s alone, as where it is a plugin itself, so a
+  contract two plugins share stays one; a file several plugins of a repository share, its own `package.json`'s first.
+- **Nothing old is shipped:** the running app holds every version it serves, so it keeps each exported under a name of
+  its own and lists it. An interface plugins implement is never listed: its older version alone hides their kinds.
+- **Limits:** two `export *` that both have a name added since lose it, as with any name ever added. A release known only
+  by a lockfile or a nested `package.json` counts at the next build for another reason (an edit, a restart).
+- **Rejected:** a release's files whole (old helpers against today's registries: a model provider written for 1.11 offered
+  no models); generated files of each release's declarations (built and run: 0.9 MB a release, every old interface
+  pinned); names that never move in `/v3` (needs no release, but every new version takes another name for good).
+- (Tests: `build.test.ts`, "a package written for an earlier release of the API"; `plugins.test.ts`, "ERNDL-1704".)

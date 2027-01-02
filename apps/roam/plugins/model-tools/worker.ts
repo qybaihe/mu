@@ -54,11 +54,12 @@ export default defineFacet((host, self) => {
 			const nearest = things.at(-1);
 			nearestNow = nearest?.thing;
 			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
-			if (nearest === undefined || use === undefined) return {};
+			if (nearest === undefined || use === undefined) return managedPart(undefined);
 			const disabled = use.disabled.value;
 			const on = (by: readonly ModelTool[]) => by.some((name) => !disabled.includes(name));
 			return {
 				tools: switched.filter(({ by }) => on(by)).map(({ tool, by }) => guarded(tool, by, nearest, inEffect)),
+				...(on(MODEL_TOOLS) ? {} : { description: "Model tools: settings only." }),
 				...managedPart(disabled),
 				// The switches off (`manage` last) as one string in the kind's order, compared with `===`: an exception to
 				// the repo's no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.

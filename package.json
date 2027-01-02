@@ -5,7 +5,6 @@
 	"workspaces": [
 		"packages/*",
 		"apps/*",
-		"packages/chord/test/examples/61-tutorial",
 		"packages/coding-agent/examples/extensions/with-deps",
 		"packages/coding-agent/examples/extensions/custom-provider-anthropic",
 		"packages/coding-agent/examples/extensions/gondolin"
@@ -78,8 +77,7 @@
 	"version": "0.0.3",
 	"overrides": {
 		"protobufjs": "7.6.6",
-		"semver": "7.8.6",
-		"ws": "8.23.2"
+		"ws": "8.23.4"
 	},
 	"allowScripts": {
 		"canvas": false,

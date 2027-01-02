@@ -3,22 +3,26 @@
 // take the agents' own session or a place on its path (`offOwnPath` first: their work would end); a move may (the
 // subtree keeps its ids and the rows written in it, so their work goes on). A workspace they aren't present at is no
 // place for them (one refusal, existing or not), Pi has no parent, and the parent's Move is theirs or the act is
-// refused, naming the fix.
+// refused, naming the fix. An archived workspace is no place anyone can read: its parent is found by its id alone
+// (`archivedParentWithMove`), for a restore and a remove.
 
 import {
+	ArchivedPlace,
 	type Ctx,
 	forbidden,
+	type KindName,
 	Locate,
 	type LocateAnswer,
 	NOT_ASKED,
 	type PiRoamPrincipal,
+	PlaceNeeds,
 	type ThingId,
 	type WithTicks,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { noPlace } from "./agent-make.ts";
+import { noPlace, RUNG_NAMES } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ROLE_FIX } from "./role-fix.ts";
 
@@ -62,6 +66,24 @@ export async function parentWithMove(
 	return { move: await moveAt(parent, workspace, act, ctx), parent, name: answer.row.name };
 }
 
+/**
+ * Archived workspace `workspace`'s parent with Move, as the agents, to `act` on it (`ArchivedPlace`): only where an
+ * archive list would show it to them; `undefined` for every other case (live, inside an archived one, gone, never
+ * theirs), the caller's to refuse.
+ */
+export async function archivedParentWithMove(
+	workspace: WorkspaceId,
+	act: ParentAct,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<ParentMove | undefined> {
+	const place = await unlessNotGiven(ctx.get(ArchivedPlace, { workspace }));
+	if (place === undefined) return undefined;
+	// Read together, while admitted: a restore meanwhile empties both.
+	const parent = place.parent.value;
+	const name = place.name.value;
+	return { move: await moveAt(parent, workspace, act, ctx), parent, name };
+}
+
 /** Workspace `parent`'s `Workspace` with Move, as the agents, to `act` on `target` there; else the refusal. */
 export async function moveAt(
 	parent: WorkspaceId,
@@ -72,6 +94,23 @@ export async function moveAt(
 	const move = withTicks(await unlessNotGiven(ctx.get(Workspace, { workspace: parent })), "move");
 	if (move === undefined) throw mayNot(act, target);
 	return move;
+}
+
+/**
+ * Refuses `act` on `thing` of `kind` while the kind asks more of the agents at `workspace` than their role there gives
+ * (its `placeAtLeast`: a tool set or a setting, which takes Admin of agents to make and so to take away).
+ */
+export async function reachesKind(
+	workspace: WorkspaceId,
+	{ thing, kind }: { readonly thing: ThingId; readonly kind: KindName },
+	act: ParentAct,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	const needs = (await ctx.get(PlaceNeeds, { workspace, kind })).needs.value;
+	if (needs !== null)
+		throw forbidden(
+			`you may not ${act} ${thing}: a thing of its kind needs ${RUNG_NAMES[needs]} of agents at ${workspace} (${ROLE_FIX})`,
+		);
 }
 
 /** Where `thing` (none: the workspace itself) sits as the agents see it from `at`; `undefined` when not given. */

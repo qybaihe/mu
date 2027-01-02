@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "ko",
 	messages: {
-		kindTitle: "하위 에이전트",
+		kindTitle: "하위 에이전트 도구",
 		hiddenLine:
 			"여기서 비활성화됨: 여기와 그 아래의 에이전트는 하위 에이전트를 시작할 수 없습니다(이미 보낸 메시지는 그대로 전달됩니다).",
 		tickRead: "켜진 스위치 보기",
@@ -22,6 +22,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${counts.join(", ")}`,
 		filter: "이름으로 필터",
 		groupFailed: "실패",
+		failedOther: "답변 없이 종료됨",
 		groupRunning: "실행 중",
 		groupDone: "완료",
 		archiveDone: "모두 보관",

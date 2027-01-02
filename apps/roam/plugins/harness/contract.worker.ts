@@ -65,7 +65,7 @@ export {
 } from "./harness-part.ts";
 export { mainOnlyTool } from "./installed-tool.ts";
 // A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
-export { managedPart, managedTools } from "./managed-tools.ts";
+export { managedHeld, managedPart, managedTools } from "./managed-tools.ts";
 // The fix a refusal for want of a role names.
 export { ROLE_FIX } from "./role-fix.ts";
 // What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).
@@ -272,7 +272,10 @@ export type OpenHarness = {
 	 * out. What follows the places the agents work in (the prompt plugin's AGENTS.md loads) opens and closes by it.
 	 */
 	readonly locations: Watchable<Readonly<Record<ConversationKey, Location>>>;
-	/** The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). */
+	/**
+	 * The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). Any context
+	 * will do, also one that is not the harness's (work of a plugin's own that outlives a call).
+	 */
 	env(location: LocationInput, context: Context): Promise<ExecutionEnv | undefined>;
 	/**
 	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are

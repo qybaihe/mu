@@ -3,7 +3,7 @@
 // values change (`againWhen`), so the next request lacks a tool switched off, and the kind's own tools while `manage`
 // is off (`managedPart`), and a search's default hit count is the new one. A call is checked again (its thing still the nearest given, its reference live with Use, its tool not
 // switched off now), so a call the model emitted before the harness dropped a tool is refused; a call already running
-// finishes. No context tools thing held (a quiet place): no tools.
+// finishes. No context tools thing held (a quiet place): no tools, the kind's own neither.
 
 import { type Context, defineFacet, forbidden, until, withTicks } from "@earendil-works/pi-roam/v1";
 import {
@@ -52,7 +52,7 @@ export default defineFacet((_host, self) => {
 		const nearest = things.at(-1);
 		nearestNow = nearest?.thing;
 		const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
-		if (nearest === undefined || use === undefined) return {};
+		if (nearest === undefined || use === undefined) return managedPart(undefined);
 		const disabled = use.disabled.value;
 		const tools = [searchWith(use.searchLimit.value), read, handoff].filter(
 			(tool) => !disabled.includes(SWITCHES[tool.name]!),
@@ -60,6 +60,10 @@ export default defineFacet((_host, self) => {
 		return {
 			tools: tools.map((tool) => guarded(tool, nearest, inEffect)),
 			prompt: [section],
+			// Without search and read (handoff is no script's) only the kind's own tools are left in its namespace.
+			...(disabled.includes("search") && disabled.includes("read")
+				? { description: "Context tools: settings only." }
+				: {}),
 			...managedPart(disabled),
 			again: againAll(
 				// The switches off (`manage` too) as one string in the kind's order, compared with `===`: an exception to the

@@ -12,17 +12,23 @@
 // from what the page holds (its `tabName`: a subagent's name) once reported, else its entry's own for its piece (an
 // open file's name), else its entry's, or the thing's name (its path rows' last); its tab's icon an entry's own, none
 // for the transcript or a thing (a pending tab, the tree's, the layout draws in italics and keeps by itself); a view
-// shown to the person counts as seen. A side entry declaring `keepMounted` (Changes, Files, Steps, Terminals), and a
+// shown to the person counts as seen. Each tab says what it shows for the items plugins add to its menu
+// (`TabMenuActions`): the transcript the session, a side entry its part, a thing where it is seen from, with its kind,
+// once found there; in the coding app's own session screen, with Share…, where the reader may share it, and Settings
+// (`tab-items.ts`): Share's sheet opens here, over the session, Settings in the session's Settings tab. A side entry declaring `keepMounted` (Changes, Files, Steps, Terminals), and a
 // thing whose view keeps mounted (its kind's view declares `keepMounted`), is kept mounted, hidden, while another view
 // shows (`Pane.keepMounted`); a thing's from its first drawing on: its view tells the area once the order picked it.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddThing,
 	ErrorLine,
 	HostedView,
+	locatedThing,
+	ManageDialog,
 	NotAvailable,
 	type OnPiece,
 	Settings,
@@ -32,12 +38,14 @@ import {
 	useMessageText,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useViewOrder } from "@earendil-works/pi-roam/v1/web/kit";
+import { useThingFaces, useViewOrder } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	type Pane,
 	type PaneGroupId,
 	type PaneId,
 	PaneLayout,
+	type TabHost,
+	type TabShows,
 	usePaneShown,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -47,11 +55,12 @@ import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
-import { SessionSettingsPart } from "./session-settings-route.ts";
+import { SESSION_SETTINGS_OVERVIEW, SessionSettingsPart } from "./session-settings-route.ts";
 import { SessionStrip } from "./session-strip.tsx";
 import { SessionTabsProvider, useSessionTabsOf } from "./session-tabs.ts";
 import type { SessionThingRows } from "./session-things.tsx";
 import { codingManage } from "./settings-route.tsx";
+import { offering } from "./tab-items.ts";
 import { useThingPlace } from "./thing-place.ts";
 
 /**
@@ -83,6 +92,35 @@ export const SessionArea = memo(function SessionArea({
 	const text = useMessageText();
 	const { grid, focused, act } = moves;
 	const names = useReported<string>();
+	const found = useReported<TabShows>();
+	const host = useMemo((): TabHost => ({ kind: "session", session }), [session]);
+	// New… and Share read the session: what the reader may make there, whether they may share it.
+	const held = useWorkspace(session, MAKES);
+	// What the app's own items in a tab's menu open. Offered in the app's own session screen alone: an app placing the
+	// frame has its own ways to share and set (one installed as a thing's window has none).
+	const [sharing, setSharing] = useState<TabTarget>();
+	const { side } = moves;
+	const opens = useMemo((): TabOpens | undefined => {
+		if (extendIntoTitleBar !== true) return undefined;
+		return {
+			share: setSharing,
+			settings: (target) => {
+				if (target.kind === "workspace") return side.open(SessionSettingsPart, SESSION_SETTINGS_OVERVIEW);
+				const { thing, workspace } = target;
+				side.open(SessionSettingsPart, {
+					kind: "thing",
+					thing,
+					...(workspace === session ? {} : { workspace }),
+				});
+			},
+		};
+	}, [extendIntoTitleBar, side, session]);
+	const mayShare = held.kind === "ready" && held.held.can.share !== undefined;
+	const chat = useMemo((): TabShows => {
+		const target = { kind: "workspace", workspace: session } as const;
+		const shows = { host, kind: "workspace", target, workspaceKind: SessionWorkspace.name } as const;
+		return opens === undefined ? shows : offeringOf(shows, target, mayShare, opens);
+	}, [host, session, mayShare, opens]);
 	const kept = useReported<boolean>();
 	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
 	const unopened = useMemo(() => {
@@ -102,7 +140,13 @@ export const SessionArea = memo(function SessionArea({
 	);
 	const panes = useMemo(
 		(): readonly Pane[] => [
-			{ pane: TRANSCRIPT, title: t("chat"), closable: false, content: transcript },
+			{
+				pane: TRANSCRIPT,
+				title: t("chat"),
+				closable: false,
+				content: transcript,
+				shows: chat,
+			},
 			...views.flatMap(({ pane, view, entry }): Pane[] => {
 				if (view.kind === "part" && entry === undefined) return [];
 				return [
@@ -116,6 +160,10 @@ export const SessionArea = memo(function SessionArea({
 						closable: true,
 						unseen: grid.unseen.includes(pane),
 						keepMounted: entry === undefined ? kept.of.get(pane) === true : entry.keepMounted,
+						shows:
+							entry === undefined
+								? found.of.get(pane)
+								: { host, kind: "part", target: undefined, part: entry.part, piece: view.piece },
 						content: (
 							<ViewContent
 								act={act}
@@ -133,13 +181,28 @@ export const SessionArea = memo(function SessionArea({
 				];
 			}),
 		],
-		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
+		[
+			views,
+			grid.unseen,
+			names.of,
+			found.of,
+			kept.of,
+			kept.set,
+			host,
+			chat,
+			t,
+			text,
+			transcript,
+			act,
+			conversation,
+			session,
+			moves.narrow,
+		],
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
 	// New…: the add sheet at the session, while the reader may make something there; `group` where it opens (none: the
 	// area's rule, a phone's).
-	const held = useWorkspace(session, MAKES);
 	const mayMake = held.kind === "ready" && held.held.data.makes.length > 0;
 	const [adding, setAdding] = useState<{ readonly group: PaneGroupId | undefined }>();
 	const make = useMemo(() => (mayMake ? () => setAdding({ group: undefined }) : undefined), [mayMake]);
@@ -162,7 +225,18 @@ export const SessionArea = memo(function SessionArea({
 			<div className={styles.area} data-coding-area={focused} ref={area}>
 				{views.map(({ pane, view, entry }) => {
 					if (view.kind === "thing")
-						return <ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />;
+						return (
+							<LocatedThing
+								host={host}
+								key={pane}
+								onName={names.set}
+								onShows={found.set}
+								opens={opens}
+								pane={pane}
+								session={session}
+								thing={view.thing}
+							/>
+						);
 					const reporter = entry?.tabName;
 					return reporter === undefined ? null : (
 						<PartName
@@ -200,17 +274,38 @@ export const SessionArea = memo(function SessionArea({
 						workspace={session}
 					/>
 				)}
+				{sharing === undefined ? null : (
+					<ManageDialog
+						onClose={() => setSharing(undefined)}
+						thing={sharing.kind === "thing" ? sharing.thing : undefined}
+						workspace={sharing.workspace}
+					/>
+				)}
 			</div>
 		</SessionTabsProvider>
 	);
 });
 
+/** What a tab shows that can be shared: a thing where it is seen from, or the session. */
+type TabTarget = Exclude<TabShows["target"], undefined>;
+
+/** What opens the Share and the Settings of what a tab shows. */
+type TabOpens = { readonly share: (target: TabTarget) => void; readonly settings: (target: TabTarget) => void };
+
+/** `shows` with its tab offering the Settings of `target` by `opens`, and its Share where the reader `mayShare` it. */
+function offeringOf(shows: TabShows, target: TabTarget, mayShare: boolean, opens: TabOpens): TabShows {
+	return offering(shows, {
+		share: mayShare ? () => opens.share(target) : undefined,
+		settings: () => opens.settings(target),
+	});
+}
+
 /** What New… reads of the session: what the reader may make there. */
 const MAKES = ["makes"] as const;
 
 /**
- * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps
- * mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
+ * What the views' own components report by pane (a thing's name and what its tab shows, from its `LocatedThing`; whether
+ * a thing's view keeps mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
  */
 function useReported<T>() {
 	const [of, setOf] = useState<ReadonlyMap<PaneId, T>>(new Map());
@@ -228,17 +323,28 @@ function useReported<T>() {
 	return { of, set };
 }
 
-/** A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied. */
-function ThingName({
+/**
+ * A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied; and what
+ * its tab shows, reported to `onShows`: the thing where it is seen from, with its kind, nothing until it is found there;
+ * offering by `opens` its Settings, and its Share where its kind is shared on its own (its face's `share`) and the reader
+ * may share it there (its row's `shares`, as Share itself asks).
+ */
+function LocatedThing({
 	pane,
+	host,
 	session,
 	thing,
 	onName,
+	onShows,
+	opens,
 }: {
+	readonly host: TabHost;
 	readonly pane: PaneId;
 	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onName: (pane: PaneId, name: string | undefined) => void;
+	readonly opens: TabOpens | undefined;
+	readonly onShows: (pane: PaneId, shows: TabShows | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const place = useThingPlace(session, thing);
@@ -259,6 +365,22 @@ function ThingName({
 							: undefined;
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);
+	const workspace = place.kind === "ready" ? place.workspace : undefined;
+	const row = locatedThing(located);
+	const thingKind = row?.kind;
+	// A kind shared through its place alone (configuration: a login, a tool set) has no Share on its Settings face either.
+	const faces = useThingFaces();
+	const mayShare = row?.shares === true && faces(row.kind).share;
+	useEffect(() => {
+		if (workspace === undefined || thingKind === undefined) {
+			onShows(pane, undefined);
+			return;
+		}
+		const target = { kind: "thing", workspace, thing } as const;
+		const shows: TabShows = { host, kind: "thing", target, thingKind };
+		onShows(pane, opens === undefined ? shows : offeringOf(shows, target, mayShare, opens));
+	}, [pane, host, workspace, thing, thingKind, mayShare, opens, onShows]);
+	useEffect(() => () => onShows(pane, undefined), [pane, onShows]);
 	return null;
 }
 
