@@ -8,13 +8,13 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation; `session-control.ts`: `SessionControl` (server code's send, a conversation's newest answers, a Stop) | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `spend.ts` (`SessionSpend`: what the session spent, from the reporter's views), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation; `session-control.ts`: `SessionControl` (server code's send, a conversation's newest answers, a Stop) | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
-`AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent`
-through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and
-`emptyQueue` through `/v1/worker/sessions`;
+`AgentConversation`, `SessionControl` and `SessionSpend` come through `/v1/sessions`, `useMainConversation` and
+`useSessionAgent` through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`,
+`stopConversation` and `emptyQueue` through `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -101,8 +101,11 @@ then deletes A's row and its conversation and settings rows. A failing step leav
 can retry `deleted` with the same session id. Retrying starts from the first step, so every step must be safe to run
 again. Archiving runs none of these steps. Plugins absent when cleanup runs do not get a later call for that removal.
 
-The search plugin uses `SessionRemoved` to purge a session's indexed text. The registry and its step type are in the
-sessions server contract; their public API status and names are pending Mario's decision.
+A plugin that keeps rows by a session contributes such a step (`SessionRemoved`, `/v1/server/sessions`;
+[plugins.md](plugins.md) §7, "Rows of a session or a person go with it"): search, agent-to-agent and version control do.
+A plugin that keeps something outside the stores per session (a folder, a browser profile) learns of its archive,
+restore and removal through `WorkspaceChanges` (`/v1/server`; target-api §8, "Telling plugins"), told for every session
+in an archived or removed project too.
 
 ### Models and locations
 
@@ -280,11 +283,18 @@ last acknowledged bookmark. A failed conversation does not block the others. Eac
 keeping the worker busy; a second failure leaves the work pending until another transcript or settings change,
 reconnect, or worker start.
 
-The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen a compatible
-index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent removal
-uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the cleanup
-retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss can
-roll back an index cleanup that the things store recorded as done.
+FTS5's default tokenizer reads a run of Chinese characters as a single word. `splitCjk`
+(`plugins/search/message-query.ts`) indexes Han, kana and Hangul characters individually and searches each term
+as a phrase. Punctuation or whitespace between these characters gets its own token, so `压缩` matches `上下文压缩`
+but skips `解压，缩小`. Searching for `压 缩` asks for the two characters separately. The index stores the split text and
+removes the breaks from its excerpts; an index from before the split is upgraded in place when it opens
+(`splitStoredText` in `plugins/search/database.ts`), so sessions nobody opens again stay searchable.
+
+The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen or upgrade a
+compatible index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent
+removal uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the
+cleanup retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss
+can roll back an index cleanup that the things store recorded as done.
 
 Durable and the index also recover independently. If a worker opens a conversation and finds the index bookmark
 beyond Durable's recovered end, `SearchDatabase.trim` removes just the stale tail and fences old batches. This cannot
@@ -298,7 +308,8 @@ been permanently removed in the meantime, stop the server and remove the old ind
 
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
-references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
+references, mentions' expansions emptied, system messages without their text, which Session Info shows with Configure),
+`entries(query)` (earlier pages, at most 100, the same way), `image(ref)` (bytes),
 `submit({ parts, whenBusy, to?, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
 `steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
 "Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
@@ -431,8 +442,9 @@ out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`)
 rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
 by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
-handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
-its last letter. The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
+handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, text appears
+as it arrives and the foot appears without a fade once the answer is complete.
+The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
 line's thought keeps its room while the run goes on (it only grows, within its own few lines:
 `rows/activity-row.tsx`, `onlyGrows`), so a shorter thought after a longer one moves nothing below; the room goes with
 the thought once the run is over. Room held at the list's end for every row that shrank (a call's output folding, a
@@ -458,8 +470,8 @@ laid out whole as it is drawn; from the next frame on (`data-seen`) it is skippe
 copy see every row drawn: a selection dragged past the list's edge keeps every row it spans. The list writes the scroll
 position only to follow the end, for the to-end glide, a revealed message and Back, never under the reader's gesture (a
 finger or the mouse down, a fling's, wheel's or key's scroll still going). What is drawn: a conversation opens with its
-newest 30 rows (`KEEP_ROWS`), however many its model holds; within three viewports of the top the list draws 10 more
-rows above (`STEP_ROWS`: one row can be screens high, and each step moves the scroll bar), from the model, and once every
+newest 30 rows (`KEEP_ROWS`), however many its model holds; within three viewports of the top (ten in Safari) the list draws 10 more
+rows above (`STEP_ROWS`: one row can be screens high, and each step moves the scroll bar; after eight steps with no scroll between them each is twice the one before, short of React's limit of nested commits), from the model, and once every
 row it holds is drawn asks for an earlier page, which is drawn 10 rows at a time too. Back at the end and at rest, a
 conversation drawn past 100 rows (`TRIM_PAST`) goes back to its newest 30, never cutting a row a selection holds (the
 rows' data stays in the model). A gap loads once it is within a viewport of the viewport (`list/near.ts`). The first
@@ -467,14 +479,16 @@ row (the edge) is never the row kept (`overflow-anchor: none` on it, and on a ru
 or after a gap, whose key follows the row before it, so it is drawn anew as a page arrives there): it stays first as an earlier page arrives below it, and a reader kept by it would be
 carried page by page to the conversation's start. Chromium keeps no row at the scroller's first pixel, so there nothing
 is asked for: the list steps a pixel down first, once no finger is down. The next earlier page is asked for once fewer
-than 30 rows are left above the drawn ones, so a fast flick finds it there. Safari before 27 has no scroll anchoring,
-and drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
-from where it was): there no row is skipped (nor in Safari 27, which has no `overflow-clip-margin`), and the scroller
+than 30 rows are left above the drawn ones, so a fast flick finds it there. In Safari the list doesn't count on scroll
+anchoring: before 27 it has none, and from 27 on it keeps no row while a flick glides, and a finger caught on a glide, of
+which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
+Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
+from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
 stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. It
-turns at rest, with one write, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
+run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide (`list/gesture.ts`). It
+turns at rest, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):
@@ -491,6 +505,20 @@ left to keep them by.
   every width. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft
   (`DraftStore.takenBack`: before what is written there, the focus in the field), Cancel drops it. One the run
   already took (`gone`) stays as it is, and the composer says so above the field.
+- `RunLine { session, conversation, run, root, children }` (`rows/run-row.tsx`): around each run's line, its `children`;
+  built in it draws them. A plugin's draws the run its own way from `run` (`run-source.ts`: its steps as plain values,
+  live, a step's object the same while nothing of it changes); nothing of the run is read until it asks, so the built-in
+  line pays nothing. Its `root` does for the plugin's element what the built-in line does for its own: an answer of only
+  thinking reported shown, the waiting line an answer takes the place of.
+- `MessageFoot { session, conversation, entry, author }` (`rows/user-row.tsx`, `Foot`): below the bubble of every stored
+  message, a drawn input's and a chat message's too, never a queued or handed one's. `author` is the entry's own
+  (`inputAuthor`, a chat message's person), none for a `pi.user` or another plugin's kind. Nothing is built in, and
+  without a plugin's no element is there.
+- `RunHead { session, conversation, after }` (`rows/run-head-row.tsx`): a row above each run, from the agent's first row
+  after a message to it (also one it takes while it works), a reset or handoff, or a final answer (`withRunHeads` in
+  `rows.ts`, over the committed rows and the live tail alike); a chat message begins none, and what goes on after a
+  stopped or failed answer is the same run. Keyed by the entry it follows (`head:<entry>`): the row stays as the live run is committed and as earlier pages load, and Back finds it by
+  that entry. Nothing is built in, and without a plugin's the list has no such row.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
@@ -515,21 +543,33 @@ left to keep them by.
   reader with Archive (whose send calls `archiveAgent` first; without Archive, no composer there), and the models' hold
   refused or failed, its words. At the footer's end the machine icon, when shown, sits immediately before the
   conversation's figures (`ConversationFigures`, `figures.tsx`). The figures are always there, in tertiary text with
-  tabular figures, 16px apart (8px in a narrow composer): how full the context is
-  (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`;
-  a narrow composer leaves "/128K" out), the newest request's cache hit rate ("CH 99%") and what the conversation cost:
-  cents through $99.99 ("<$0.01", "$12.40"), whole dollars once the cents round to $100, compact from $1,000 ("$1.2K"
-  in English). Empty before the first answer ("0/128K", "CH –", "$0.00"), a skeleton while one loads (and while the
-  view isn't current: a failed one, which the transcript says). Each opens an Elanor `Popover` with
-  the figure in detail (a bar of its parts, a row per part). They are derived on the page from committed state only
-  (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
-  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of what
-  came after it, counted on the page, a mention's emptied expansion as the size it held; "–" while that answer is
-  further back than the loaded entries: the size waits for the reader's earlier pages, never counts the loaded part as
-  all of it), the cache split and the last answer's cost from the newest answer's `usage` (also across a compaction),
-  the conversation's spend from its ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its
-  subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
-  can make (the prompt sections and tool definitions a request sends): not shown.
+  tabular figures, 16px apart (8px in a narrow composer): how full the context is (Elanor's `Meter`, 48px, 32px narrow,
+  grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K"
+  out), the newest request's cache hit rate ("CH 99%") and what the session cost (its main conversation's and every
+  subagent's, archived ones too): cents through $99.99 ("<$0.01", "$12.40"), whole dollars once the cents round to
+  $100, compact from $1,000 ("$1.2K" in English). Empty before the first answer ("0/128K", "CH –", "$0.00"), a
+  skeleton while one loads (and while the view isn't current: a failed one, which the transcript says; the cost's
+  until the worker counted every conversation, "–" where its hold was refused or failed, the popover saying why). Each opens an
+  Elanor `Popover` with the figure in detail (a bar of its parts, a row per part). The context's and the cache's are
+  derived on the page from committed state only (`conversation-figures.ts`), so they render once per commit, never per
+  token: the context's size as Durable's `estimateContext` measures it (the newest answer's `usage` after the newest
+  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion and the
+  emptied system prompt as the size they held; "–" while that answer is further back than the loaded entries: the size
+  waits for the reader's earlier pages, never counts the loaded part as all of it), the cache split from the newest
+  answer's `usage` (also across a compaction), the conversation's rate from its ledger `docs["pi.usage"]` (Durable's `UsageState`), summed once per
+  ledger. The cost is the session's, from its worker: `SessionSpend` (the sessions plugin's, `sessions/spend.ts`)
+  serves each conversation the settings name with its spend by kind and its newest answer that sent a prompt (by entry
+  id: Durable's ids rise across the session), read off the views the reporter already observes (one observer per
+  conversation; the ledger summed only when Durable gives a new one; the entries a commit appended counted too, also
+  those it spliced out of the window), read back to the newest answer where a new worker's first view held none and
+  didn't start the transcript (at most ten pages of 50: none found there, or the read failing, is `"unknown"`, and the
+  session's newest answer shows "–" until that conversation answers again), and `null` until every one is known, so a page never holds a subagent's transcript
+  for it and never shows a partial sum. The cost figure alone holds it (`CostFigure`), so a subagent's response renders
+  none of the other figures. Its popover shows the session by kind with the newest answer's cost, then "By agent":
+  "Session" (pressed while the session shows), then main, then the costliest, those that spent nothing left out,
+  scrolling past eight and a half rows; a press on an agent shows only its cost and its newest answer's, "Session" the
+  session's again. The context's split into system prompt and tools needs estimates only the worker can make (the
+  prompt sections and tool definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, chips in a centred row
   under its frame, `below`, completions at their triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
   Enter steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session
@@ -829,9 +869,10 @@ Paths under `apps/roam/plugins/`.
   (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`; a step's words, `transcript/call-words.tsx`; the
   steps view, `transcript/steps-view.tsx` (`StepsPane` in `contract.web.ts`); a personal preference declared and
   edited by its plugin, `transcript/detail.ts`, `transcript/server.ts`, `transcript/detail-picker.tsx`.
-- Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `spentOf`), drawn by
+- Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `promptsOf`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
-- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
+- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`, the tokens
+  `RunLine`, `MessageFoot`, `RunHead`; a plugin using all three, `docs/recipes/rc-runs`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/mark-read.ts` (`useMarkRead`, `markRead`).
 

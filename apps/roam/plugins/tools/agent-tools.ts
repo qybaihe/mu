@@ -82,7 +82,7 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes coding tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
+			`Makes a set of Coding tools for a place: in your session, or in \`workspace\` (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the switches " +
 			"off (tools, and `manage`: make, config, switch and configure), `maxLines` and `maxBytes` the most output read and bash return. Answers " +
 			"`{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
@@ -159,7 +159,7 @@ function configure() {
 		description:
 			`Changes the values you give of coding tools you may edit (${CODING_TOOLS_FROM}): \`maxLines\` and ` +
 			"`maxBytes`, the most output read and bash return (past them, read says where to go on and bash keeps the " +
-			"output's end, the whole of it in a file). Answers the values now.",
+			"output's end, the whole of it in a file; a script's bash gets at least 1 MiB before it cuts). Answers the values now.",
 		parameters: obj({ thing: CodingToolsId, ...CODING_CHANGE_FIELDS }),
 		structuredOutputSchema: CodingValues,
 		execute: async ({ thing, ...change }, _api, context) =>

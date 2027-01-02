@@ -20,7 +20,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { collect } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, InputAuthor, Location } from "@earendil-works/pi-roam/v1/harness";
 import type {
 	MentionAvailability,
 	MentionScope,
@@ -38,7 +38,15 @@ import {
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
 import type { Found, MentionChip } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
+import {
+	type ComponentType,
+	createElement,
+	type ReactNode,
+	type Ref,
+	type RefCallback,
+	type RefObject,
+	useContext,
+} from "react";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
@@ -132,7 +140,7 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * What the session composer's footer row shows, each part its own element: `pickers` (the model and thinking pickers,
  * or the choice as text for a reader who may not change it), `location` (where the conversation works: the sessions
  * plugin's `SessionLocation` as a computer icon, a press moving it for a holder of Configure), `figures` (the context's
- * use and the conversation's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
+ * use and the session's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
  */
 export type ComposerFooterViewProps = {
 	readonly pickers: ReactNode;
@@ -424,6 +432,76 @@ export type WorkingMarkProps = { readonly working: boolean; readonly className?:
  */
 export const WorkingMark = transcriptWeb.component<WorkingMarkProps>("working-mark");
 
+/**
+ * One step of a run, named by `step`, the same while it is written and once it is stored (a `StepsSpot`'s `step`, and
+ * its `run` by the run's first step): a call as its card gets it, live while it runs; a thought or
+ * (at detail 1) a note as its words. `streaming`: it is still being written (a call: its arguments).
+ */
+export type RunStep =
+	| { readonly kind: "call"; readonly step: string; readonly call: ToolCall; readonly streaming: boolean }
+	| { readonly kind: "thought" | "note"; readonly step: string; readonly text: string; readonly streaming: boolean };
+
+/**
+ * A run of the agent's work between two texts: whether the agent works on it now, its steps so far in order (a step's
+ * object stays while nothing of it changes), when its first began and its newest ended (while the agent works, the newest
+ * one's time so far); neither before its first step.
+ */
+export type Run = {
+	readonly working: boolean;
+	readonly steps: readonly RunStep[];
+	readonly startedAt: EpochMs | undefined;
+	readonly endedAt: EpochMs | undefined;
+};
+
+/** A run to follow, as `useSyncExternalStore(run.subscribe, run.get)` takes it: at most one change per frame. */
+export type RunSource = {
+	readonly subscribe: (listener: () => void) => () => void;
+	readonly get: () => Run;
+};
+
+/** What `RunLine` is placed with. */
+export type RunLineProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly run: RunSource;
+	/**
+	 * Put it on the outermost element you draw: by it the transcript marks an answer of only thinking read, and fades a
+	 * waiting line into the answer that takes its place. The line in `children` does both for itself.
+	 */
+	readonly root: RefCallback<HTMLElement>;
+	/** The built-in line, which opens the steps view. */
+	readonly children: ReactNode;
+};
+
+/**
+ * A run's line in the transcript. Built in, it is its `children`; a plugin that draws runs its own way (its steps
+ * unfolded in place, say) replaces it and draws `run`, or `children` where it has nothing of its own to show. Keep
+ * `children` at one place in what it draws: a line mounted anew no longer rolls. The reader's detail level decides what
+ * a run holds: at 3 no stored thoughts (rows of their own), at 4 no stored calls either; one still being written is a
+ * step of the run until it is stored.
+ */
+export const RunLine = transcriptWeb.component<RunLineProps>("run-line");
+
+/**
+ * What `RunHead` is placed with. `after`: the entry the run follows (a message to the agent, the answer that ended the
+ * run before, a reset or a handoff), none at the conversation's start. In a fork, a run after an entry older than the
+ * fork is its origin's.
+ */
+export type RunHeadProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly after: EntryId | undefined;
+};
+
+/**
+ * The place above a run of the agent, all it does and says from a message to its answer (`RunLine` draws the parts of it
+ * between two texts): a row of its own before the first of it, live and loaded alike. A message the agent takes while it
+ * works starts a new head too, though its run goes on. None is built in: without a plugin's there is no such row; one
+ * that draws nothing above a run leaves no gap. A run whose start isn't loaded has none. One plugin fills it: a second
+ * one's is reported.
+ */
+export const RunHead = transcriptWeb.component<RunHeadProps>("run-head");
+
 /** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
 export type SenderLineProps = { readonly sender: MessageSender };
 
@@ -433,6 +511,26 @@ export type SenderLineProps = { readonly sender: MessageSender };
  * author; a token, so every transcript draws senders alike.
  */
 export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
+
+/**
+ * What `MessageFoot` is placed with: a stored message by its entry, whoever sent it: to the agent (a person's, another
+ * agent's, a plugin's), or said to the people here (chat mode). `author`: who sent it, a chat message's its person; the
+ * stored value, one object for the entry's life. `undefined` for a message Pi Roam wrote no author of: Durable's own (a
+ * hook that has the agent go on) and one of another plugin's entry kind, whose data only that plugin reads.
+ */
+export type MessageFootProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly entry: EntryId;
+	readonly author: InputAuthor | undefined;
+};
+
+/**
+ * The place under a stored message's bubble, empty as built in: a plugin fills it (what the message cost, say). What it
+ * draws stands on the bubble's side, as wide as it is (`align-self: stretch` for the row's whole width), and brings its
+ * own spacing. None under a message queued or on its way. One plugin fills it: a second one's is reported.
+ */
+export const MessageFoot = transcriptWeb.component<MessageFootProps>("message-foot");
 
 /** What `PathChip` is placed with: a path a tool was given or an answer wrote, and its words (left out: the path). */
 export type PathChipProps = { readonly path: string; readonly label?: string };

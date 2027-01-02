@@ -6,6 +6,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	evolve,
 	type MessageData,
 	method,
 	nul,
@@ -57,12 +58,8 @@ export const UrlTokenLasts = oneOf("once", "hour", "day");
 /** How long a URL token lasts (see `UrlTokenLasts`). */
 export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
 
-/**
- * The server's sign-ins (one per server): their rows as named queries, every person's counted (`people`), issue,
- * verify, revoke, and URL tokens for navigations that carry no header (a download, a terminal attach, a media
- * element's reads).
- */
-export const SignIns = signInPlugin.local("sign-ins", {
+/** Version 1, as 1.12.0 released it, served still: plugins written for it get it as `SignIns` (`moved.json`). */
+export const SignInsV1 = signInPlugin.local("sign-ins", {
 	version: 1,
 	params: {},
 	members: {
@@ -120,6 +117,21 @@ export const SignIns = signInPlugin.local("sign-ins", {
 		),
 	},
 });
+
+/**
+ * The server's sign-ins (one per server): their rows as named queries, every person's counted (`people`), issue,
+ * verify, revoke, and URL tokens for navigations that carry no header (a download, a terminal attach, a media
+ * element's reads). Version 2 adds:
+ * - `named({ persons })`, the names of the persons `persons` now: each of their sign-ins authenticates under it from
+ *   then on, and their open links go on under it (none closes);
+ * - `providerOf(signIn)`, the name of the provider sign-in `signIn` came from, registered now or not; `null` once it
+ *   ended.
+ */
+export const SignIns = evolve(SignInsV1, (e) =>
+	e
+		.addMethod("named", obj({ persons: arr(obj({ person: SignedInPerson, name: str() })) }), nul())
+		.addMethod("providerOf", SignInId, union([str(), nul()])),
+);
 
 /** What `SignInFlow.complete` answers: a sign-in issued for the person, or why none was. */
 const Completed = union([
@@ -183,10 +195,17 @@ export const SignInFlow = signInPlugin.local("flow", {
  */
 export type SignInRoute = (request: HttpRequest, ctx: Ctx) => Promise<HttpResponse>;
 
-/** One sign-in provider: its name (its routes' prefix), its title as people see it, and its routes. */
+/**
+ * One sign-in provider: its name (its routes' prefix), its title as people see it, and its routes. `linksDevices: false`:
+ * while it is registered, its sign-ins make no link for another device (`MySignIns.linkDevice`), so no other sign-in
+ * outlives them that way (for sign-ins a program keeps on a computer, not a browser of the person's own); left out,
+ * they may. Contribute one that says so from the facet (`self.contribute` in `defineFacet`), not from an object, which
+ * may still be opening: until the registry has it, `linksDevices: false` isn't known and its sign-ins may make a link.
+ */
 export type SignInProvider = {
 	readonly name: string;
 	readonly title: MessageData;
+	readonly linksDevices?: false;
 	readonly routes: Readonly<Record<string, SignInRoute>>;
 };
 

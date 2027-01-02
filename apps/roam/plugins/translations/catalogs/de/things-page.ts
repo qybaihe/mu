@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "de",
 	messages: {
-		requestReviewRole: "Rolle vergeben…",
 		requestRoleTitle: (role: string) => `Zugriff als ${role} für einen Agenten`,
 		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
 		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
-		requestGiveRole: "Rolle vergeben",
 		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Eigentümer).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${role} in ${place}` : role;
@@ -299,6 +297,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)} ${names.length === 1 ? "ist" : "sind"} nur über diesen Link beigetreten und ${names.length === 1 ? "wird" : "werden"} aus diesem Pi entfernt. Die Anmeldungen werden beendet.`,
 		open: "Öffnen",
+		settings: "Einstellungen",
 		hideHere: "Hier deaktivieren",
 		kindLivesIn: (kind: string, place: string) => `${kind} · liegt in ${place}`,
 		livesIn: (place: string) => `liegt in ${place}`,
@@ -430,6 +429,9 @@ export const catalog = {
 		account: "Konto",
 		profile: "Profil",
 		preferences: "Präferenzen",
+		toHomeScreen: "Zum Home-Bildschirm hinzufügen",
+		asApp: "Pi als App öffnen",
+		anotherDevice: "Weiteres Gerät anmelden",
 		yourAccount: "Dein Konto",
 		managedByNamed: (name: string) => `Verwaltet von ${name}`,
 		managedElsewhere: "Von einem anderen Arbeitsbereich verwaltet",

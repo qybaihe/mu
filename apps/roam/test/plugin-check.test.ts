@@ -120,7 +120,13 @@ describe("pi-roam plugin check", () => {
 			],
 			[
 				withPackage(plugin(), (pkg) => delete pkg.devDependencies),
-				/^warning package\.json: devDependencies has no @earendil-works\/pi-roam/,
+				/^warning package\.json: devDependencies has no @earendil-works\/pi-roam: write the exact version/,
+			],
+			[
+				withPackage(plugin(), (pkg) => {
+					pkg.devDependencies = { "@earendil-works/pi-roam": "^1.12.0" };
+				}),
+				/^warning package\.json: devDependencies has "\^1\.12\.0" for @earendil-works\/pi-roam: write the exact/,
 			],
 			[
 				withPackage(plugin(), (pkg) => {
@@ -141,6 +147,41 @@ describe("pi-roam plugin check", () => {
 			assert.equal(found.length, 1, found.join("\n"));
 			assert.match(found[0]!, finding);
 		}
+	});
+
+	it("a plugin it requires of someone else's without a source; none for Pi Roam's own, its repository's or a sourced one", async (t) => {
+		const requiring = (fields: Record<string, unknown>) => {
+			const files = plugin();
+			const manifest = JSON.parse(files["plugin.json"] ?? "{}") as Record<string, unknown>;
+			return { ...files, "plugin.json": JSON.stringify({ ...manifest, ...fields }) };
+		};
+		const requires = ["pi.files", "acme.voice"];
+		const [found, ...more] = await check(t, requiring({ requires }));
+		assert.deepEqual(more, []);
+		assert.match(
+			found ?? "",
+			/^warning plugin\.json: requires acme\.voice without saying where it comes from: .*"requiresFrom": \{ "acme\.voice"/,
+		);
+		const requiresFrom = { "acme.voice": { source: "npm:@acme/voice" } };
+		assert.deepEqual(await check(t, requiring({ requires, requiresFrom })), []);
+		// The other plugin of the same repository comes with it.
+		const manifest = (name: string, needs: readonly string[]) =>
+			JSON.stringify({ name, version: "1.0.0", title: name, description: name, requires: needs });
+		const both = {
+			...plugin(),
+			"package.json": JSON.stringify({
+				...(JSON.parse(plugin()["package.json"] ?? "{}") as object),
+				chord: { plugins: ["one", "two"] },
+			}),
+			"one/plugin.json": manifest("acme.one", ["acme.two"]),
+			"one/server.ts": plugin()["server.ts"] ?? "",
+			"two/plugin.json": manifest("acme.two", []),
+			"two/server.ts": plugin()["server.ts"] ?? "",
+		};
+		assert.deepEqual(
+			(await check(t, both)).filter((line) => line.includes("without saying where")),
+			[],
+		);
 	});
 
 	it("the metadata npm finds and shows: the pi-roam-plugin keyword, a license, the manifest's description", async (t) => {
@@ -371,6 +412,50 @@ describe("pi-roam plugin check", () => {
 		}
 		await chmod(join(dir, "cache"), 0o000);
 		assert.deepEqual(await checkPluginRepository(dir, VERSION, context), []);
+	});
+
+	it("page code reading its address off the browser, in the files the web facet imports, named once a file", async (t) => {
+		const found = await check(t, {
+			...plugin(),
+			"web.tsx":
+				'import { here } from "./where.ts";\nexport default () => <a href={window.location.pathname}>{here()}</a>;\n',
+			"where.ts": [
+				'import "./styles.css";',
+				"export const here = () => location.pathname + document.URL + location.pathname;",
+				"export const part = () => new URL(location.href).pathname;",
+			].join("\n"),
+			"styles.css": "a { color: red }\n",
+			"server.ts": "export default () => location.pathname;\n",
+			"unused.ts": "export default () => location.pathname;\n",
+		});
+		const fix =
+			"ask Pi's page where it is, useRoute() in a component, currentAddress() elsewhere (both /v1/web); " +
+			"the browser's address can be spelled differently";
+		assert.deepEqual(found, [
+			`warning web.tsx: reads location.pathname: ${fix}`,
+			`warning where.ts: reads location.pathname and location.href and document.URL: ${fix}`,
+		]);
+	});
+
+	it("no read of the page's address: text, a plugin's own `location`, a write, a link made whole, the site or the query", async (t) => {
+		const none = [
+			"// location.pathname",
+			"export const script = `const at = location.pathname; document.URL;`;",
+			"export const own = (location: { pathname: string }) => location.pathname;",
+			"export const path = (place: { location: { pathname: string } }) => place.location.pathname;",
+			"export const whole = (href: string) => new URL(href, location.href).href;",
+			'export const socket = (path: string) => new WebSocket(new URL(path, location.href.replace(/^http(s?)/, "ws$1")));',
+			"export const site = () => new URL(location.href).host + location.origin + location.host;",
+			"export const query = () => new URLSearchParams(location.search).get('a');",
+			"export const leave = (to: string) => { location.href = to; };",
+		];
+		for (const line of none)
+			assert.deepEqual(await check(t, { ...plugin(), "web.ts": `${line}\nexport default {};\n` }), [], line);
+		assert.deepEqual(
+			await check(t, { ...plugin(), "web.ts": "export default location.pathname +;\n" }),
+			[],
+			"no code",
+		);
 	});
 
 	it("a README whose paragraph opens with # (no heading) passes; a maker deleted is said", async (t) => {

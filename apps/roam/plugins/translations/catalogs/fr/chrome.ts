@@ -83,12 +83,12 @@ export const catalog = {
 			count <= 1 ? `${formatNumber(count)} fichier` : `${formatNumber(count)} fichiers`,
 		restartInstallsWhy: (count: number) =>
 			count <= 1
-				? "Redémarrage nécessaire : dépendances d’un plugin installées"
-				: `Redémarrage nécessaire : dépendances de ${formatNumber(count)} plugins installées`,
+				? "Redémarrage nécessaire : dépendances d’un plugin modifiées"
+				: `Redémarrage nécessaire : dépendances de ${formatNumber(count)} plugins modifiées`,
 		restartInstallCount: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} plugin` : `${formatNumber(count)} plugins`,
 		restartInstalls:
-			"Dépendances installées que seul un redémarrage charge (un module natif que Node garde chargé) :",
+			"Dépendances que seul un redémarrage charge (des paquets que Node garde chargés) : exécutez npm install dans leurs dossiers, puis redémarrez :",
 		whatChanged: "Ce qui a changé",
 		toApplyHeading: "À appliquer",
 		whyFiles: "fichiers modifiés",
@@ -130,7 +130,7 @@ export const catalog = {
 		lineFailed: "En échec",
 		lineChanged: "Modifié",
 		lineInstall: "Installation nécessaire",
-		lineInstallRestart: "Dépendances installées : redémarrez pour les charger",
+		lineInstallRestart: "Installation nécessaire, puis un redémarrage",
 		lineOffPending: "Désactivé · pas encore retiré partout",
 		lineOnPending: "Activé · pas encore exécuté partout",
 		needs: (count: number) =>
@@ -173,7 +173,10 @@ export const catalog = {
 		originInstalled: "Installé",
 		originYours: "Le vôtre",
 		pluginWarnings: "Avertissements",
+		pluginNeedsMissing: "Requis mais non installés",
 		pluginNeedsOff: "Requis mais désactivés",
+		pluginNeedsOld: "Requiert une version plus récente",
+		orNewer: (plugin: string, version: string) => `${plugin} ${version} ou plus récent`,
 		pluginRequires: "Requiert",
 		pluginNeededBy: "Requis par",
 		changelog: "Journal des modifications",
@@ -217,9 +220,15 @@ export const catalog = {
 		previewFrom: (label: string, version: string) => `${label}, version ${version}`,
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns: "Son code serveur s’exécute sur la machine du serveur, avec accès à toutes les données de ce Pi.",
+		previewRunsAll:
+			"Le code serveur de tous ces plugins s’exécute sur la machine du serveur, avec accès à toutes les données de ce Pi.",
+		previewWith: "Ajouté avec lui",
+		previewUpdates: (label: string, from: string, to: string) => `${label}, mis à jour de ${from} vers ${to}`,
 		requiresOn: (name: string) => `Requiert ${name} (activé)`,
 		requiresOff: (name: string) => `Requiert ${name} (désactivé)`,
 		requiresMissing: (name: string) => `Requiert ${name} (non installé)`,
+		requiresAdded: (name: string) => `Requiert ${name} (installé avec lui)`,
+		requiresUpdated: (name: string) => `Requiert ${name} (mis à jour avec lui)`,
 		turnOnWith: (name: string) => `Activer aussi ${name}`,
 		install: "Installer",
 		installing: "Installation…",
@@ -252,12 +261,14 @@ export const catalog = {
 		sourceDepsChanged: (folder: string) =>
 			`Dépendances modifiées : exécutez npm install dans ${folder}, puis Appliquer`,
 		sourceDepsChangedRestart: (folder: string) =>
-			`Dépendances installées dans ${folder} : redémarrez ce Pi pour les charger`,
+			`Dépendances modifiées : exécutez npm install dans ${folder}, puis redémarrez ce Pi`,
 		upToDate: "À jour",
 		updateAvailable: (version: string) => `Mise à jour disponible : ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} requiert Pi Roam ${needs}`,
 		checkFailed: (why: string) => `Impossible de rechercher des mises à jour : ${why}`,
 		updateTo: (version: string) => `Mettre à jour vers ${version}`,
+		update: "Mettre à jour",
+		updateAsk: (label: string) => `Mettre à jour ${label} ?`,
 		updating: "Mise à jour…",
 		retrying: "Nouvelle tentative…",
 		remove: "Retirer",
@@ -265,6 +276,7 @@ export const catalog = {
 		removeWhat: (names: readonly string[]) =>
 			`Ses plugins s’arrêtent (${LIST.format(names)}) ; leurs données sont conservées.`,
 		removeWhatNone: "Ses plugins s’arrêtent ; leurs données sont conservées.",
+		removeWhole: (what: string, needed: readonly string[]) => [what, ...needed.map((each) => `${each}.`)].join(" "),
 		neededBy: (plugin: string, requires: string) => `${plugin} requiert ${requires}`,
 		dismiss: "Ignorer",
 		updateAll: (count: number) => `Tout mettre à jour (${formatNumber(count)})`,
@@ -283,6 +295,8 @@ export const catalog = {
 		hostStopped: "arrêté",
 		hostFailed: "en échec",
 		buildFailedNoHost: (plugin: string) => `${plugin} · échec de la compilation (aucun hôte ne l’a exécuté)`,
+		applyInstallsWaiting: (plugins: string) => `En attente de npm install : ${plugins}`,
+		applyInstallsRestart: (plugins: string) => `Redémarrage de Pi nécessaire : ${plugins}`,
 		applyFailedShort: "Échec",
 		changesShort: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} modification` : `${formatNumber(count)} modifications`,
@@ -334,6 +348,18 @@ export const catalog = {
 		owner: "Propriétaire",
 		signIns: "Connexions",
 		anotherDevice: "Connecter un autre appareil",
+		toHomeScreen: "Ajouter à l’écran d’accueil",
+		toHomeScreenLine: "Pi a sa propre icône et s’ouvre sans le navigateur autour. Vous restez connecté.",
+		asApp: "Ouvrir Pi comme une app",
+		asAppLine: "Pi a sa propre fenêtre et sa propre icône. Vous restez connecté.",
+		androidMenu:
+			"Pi est peut-être déjà sur votre écran d’accueil. Sinon, ouvrez le menu du navigateur et choisissez Ajouter à l’écran d’accueil.",
+		chromeMenu:
+			"Pi est peut-être déjà une app ici. Sinon, ouvrez le menu du navigateur, puis Caster, enregistrer et partager, et choisissez Installer Pi Roam.",
+		edgeMenu:
+			"Pi est peut-être déjà une app ici. Sinon, ouvrez le menu du navigateur, puis Plus d’outils, Applications, et choisissez Installer ce site en tant qu’application.",
+		isOnHome: "Pi est sur votre écran d’accueil.",
+		isApp: "Pi est maintenant une app sur cet ordinateur.",
 		signInsHint: "Tous les navigateurs et appareils connectés à votre nom.",
 		thisBrowser: "Ce navigateur",
 		otherSignIns: "Autres connexions",

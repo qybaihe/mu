@@ -1,6 +1,6 @@
 // German catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "Quelltext lesen",
 		frameTitle: "Das Widget",
 		version: (version: number) => `Version ${version}`,
-		newest: "Neueste",
-		goToNewest: "Zur neuesten Version",
-		errors: (count: number) => (count === 1 ? "1 Fehler" : `${formatNumber(count)} Fehler`),
 		makeHtml: "HTML",
 		makeMissing: "Füge das HTML des Widgets ein.",
 		noVersion: "Diese Version des Widgets ist nicht vorhanden.",
@@ -27,5 +24,25 @@ export const catalog = {
 		tooLarge: "Das Widget wäre größer als 2 MiB.",
 		stateRefused: "Die Zustandsänderung des Widgets ist ungültig.",
 		stateTooLarge: "Der Zustand des Widgets wäre größer als 1 MiB.",
+		downloadTitle: "Diese Datei speichern?",
+		downloadText: "Das Widget möchte eine Datei auf deinem Gerät speichern.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "Speichern",
+		toolsTitle: "Widget-Werkzeuge",
+		toolsNote: "Agenten erstellen Widgets für Personen: Diagramme, Formulare, kleine Werkzeuge.",
+		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Widget-Werkzeuge.",
+		toolRead: "Lesen, wie ein Widget aufgebaut ist",
+		toolWrite: "Widgets neu schreiben",
+		toolWriteLine: "Ersetzt das ganze Widget durch eine neue Version.",
+		toolEdit: "Widgets bearbeiten",
+		toolEditLine: "Eine neue Version, in der Teile geändert sind.",
+		toolState: "Gespeicherte Daten lesen",
+		toolStateLine: "Was Personen in einem Widget eingegeben oder getan haben.",
+		toolChangeState: "Gespeicherte Daten ändern",
+		toolErrors: "Sehen, was in einem Widget schiefgeht",
+		toolFrames: "Sehen, wer ein Widget geöffnet hat",
+		toolRun: "Code in geöffneten Widgets ausführen",
+		toolRunLine: "Läuft auf dem Bildschirm aller, die das Widget geöffnet haben.",
+		toolMake: "Widgets erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

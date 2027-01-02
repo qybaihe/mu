@@ -10,6 +10,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   model its sessions start with (the nearest session defaults' when left out) and Private. It comes with one fixed
   thing, its **Session defaults** (`pi.sessions.defaults`), holding that folder, machine and model, so a session made in
   the project starts there.
+- **Project tools** (kind `pi.coding.project-tools`) in a place's Settings under Agent tools: one switch per tool the
+  agents get over projects: **Make projects**. Pi has one at Global with every tool on; a place overrides or disables
+  it.
 - **Coding app** (`pi.coding.app`): a global app drawing the rail beside the main area. At the plugin's first start
   in a Pi, Pi's Opens with is set to it if it is still empty, so Global and every place below open in it unless a
   place opens with another app; an owner's later choice is never undone.
@@ -29,7 +32,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
 ## For agents
-`pi__coding__project`:
+`pi__coding__project`, given while its switch is on in the project tools in effect (the set's own
+`pi__coding__project_tools__make`, `__config` and `__switch` beside it):
 - `make({ workspace, name, folder, machine?, model?, private? })`: a project right below `workspace` (from
   `pi__things__workspace__workspaces`). `machine` is a row's `thing` from
   `pi__things__workspace__things({ kind: "pi__environments__machine" })`, This device when left out; `model` what its
@@ -56,14 +60,14 @@ return workspace;
   **Inbox** is a button in the rail's foot, left of Things; a blue dot on it means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
-  place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
+  place's sessions newest first, then its places by name. Below it, the root's **Archive** lists archived places and
   sessions with Restore and Delete.
 - **Content first**: a place's things with a view of their own (a document, a board, a widget) show at its top,
   above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with
   all things shown.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
-  Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
-  Delete…. Each only where your role allows it.
+  Disable here or Enable here (a thing from above), Share… (not for what is shared only through its place: a login, a
+  machine, a tool set), Settings, plugins' items, then apart Archive and Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
   Inbox opens the Inbox; Things turns through none, content (things with a view of their own, the first value) and
   all (each level's things, and a session folds open to list its own, each opening in the session's area); Settings
@@ -83,7 +87,13 @@ return workspace;
   lists available views followed by the session's unopened things, then **New…** (a canvas, a document: made in
   the session, opening as a tab) where you may make things there. Closing a tab returns its thing to the list.
   The ⋯ lists a pane group's tabs on desktop or all open tabs on a phone, followed by close actions for the
-  current tab. In a session frame with a header, **Things · N**
+  current tab. What plugins offer for a tab (a thing, a side view, the session for Chat) is in the same ⋯ and by a right
+  click on the tab; on a phone under the ⋯ of its row. Share… and Settings come first there: on a thing's tab
+  that thing's, on Chat the session's. Share, for who may share it, opens over the session and names what it shares;
+  Settings open in a tab beside the chat. What is shared only through its place (a login, a machine, a tool set) has no
+  Share, a side view (Files, Terminals) neither. A thing or a place shown by itself, in no session's tab, has the same
+  items under a ⋯ in the title bar: before your name on a desktop, after ☰ on a phone.
+  In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:
   “Ann, Kim” or, with more people, “Ann + 2 others”. When nobody else is here, Share counts the people and groups

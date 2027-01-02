@@ -15,10 +15,9 @@ export const messages = harnessPlugin.messages({
 		tickSwitchesUse: "Use the tools that are on",
 		tickSwitchesEdit: "Switch tools on and off",
 		switchesSelection: "Tool selection",
-		switchesManage: "Agents pick their own tools",
-		switchesManageLine:
-			"Where a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
-		placesTitle: "Places and things",
+		switchesManage: "Agents in here can change this",
+		switchesManageLine: "Gives agents in here the tools for it. They still need Admin here.",
+		placesTitle: "Places and things tools",
 		// The places and things tools' Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		placesNote:
 			"Agents can find, rename, move, archive or delete places and things. They can show things to people in the session, ask questions or request a role. Where they are Admin, they can disable inherited things, grant roles and create invite links and groups.",
@@ -34,7 +33,7 @@ export const messages = harnessPlugin.messages({
 		placesOpen: "Show things to people",
 		placesOpenLine: "They open beside the conversation.",
 		placesRename: "Rename",
-		placesRenameLine: "The session, a place or a thing.",
+		placesRenameLine: "The session, a place or a thing. Session tools can rename a session too.",
 		placesRemove: "Delete places and things",
 		placesRemoveLine: "Deleted places and things can't be restored.",
 		placesArchive: "Archive places",
@@ -55,6 +54,7 @@ export const messages = harnessPlugin.messages({
 		placesSetRoleExtra: "Give plugin roles",
 		placesUnsetRole: "Set roles back to inherited",
 		placesSetPrivate: "Make places Private",
+		placesSetPrivateLine: "Session tools can do this to a session too.",
 		placesPreviewPrivate: "Preview Private",
 		placesPreviewPrivateLine: "Changes nothing.",
 		placesInvite: "Make invite links",

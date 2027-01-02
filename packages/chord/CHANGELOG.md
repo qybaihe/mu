@@ -4,7 +4,38 @@
 
 ### Added
 
-- `plugins.acceptInstall(accept, ctx)` (`@earendil-works/chord/plugins`, type `AcceptInstall`): an app accepts installs someone else ran (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched). One discovery; for each install top a plugin of it (chosen or excluded) asks an install for, by the bytes that discovery read, `accept(top, sharers, ctx)` judges with every plugin sharing that top as it read them; each top it accepts is credited as `installDependencies` credits (the bytes read count as installed, its chosen sharers and every running facet that bundled from it dirty), then one verify, so the next apply builds them from `node_modules` as it is. New since 1.11.0: no released version has it or an earlier form of it.
+- `host.updatePrincipal(update, ctx)`: what the principals of open links are now, for what the principal key leaves out (a renamed person's name). No link closes; calls that start after it see the new principal, here and at the hosts behind this one's routes (the new `principal` message). `PROTOCOL_VERSION` is 6: hosts of another version refuse each other at the handshake.
+- `createHttp(host, { mirror: { prefix: "/pwa", covers: ["", "notes"] } })` (`HttpOptions.mirror`, type `Mirror`): the paths with these first segments (`""`: the root) answer under that prefix too, for an installed web app whose scope leaves the origin's other paths free. The prefix is taken off before admission, so routes, wraps, relays and authenticators see the path without it; a redirect to a covered path answers under it. Every other path has one address. A proxy in front that decides by path has to treat both addresses of a covered path alike.
+- `AppApi`'s `files.releaseOf(packages)`: the earlier release of the app a package was written for, with what its published names meant then (`ApiRelease`, `{ moved: { "./v3/notes": { Notes: "NotesV1" } } }`). The package's imports of those names get the older thing, so its contracts bind through `accepts`; `BuiltFacet` has the `release`.
+
+### Changed
+
+- A hold of a contract changed without a new version says so, instead of "v1 does not match the served v1".
+
+## [1.12.0] - 2026-12-25
+
+### Breaking Changes
+
+- `@earendil-works/chord/workers/child` is now `@earendil-works/chord/workers`: `processLock`, `processLockState`, the crossing of errors and reload reports, and the comparison of what a worker runs. Import them from there.
+- `flushDir` is in `@earendil-works/chord/files` (it was in `@earendil-works/chord/app/files`).
+- The build memo (`BuildMemo`, `@earendil-works/chord/surfaces`) keeps base bundles only: `workerBase` is gone with the workers component.
+
+### Added
+
+- `plugins.acceptInstall(accept, ctx)` (`@earendil-works/chord/plugins`, type `AcceptInstall`): an app accepts installs someone else ran (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched). One discovery; for each install top a plugin of it (chosen or excluded) asks an install for, by the bytes that discovery read, `accept(top, sharers, ctx)` judges with every plugin sharing that top as it read them; each top it accepts is credited as `installDependencies` credits (the bytes read count as installed, its chosen sharers and every running facet that bundled from it dirty), then one verify, so the next apply builds them from `node_modules` as it is. The caller's abort or the component's close ends it while a judge runs: no judge starts after it, and the tops credited before it stay credited.
+- `packageHashOf(own, top)` (`@earendil-works/chord/plugins`): a `PluginPackage.hash` of `package.json` bytes an app read, to tell whether they are the bytes discovery read.
+- `buildFailure(built)` (`@earendil-works/chord/plugins`): the error a load reports for a facet whose build failed, for an app that shows a failed build no host loaded.
+- `watchStore(member).subscribe(changed, onFirstFailure?)` (`@earendil-works/chord/react`): a reader that tells loading from failure can ask to re-read `member.value` once if a JSON member fails before its first value. The watch still waits for recovery; `changed` and `useWatch` are unchanged.
+
+### Fixed
+
+- Discovery no longer refuses a plugin whose `node_modules` holds another root's plugins (an app's built-ins installed in a plugin author's folder, as a plugin's own tests run them) as overlapping it: nothing in `node_modules` is part of the plugin around it.
+- A plugin no longer shows as changed (`dirty`) with no file edited: a facet whose build copied a file from a folder watched only since another facet that copied from it runs (an installed root's contract, both facets' first sets made in one apply, or a page asked for as a worker starts) is built again at once instead of counting as differing until the next apply.
+
+### Removed
+
+- The app kit: `@earendil-works/chord/app` (`startServer`, `startWorker`, sign-ins, the owner link, device pairing, invites, users, ephemeral login, export and import per address) and `@earendil-works/chord/app/files` (`Files`, `FilesFolder`, `filesFacet`, `copyFiles`, `privateDirectory`, `privateStore`). An app wires Chord's components itself; `test/examples/56-web/start.ts` shows one.
+- The workers component: `createWorkers`, `workerMain` and their types. An app runs its worker processes itself, over `host.route` and `createPluginRuntime`.
 
 ## [1.11.0] - 2026-12-21
 

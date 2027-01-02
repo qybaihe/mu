@@ -22,6 +22,7 @@ import {
 	keyedEntries,
 	type RegistryTable,
 	type RegistryValue,
+	translationsFacet,
 	type Watchable,
 } from "@earendil-works/chord";
 import {
@@ -89,8 +90,9 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { AcceptedInstalls } from "./accepted-installs.ts";
-import { mintedFolder } from "./api/v1/shared/ids.ts";
+import { acceptInstalls } from "./accepted-installs.ts";
+import { APP_PATHS, APP_PREFIX } from "./api/v1/shared/app-prefix.ts";
+import { mintedFolder, type PersonId } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -106,6 +108,7 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { baseRoutes } from "./base-routes.ts";
+import { sweepCache } from "./cache-sweep.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { type Listening, PiConfigFile } from "./config/pi-config.ts";
@@ -122,9 +125,10 @@ import {
 	sourceDirs,
 	takeStaged,
 } from "./files.ts";
+import { HOME_SCREEN_HEAD } from "./home-screen-head.ts";
 import { HOST_PACKAGES } from "./host-packages.ts";
 import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
-import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
+import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, INSTALLABLE_SCRIPT, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import type { ListenHost } from "./listen-hosts.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -139,12 +143,13 @@ import { pluginRootsToAvoid } from "./plugin-kit/roots.ts";
 import { scaffoldPlugin } from "./plugin-kit/scaffold.ts";
 import { deniedOf, type PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
+import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
-import { fileSwitchesOf } from "./plugin-switches.ts";
+import { fileSwitchesOf, requiredOfRows, switchOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
 import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
@@ -176,6 +181,8 @@ export type ServerOptions = {
 	readonly shipped: readonly ShippedRoot[];
 	/** Whether the shipped roots are an installed release's: listed once, never watched (Chord infers nothing). */
 	readonly installed?: true;
+	/** A test job guards this built-in root against edits: list once, without changing its source selection policy. */
+	readonly fixedBuiltIns?: string;
 	/** A test server's own roots (`testServer({ plugins })`): required, the owner's. */
 	readonly tested?: readonly string[];
 	/**
@@ -215,6 +222,8 @@ export type ServerOptions = {
 	readonly workerIdleMs?: number;
 	/** Pi Roam's version, for the command's `status`. */
 	readonly version: string;
+	/** Which build of it runs, for the command's `status`; none in a checkout. */
+	readonly build?: string | null;
 	/** Where its host records telemetry (none by default): a test server's in-memory recorder, for counted work. */
 	readonly telemetry?: TelemetryContext;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
@@ -229,6 +238,8 @@ export type ServerOptions = {
 	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
 	 */
 	readonly facetCache?: FacetCache;
+	/** The server facets' compiled code, shared by a test run. Without one, this Pi's own, as for its workers. */
+	readonly codeCache?: CodeCache;
 	/**
 	 * The host packages' names plugin builds check ES imports against (a test harness's, shared by its process's
 	 * servers); the server's own over `PLUGIN_HOSTS` when absent.
@@ -433,15 +444,18 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const required = requiredPlugins(policy, rootSet, options.omitted);
 		startStep("preparing the plugin sources");
 		const stored = readSelectionStore(storeFile);
+		// Every root discovered and judged as the next discovery will be, nothing taken by it; the roots resolved once,
+		// after the listing, for the root set and the selection alike.
+		const judgedNow = async (ctx: Context) => {
+			const listed = await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, ctx);
+			return selection.judge(listed, ctx, await rootSet.judging(listed, ctx));
+		};
 		// The start's candidate check over the device policy's provisional links: every root discovered and judged as the
 		// first discovery will be, the required set over it.
 		const check: CandidateCheck = async (ctx) => {
-			const listed = await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, ctx);
-			// The roots resolved once, after the listing, for the root set and the selection alike.
-			const real = await rootSet.judging(listed, ctx);
+			const snapshot = await judgedNow(ctx);
 			// Made by the sources' prepare, before it checks.
 			const realSources = await realpath(sourcesRoot);
-			const snapshot = await selection.judge(listed, ctx, real);
 			const refused = new Map<string, string>();
 			for (const { candidate, verdict } of snapshot.verdicts)
 				if (candidate.plugin.root === realSources && verdict.kind === "refused")
@@ -494,6 +508,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{
 				listen,
 				closeTimeout: HTTP_CLOSE_MS,
+				mirror: { prefix: APP_PREFIX, covers: APP_PATHS },
 				links: {
 					path: "/chord",
 					opened: (request, authenticated, closeLink) => {
@@ -562,16 +577,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 			},
 		);
-		// The versions of the external packages each discovery's candidates found first: what accepting installs judges by.
-		const installs = new AcceptedInstalls();
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
-					roots,
-					select: (found, ctx) => {
-						installs.seen(found.plugins);
-						return hook.select(found, ctx);
-					},
+					roots:
+						options.fixedBuiltIns === undefined
+							? roots
+							: roots.map((root) => (root.path === options.fixedBuiltIns ? { ...root, installed: true } : root)),
+					select: hook.select,
 					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
@@ -580,8 +593,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					// The API modules answer their names (bundling `/v1/server` to read them took about 260 ms, `/v1/worker` about
 					// 180 ms at the first worker start); `/v1/worker` is loaded for this alone (about 8 MB, once).
 					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS, NAMED_MODULES),
-					// The facets' compiled code, the workers' too (their start names this folder).
-					codeCache: new CodeCache(join(dirs.cache, "v8")),
+					codeCache: options.codeCache ?? new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,
@@ -684,7 +696,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);
 				},
-				acceptInstalls: async (ctx) => plugins.installsNeedRestart(await installs.accept(plugins, ctx)),
+				acceptInstalls: (ctx) => acceptInstalls(plugins, ctx),
 				delivered: (delivery) => plugins.applied.delivered(delivery, Object.keys(KINDS), plugins.rolledNames()),
 				onWaiting: ({ on, since }) =>
 					options.onError({
@@ -774,6 +786,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),
+			nameLinks: (names) => nameLinks(host, names, own.context),
 			newPlugin: async (request, ctx) => {
 				// One name rule: a name any plugin of this Pi has, a source's, a root's or a built-in's, is taken.
 				if (plugins.rows().byName(request.name) !== undefined)
@@ -788,10 +801,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "chord.web", facet: web.facet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			// For the pages a plugin makes on the server (the sign-in plugin's for a home screen): in the reader's language.
+			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
 			{
 				name: "pi.page-plugins",
 				facet: pagePluginsFacet(failures, (error) => options.onError({ kind: "web_plugin_failed", error })),
 			},
+			{ name: "pi.plugin-rollout", facet: pluginRolloutFacet(changes) },
 			{ name: "pi.page-errors", facet: pageErrorsFacet(pageErrors) },
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
@@ -840,6 +856,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 				marks: plugins.marks,
 				rows: () => plugins.rows(),
+				discovered: async (ctx) => {
+					const { rows, verdicts } = admittedSources(await judgedNow(ctx), rootSet, policy);
+					return { rows, candidates: verdicts.map(({ candidate }) => candidate) };
+				},
+				switches: () => {
+					const inputs = { ...hook.inputs, required: requiredOfRows(plugins.rows().all) };
+					return (name, byDefault) => switchOf(name, { default: byDefault }, inputs);
+				},
 			},
 			context,
 		);
@@ -907,10 +931,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			host: listen.host,
 			publicHosts: options.publicHosts ?? [],
 			version: options.version,
+			build: options.build ?? null,
 			startedAt: epochNow(),
 			failedStarts: options.failedStarts,
 		};
 		answering.host = host;
+		// Nobody waits for it, and it never fails.
+		void sweepCache(dirs.cache, own.context.abortSignal);
 		return {
 			dataDir,
 			port: listening.port,
@@ -1088,6 +1115,7 @@ type Answering = {
 				readonly host: ListenHost;
 				readonly publicHosts: readonly string[];
 				readonly version: string;
+				readonly build: string | null;
 				readonly startedAt: EpochMs;
 				readonly failedStarts: readonly FailedStart[];
 		  };
@@ -1237,6 +1265,19 @@ function linkOpened(
 	return ends.length === 0 ? undefined : disposerOf(ends);
 }
 
+/** Gives the open links of the people in `names` their name now (`ServerRuntime.nameLinks`). */
+export function nameLinks(
+	host: Pick<Host<PiRoamPrincipal>, "updatePrincipal">,
+	names: ReadonlyMap<PersonId, string>,
+	context: Context,
+): void {
+	host.updatePrincipal((principal) => {
+		if (principal.kind !== "person") return undefined;
+		const name = names.get(principal.person);
+		return name === undefined || name === principal.name ? undefined : { ...principal, name };
+	}, context);
+}
+
 /**
  * The disposer of a link's hooks: each one's `end`, on its own. Made apart from `linkOpened`, whose scope holds the
  * request: a closure there would keep the request for as long as the link stays open.
@@ -1294,6 +1335,7 @@ function pageHtml(nonce: string, assets: PageAssets, head: string): string {
 		"<title>Pi Roam</title>",
 		`<script nonce="${nonce}">${head}</script>`,
 		...INSTALLABLE_HEAD,
+		`<script nonce="${nonce}">${INSTALLABLE_SCRIPT}</script>`,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
@@ -1303,8 +1345,9 @@ function pageHtml(nonce: string, assets: PageAssets, head: string): string {
 }
 
 /**
- * The body of the page's first inline script: it runs `scripts` in order, the `always` ones first; then it reads the
- * page's sign-in once (`SIGN_IN_STORAGE`, what the page's entry signs in with, `src/web/page.tsx`), and with none marks
+ * The body of the page's first inline script: first the base's own for an icon on an iPhone's home screen
+ * (`HOME_SCREEN_HEAD`: it takes a secret out of the address before any plugin's script runs); then it runs `scripts` in
+ * order, the `always` ones first; then it reads the page's sign-in once (`SIGN_IN_STORAGE`, what the page's entry signs in with, `src/web/page.tsx`), and with none marks
  * `<html>` (`HEAD_SIGNED_OUT`), which the entry follows (another tab may sign in or out before the entry runs), and runs
  * the `signedOut` ones. Each runs as a script element of its own with the inline script's nonce (which the CSP allows),
  * appended to the head the parser has read so far: so before the base's own scripts and the first paint, and none
@@ -1320,6 +1363,7 @@ function headScripts(scripts: readonly PageHeadScript[]): string {
 			.map(({ source }) => JSON.stringify(source).replaceAll("<", "\\u003c"))
 			.join(", ");
 	return [
+		HOME_SCREEN_HEAD,
 		"const nonce = document.currentScript.nonce;",
 		"const run = (texts) => {",
 		"for (const text of texts) {",

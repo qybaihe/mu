@@ -18,8 +18,8 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   nearest **code mode** thing's (kind `pi.harness.codemode`, one per place, Pi has one at Global, "Code mode", on):
   its switch, and `maxOutputTokens`, a script's output budget when the script sets none (10,000 tokens by default).
 - **Agent tools** (the interface `pi.harness.agent-tools`): every kind giving the agents a set of tools implements
-  it (coding tools, code mode, places and things, context tools, docs, model tools, subagents, terminal tools, review
-  tools, plugin tools, port forwards), so a place's Settings shows them together under
+  it (coding tools, code mode, places and things, context tools, docs, document tools, session tools, project tools, instructions tools, MCP server tools, widget tools, board tools, model tools, subagents, terminal
+  tools, review tools, plugin tools, port forward tools, agent to agent), so a place's Settings shows them together under
   "Agent tools". Each keeps its own switches, values and ticks; their agents' tools are named alike: `make`, `config`
   (switches and values), `switch`, and `configure` (values) where a kind has values.
 - **The things tools** (namespace `pi__things__workspace`), given by the places and things tools thing in effect
@@ -31,6 +31,31 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   thing's card with Open, "Set a role", "Made an invite link “for Kim”", "Made the group “Family”", "Disabled an
   inherited thing here"). An invite link's address is in the call's answer, which the agent passes on: a settled script's call keeps
   only its arguments, so no card shows the address.
+
+## After an update (for the release notes)
+
+**Places that inherit nothing ("Inherit things" off) get nothing from above that nobody showed there.** So their agents no
+longer have the tools for documents, widgets, boards, sessions, projects, instructions and MCP servers, which every session
+had before, nor the tools that make and change tool sets and settings. What exists there stays, and people make and change
+things there as before. To give a place some of it back, add it there in Settings or show it there, or have an agent do it
+that sits elsewhere, has the tools and is Admin there.
+
+Things of kinds that set `placeAtLeast` don't reach such a place from above any more either. Of the built-in kinds that
+is new for Agent to agent alone. If you use a plugin whose kind sets it (command rules, for example), show its things
+there or make them there: until then they don't apply to the agents there.
+
+**Open places keep their tools, with one exception:** where a tool set or a setting is missing or disabled, agents there
+no longer have its make, config and switch either. Until now they could make the first one themselves.
+
+**Agents need Admin to delete or move** a tool set, a setting, instructions, an MCP server, a machine or a login, as they
+did to disable one. Before, Editor was enough, and a session's own agents are Editor of it. People delete and move them as before.
+
+A Pi that exists keeps the names its things have: its tool sets still read "Docs", "Subagents", "Agent to agent", "Places
+and things" and "Port forwards". Rename them where you want the new ones ("Documentation tools", "Subagent tools",
+"Agent to agent tools", "Places and things tools", "Port forward tools").
+
+Whoever sees a machine now sees its open port forwards and their public links, also where the tools for them were
+disabled before. To hide them from somebody, take away their access to the machine.
 
 ## For agents
 
@@ -51,9 +76,10 @@ the target is decides (each tool is refused, saying why, where it gives no right
   model.
 - `archive({ workspace })` and `restore({ workspace })`: archive a place with everything in it, or bring an archived
   one back (Move in its parent). Never your own session or a place above it. `archived({ workspace, after? })` lists
-  what a restore brings back below a place, the newest first, 50 at a time (`next`).
+  what `restore` brings back and `remove` deletes below a place, the newest first, 50 at a time (`next`).
 - `remove({ thing?, workspace? })`: deletes for good a thing (where it lives, the session by default) or a place with
-  everything in it (Move). Never your own session or a place above it.
+  everything in it, also an archived one, by an `archived` row's id, without restoring it (Move; a tool set or a
+  setting: Admin). Never your own session or a place above it.
 - `hide({ thing, shown, workspace? })` and `show_things({ shown, workspace? })`: hide a thing coming down from above
   at a place (there and below) or show it again, and whether things from above show there at all (a quiet place); Hide,
   which agents have at Admin. People read these as Disable here and Inherit things.
@@ -101,7 +127,7 @@ changes only what it names, applied on the row as stored, so calls of one script
 `config({ thing })`, `switch({ thing, tool?, on })` and `configure({ thing, maxOutputTokens? })` (make answers
 `{ thing, applies }`), as the coding tools' (Edit: Admin for agents). Switched off, code mode leaves every conversation
 there and below, these tools with it: only a person switches it on again, in Settings. `switch` with `tool: "manage"`
-flips Agents pick their own tools instead: off, the agents there lack these four tools.
+flips Agents in here can change this instead: off, the agents there lack these four tools.
 
 ```ts
 const places = await tools.pi__things__workspace__workspaces({ kind: "pi__coding__project" });
@@ -130,8 +156,9 @@ const { url, local } = await tools.pi__things__workspace__invite({ workspace: we
   in the next run.
 - Code mode off (the nearest code mode thing switches it off, or none is held) leaves it out of every conversation:
   a subagent's allowlist naming it doesn't bring it back, and every tool behind code mode is out of reach.
-- A subagent gets the tools its allowlist names (whole namespaces), and always code mode with the subagent tools it
-  may call (`pi__subagents__tools__send`, `__answer`, `__list`); a one-shot subagent with a schema gets a `reply` tool.
+- A subagent gets the tools its allowlist names (whole namespaces), and with them code mode with the subagent tools it
+  may call (`pi__subagents__tools__send`, `__answer`, `__list`); an empty allowlist is no tools at all. A one-shot
+  subagent with a schema gets a `reply` tool either way.
 - Planned: sleeping workers that stop and are woken by the server ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over
   Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 

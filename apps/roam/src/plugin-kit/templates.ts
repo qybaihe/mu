@@ -88,19 +88,17 @@ export function derivedTitle(name: string): string {
 	return words[0]!.toUpperCase() + words.slice(1);
 }
 
-/** The recipe's names, each replaced at once (a new name may hold an old one): the plugin's, its maker's, its facet's. */
+/** The recipe's names, each replaced at once (a new name may hold an old one): the plugin's and its maker's. */
 function renamed(text: string, name: string, maker: string): string {
 	const replacements: Readonly<Record<string, string>> = {
 		"acme.counter": name,
 		counterPlugin: maker,
-		// The page test's stand-in facet name: the manifest name, never the folder's (which may hold any character).
-		'name: "rc-counter"': `name: ${JSON.stringify(name)}`,
 	};
 	return text.replace(RECIPE_NAMES, (found) => replacements[found]!);
 }
 
 /** The recipe's names `renamed` replaces. */
-const RECIPE_NAMES = /acme\.counter|counterPlugin|name: "rc-counter"/g;
+const RECIPE_NAMES = /acme\.counter|counterPlugin/g;
 
 /** `README.md`: the title, the description, and the commands that build and test it. */
 function readme({ title, description }: NewPluginNames): string {
@@ -118,6 +116,24 @@ function readme({ title, description }: NewPluginNames): string {
 		"npm test",
 		"npm run test:page",
 		"```",
+		"",
+		"`npm run test:page` runs the view in a page of a real browser: it needs Chrome or Chromium (`CHROMIUM_BIN` names one it",
+		"doesn't find by itself).",
+		"",
+		"`package.json` names one exact version of `@earendil-works/pi-roam` in `devDependencies`: a newer Pi gives this plugin the",
+		"contracts of that version. Raise it with `npm install --save-dev --save-exact @earendil-works/pi-roam@<version>`, then run the",
+		"check and the tests, also when a bot proposes it (`pi:writing-plugins` §7).",
+		"",
+		"## Tools for agents",
+		"",
+		"The starter has none. Give them through a set (a kind made with `toolSwitches`), so each place decides which of them its",
+		'agents have: the recipe "I want to give agents tools" in Pi Roam\'s docs (`pi:recipes`) is a whole plugin to copy from.',
+		"",
+		"## Other plugins",
+		"",
+		"A plugin this one can't work without goes into `plugin.json`: `requires`, and `requiresFrom` with where it comes from, so",
+		'an install brings it along: the recipe "I want my plugin to bring the plugins it needs" (`pi:recipes`). Once other',
+		"plugins use this one's contract, each release keeps serving its earlier versions: `pi:plugins` §6.",
 		"",
 	].join("\n");
 }
@@ -194,7 +210,7 @@ const SCRIPTS = {
 	check: "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 	test: 'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"',
 	"test:page":
-		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
+		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
 };
 
 /**

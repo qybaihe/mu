@@ -204,7 +204,8 @@ fn write(path: &Path, text: &[u8]) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 mod platform {
     //! A LaunchAgent in `~/Library/LaunchAgents`, loaded into the user's GUI domain (or the user domain without a
-    //! GUI session, as over SSH).
+    //! GUI session, as over SSH). With the Pi Roam app installed it starts the app's executable, which execs the agent:
+    //! macOS's privacy system counts a job as the program launchd started, so the agent has the app's permissions.
 
     use super::*;
     use std::path::PathBuf;
@@ -212,25 +213,25 @@ mod platform {
 
     pub const DEFAULT_NAME: &str = "dev.pi.env";
 
+    /// The app's names: the release's, then the dev build's.
+    const APPS: [&str; 2] = ["Pi Roam", "Pi Roam Dev"];
+
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let label = name.unwrap_or(DEFAULT_NAME).to_string();
         let plist = plist_path(&label);
-        let arguments: String = std::iter::once(state.binary().to_string_lossy().into_owned())
+        let folders = [
+            PathBuf::from(crate::sys::home()).join("Applications"),
+            "/Applications".into(),
+        ];
+        let launcher = app(&folders)
+            .map(|app| vec![app.to_string_lossy().into_owned(), "--pi-env-agent".into()]);
+        let arguments: Vec<String> = launcher
+            .into_iter()
+            .flatten()
+            .chain([state.binary().to_string_lossy().into_owned()])
             .chain(agent_args(state))
-            .map(|argument| format!("\t\t<string>{}</string>\n", escape(&argument)))
             .collect();
-        let text = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-             <plist version=\"1.0\">\n<dict>\n\
-             \t<key>Label</key>\n\t<string>{}</string>\n\
-             \t<key>ProgramArguments</key>\n\t<array>\n{arguments}\t</array>\n\
-             \t<key>RunAtLoad</key>\n\t<true/>\n\
-             \t<key>KeepAlive</key>\n\t<true/>\n\
-             \t<key>ThrottleInterval</key>\n\t<integer>5</integer>\n\
-             </dict>\n</plist>\n",
-            escape(&label)
-        );
+        let text = plist_text(&label, &arguments);
         write(&plist, text.as_bytes())?;
         let record = ServiceRecord {
             kind: LAUNCHD.into(),
@@ -243,6 +244,55 @@ mod platform {
             notes: Vec::new(),
             linger: None,
         })
+    }
+
+    /// The LaunchAgent `label` running `arguments`. `ProcessType` is `Interactive` because the agent runs what its owner
+    /// asks for and waits on: without it launchd throttles the job, and every command, build and server the agent starts
+    /// with it, to background priority and I/O.
+    fn plist_text(label: &str, arguments: &[String]) -> String {
+        let arguments: String = arguments
+            .iter()
+            .map(|argument| format!("\t\t<string>{}</string>\n", escape(argument)))
+            .collect();
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+             <plist version=\"1.0\">\n<dict>\n\
+             \t<key>Label</key>\n\t<string>{}</string>\n\
+             \t<key>ProgramArguments</key>\n\t<array>\n{arguments}\t</array>\n\
+             \t<key>RunAtLoad</key>\n\t<true/>\n\
+             \t<key>KeepAlive</key>\n\t<true/>\n\
+             \t<key>ThrottleInterval</key>\n\t<integer>5</integer>\n\
+             \t<key>ProcessType</key>\n\t<string>Interactive</string>\n\
+             </dict>\n</plist>\n",
+            escape(label)
+        )
+    }
+
+    /// The executable of the first app in `folders` that runs the agent: its Info.plist says `PiEnvAgent`. An older
+    /// app would open its window instead.
+    fn app(folders: &[PathBuf]) -> Option<PathBuf> {
+        folders
+            .iter()
+            .flat_map(|folder| APPS.map(|name| (folder.join(format!("{name}.app/Contents")), name)))
+            .find(|(contents, _)| {
+                let info = contents.join("Info.plist");
+                info.exists()
+                    && run(
+                        "/usr/bin/plutil",
+                        &[
+                            "-extract",
+                            "PiEnvAgent",
+                            "raw",
+                            "-o",
+                            "-",
+                            &info.to_string_lossy(),
+                        ],
+                    )
+                    .is_ok_and(|value| value.trim() == "true")
+            })
+            .map(|(contents, name)| contents.join("MacOS").join(name))
+            .filter(|executable| executable.is_file())
     }
 
     pub fn stop(_state: &State, record: &ServiceRecord) {
@@ -311,6 +361,52 @@ mod platform {
         text.replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn add_app(folder: &Path, name: &str, keys: &str) -> PathBuf {
+            let contents = folder.join(format!("{name}.app/Contents"));
+            std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+            std::fs::write(
+                contents.join("Info.plist"),
+                format!("<plist version=\"1.0\"><dict>{keys}</dict></plist>"),
+            )
+            .unwrap();
+            let executable = contents.join("MacOS").join(name);
+            std::fs::write(&executable, "").unwrap();
+            executable
+        }
+
+        #[test]
+        fn the_launch_agent_runs_the_arguments_as_interactive_work() {
+            let text = plist_text("dev.pi.test", &["/a & b/pi-env".into(), "agent".into()]);
+            assert!(text.contains("\t<key>Label</key>\n\t<string>dev.pi.test</string>\n"));
+            assert!(text.contains(
+                "\t<array>\n\t\t<string>/a &amp; b/pi-env</string>\n\t\t<string>agent</string>\n\t</array>\n"
+            ));
+            assert!(text.contains("\t<key>ProcessType</key>\n\t<string>Interactive</string>\n"));
+        }
+
+        #[test]
+        fn finds_the_app_that_runs_the_agent() {
+            let root = std::env::temp_dir().join(format!("pi-env-apps-{}", std::process::id()));
+            let folders = [root.join("home"), root.join("system")];
+            let runs = "<key>PiEnvAgent</key><true/>";
+            assert_eq!(app(&folders), None);
+            // An older app has no such key.
+            add_app(&folders[0], "Pi Roam", "");
+            assert_eq!(app(&folders), None);
+            let dev = add_app(&folders[1], "Pi Roam Dev", runs);
+            assert_eq!(app(&folders), Some(dev));
+            let release = add_app(&folders[1], "Pi Roam", runs);
+            assert_eq!(app(&folders), Some(release.clone()));
+            std::fs::remove_file(release).unwrap();
+            assert_eq!(app(&folders), None);
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 }
 
@@ -528,30 +624,11 @@ mod platform {
             std::env::var("USERDOMAIN").unwrap_or_default(),
             std::env::var("USERNAME").unwrap_or_default()
         );
-        let xml = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n\
-             <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n\
-             <RegistrationInfo><Description>pi-env agent (Radius)</Description></RegistrationInfo>\r\n\
-             <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>\r\n\
-             <Principals><Principal id=\"Author\"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>\
-             <RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n\
-             <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\
-             <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\
-             <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\
-             <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\
-             <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>\
-             <StartWhenAvailable>true</StartWhenAvailable><Hidden>true</Hidden></Settings>\r\n\
-             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>{}</Arguments>\
-             </Exec></Actions>\r\n</Task>\r\n",
-            escape(&state.binary().to_string_lossy()),
-            escape(
-                &agent_args(state)
-                    .iter()
-                    .map(|arg| quote(arg))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            user = escape(&user),
+        let arguments: Vec<String> = agent_args(state).iter().map(|arg| quote(arg)).collect();
+        let xml = task_xml(
+            &user,
+            &state.binary().to_string_lossy(),
+            &arguments.join(" "),
         );
         // schtasks reads task XML as UTF-16 with a byte order mark.
         let mut bytes = vec![0xff, 0xfe];
@@ -572,6 +649,31 @@ mod platform {
             notes: Vec::new(),
             linger: None,
         })
+    }
+
+    /// The task running `command arguments` at logon of `user`. `Priority` 4 is the normal one: a task without it runs at
+    /// 7, below normal with low I/O and memory priority, and every command the agent starts inherits that.
+    fn task_xml(user: &str, command: &str, arguments: &str) -> String {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n\
+             <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n\
+             <RegistrationInfo><Description>pi-env agent (Radius)</Description></RegistrationInfo>\r\n\
+             <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>\r\n\
+             <Principals><Principal id=\"Author\"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>\
+             <RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n\
+             <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\
+             <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\
+             <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\
+             <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\
+             <Priority>4</Priority>\
+             <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>\
+             <StartWhenAvailable>true</StartWhenAvailable><Hidden>true</Hidden></Settings>\r\n\
+             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>{}</Arguments>\
+             </Exec></Actions>\r\n</Task>\r\n",
+            escape(command),
+            escape(arguments),
+            user = escape(user),
+        )
     }
 
     pub fn stop(_state: &State, record: &ServiceRecord) {
@@ -597,5 +699,20 @@ mod platform {
             .replace('<', "&lt;")
             .replace('>', "&gt;")
             .replace('"', "&quot;")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_task_runs_the_command_at_normal_priority() {
+            let xml = task_xml("PC\\ann", "C:\\a & b\\pi-env.exe", "\"agent\"");
+            assert!(xml.contains("<UserId>PC\\ann</UserId>"));
+            assert!(xml.contains(
+                "<Command>C:\\a &amp; b\\pi-env.exe</Command><Arguments>&quot;agent&quot;</Arguments>"
+            ));
+            assert!(xml.contains("<Priority>4</Priority>"));
+        }
     }
 }

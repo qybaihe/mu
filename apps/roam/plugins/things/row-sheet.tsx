@@ -9,7 +9,7 @@
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
 import { thingsMessages as messages, NAME_MAX, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import { ArrowBackIcon, CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import {
 	CommandScopeProvider,
 	type ConfirmSheetProps,
@@ -20,6 +20,7 @@ import {
 import {
 	type ComponentProps,
 	type ComponentType,
+	Fragment,
 	type KeyboardEvent,
 	type ReactNode,
 	type RefObject,
@@ -30,6 +31,12 @@ import {
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
+
+/**
+ * The keyboard handling of a phone drawer with fields; none on Android (ERNDL-1987, until Base UI 1.10): the page resizes
+ * with the keyboard there, which the provider misses, so it refocused a held field and closed its Paste menu.
+ */
+export const DrawerKeyboard = /Android/.test(navigator.userAgent) ? Fragment : Drawer.VirtualKeyboardProvider;
 
 /** Test and probe hooks a sheet carries. */
 export type Data = Readonly<Record<`data-${string}`, string>>;
@@ -126,7 +133,7 @@ export function BottomDrawer({
 	}) {
 	return (
 		<Drawer.Root onOpenChange={onOpenChange} open>
-			<Drawer.VirtualKeyboardProvider>
+			<DrawerKeyboard>
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport className={styles.viewport}>
@@ -136,13 +143,24 @@ export function BottomDrawer({
 						</Drawer.Popup>
 					</Drawer.Viewport>
 				</Drawer.Portal>
-			</Drawer.VirtualKeyboardProvider>
+			</DrawerKeyboard>
 		</Drawer.Root>
 	);
 }
 
 /** A row's sheet (see the file's head; `/v1/web`'s `RowSheet` token draws this). */
-export function RowSheetView({ Icon, title, line, onClose, children, note, onRename, rename, data }: RowSheetProps) {
+export function RowSheetView({
+	Icon,
+	title,
+	line,
+	onClose,
+	children,
+	note,
+	onRename,
+	rename,
+	back,
+	data,
+}: RowSheetProps) {
 	const { t } = useMessages(messages);
 	// The name being typed; `undefined` while the title shows (a rename-only sheet opens with it typed).
 	const [editing, setEditing] = useState<string | undefined>(rename === "only" ? title : undefined);
@@ -169,9 +187,27 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 				return (
 					<>
 						<div className={styles.head}>
-							<span className={styles.icon}>
-								<Icon />
-							</span>
+							{back === undefined ? (
+								<span className={styles.icon}>
+									<Icon />
+								</span>
+							) : (
+								<span className={styles.back}>
+									<IconButton
+										aria-label={back.label}
+										// The row that turned to this page went with its press: the focus stays in the sheet.
+										autoFocus
+										data-sheet-back=""
+										density="default"
+										hierarchy="tertiary"
+										onClick={back.onChoose}
+										title={back.label}
+										{...back.data}
+									>
+										<ArrowBackIcon />
+									</IconButton>
+								</span>
+							)}
 							<div className={styles.headText}>
 								{editing === undefined ? (
 									<Title className={styles.title}>{title}</Title>

@@ -21,11 +21,88 @@ The everyday loop, a Pi running from your checkout that its own agent edits, is 
 **What plugins import is reviewed by a person.** Every change to an exported API (`/v1*`, a plugin's contract files,
 Chord's and Durable's exports) and every contract or stored version bump is reviewed by a person, at least briefly,
 with an impact assessment on existing plugins: which ones use it (the built-ins, the published ones), what breaks for
-them, what they would have to change. Additive is usually fine (a new export, member or method that nothing has to
+them, what they would have to change ("What plugins use", below). Additive is usually fine (a new export, member or method that nothing has to
 use). A bump is fine when the old version keeps being served through an adapter (`accepts`, target-api §7) or the old
 store opens through a migration ([data.md](data.md)), so nothing built on it breaks. Going forward we should need few
 adapters and migrations: each one is a risk of breaking someone's plugin or data, so prefer additive changes and shapes
 that can grow that way. The impact assessment goes into the question to the reviewer ("whom it hits", below).
+
+### What plugins use
+
+Plugins are written by people we don't know, on the Pi Roam they had. An installed one is built again with the running
+Pi's files and never type-checked there. Contracts and schemas it gets as its own release had them, as long as they are
+listed (`moved.json`, below); code (functions, components, hooks) is always today's: what no longer fits shows as
+`undefined`, a refused call or a part that stays empty, in front of a person who changed nothing. So all of this is API:
+
+| What | Breaking, for example |
+| --- | --- |
+| `/v1*`, the testing entry points too: every export, its type and what it does | a required argument; a union with one more answer where authors switch on it; a narrower parameter type |
+| the built-in plugins' contract files (`/v1/<plugin>`, `/v1/<facet>/<plugin>`): objects, interfaces, schemas, message keys | a member removed, renamed or answering another shape; a new member whoever serves the contract must have |
+| kinds: members, ticks with their rungs and `gives`, `make`, `placeAtLeast`, `input`, `seed`, and which places a thing reaches | a tick that asks a higher rung; a thing that comes down to fewer places |
+| registries and their entries' shape; when a handler, hook or part is called, and with what | an entry field that becomes required; a hook no longer called |
+| component tokens, their props, and where and when they are drawn; named contexts | a required new prop for who draws it, a prop no longer given to who replaces it, a place no longer drawn |
+| names and answers of the agents' tools, kind, entry and namespace names: scripts, skills and gates are written against them | another answer shape; a tool that now refuses |
+| stored data, `plugin.json`, `pi.json` and the other config files, the command's `--json` | a store, a manifest or a file that no longer opens |
+| the wire and addresses: `/x/<plugin>/`, `/_pi-roam/`, a view's and an app's piece of the address | a link people saved that opens nothing |
+| what the shipped docs name: `data-*` attributes, CSS variables, the shared tsconfig and Biome rules | an attribute gone; a rule that fails an author's check |
+
+Not API: `own*.ts`, a plugin's other files, `src/` beyond `src/api/`, class names and attributes no doc names, the wording
+of texts.
+
+**Change it without breaking it.**
+
+- Add: an optional prop, field or argument, a new export, a new member, the old behaviour as the default.
+- A versioned contract (an object, a kind, an interface) changes by its next version, made with `evolve`, and its server
+  names every older one in `accepts`, also when a member was only added: [plugins.md](plugins.md) §6, "Your contracts
+  have users", holds for the built-ins too. **Keep the older one exported under a name of its own and list it** in
+  `apps/roam/moved.json` under the newest release: a plugin written for that release or an older one gets it under the
+  name it knows, as do the schemas and groups of schemas that changed with it, which it may store.
+
+  ```ts
+  // contract.ts: ControlPlugins was version 1 in 1.12
+  export const ControlPluginsV1 = controlPlugin.remote("plugins", { version: 1, /* never edited again */ });
+  export const ControlPlugins = evolve(ControlPluginsV1, (e) => e.result("details", PluginDetails));
+  // moved.json
+  "1.12": { "./v1/control": { "ControlPlugins": "ControlPluginsV1", "PluginDetails": "PluginDetailsV1" } }
+  ```
+
+- **The changelog lists each moved name** under "Changed", with the name the older one has now: an author who raises the
+  version looks there.
+- New params can't be mapped: the new object gets a wire name of its own, the old one stays served beside it
+  (`ForwardsOn`: `pi.ports.machine-forwards-on` beside `pi.ports.forwards-on`).
+- An interface plugins implement never moves: its old version alone would hide their kinds from today's readers. What is
+  new is a member our side takes as maybe missing, or an interface of its own.
+- Nothing moves in a patch release: a plugin is known by its minor one (`1.12`).
+- Keep the old name or shape beside the new one, calling it, and say in its doc comment what to use.
+- Look before you push: the declarations of what you changed against the newest release's
+  (`git diff v<x.y.z> -- apps/roam/src/api apps/roam/plugins/<plugin>/contract*.ts` and the files those export from), and
+  who uses it (the built-ins, the recipes, the published plugins).
+- **A test holds part of it:** `test/released-contracts.test.ts` asks today's files, through `moved.json`, for every name of
+  every release since 1.12 (`test/released-names/`), deep: the same contract at the same version and fingerprint, the same
+  schema, and the contract served. It compares registries' entries and values and components' props with the newest
+  release's. It says what to do instead. Plugins written for a release, kept unchanged in `test/plugins-by-release/`, run
+  in `test/plugins-by-release.test.ts`: add one for what a hash can't say. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
+  a default, a hook no longer called; an exported function's or named context's type, an exported schema or type gone; a
+  member gone from a type of Chord, Durable or React (`HttpContribution`'s `hosts`), which it knows by name alone.
+
+**If it must break,** ask Mario first, with whom it hits and why no additive way does ("A question for Mario", below).
+Where the test fails for it, its line goes into the test's list `DECIDED` with the reason, beside the changelog's entry.
+
+**The changelog** is `apps/roam/CHANGELOG.md`, its format and rules the root `AGENTS.md`'s ("Changelog"). Every change people
+or plugin authors notice gets its entry under `## [Unreleased]` in the same commit; tests, refactorings and docs get none.
+A later fix or change of something not released yet corrects its entry. What breaks goes under `### Breaking Changes`:
+who is hit, what they see, and what they change, as code before and after (or, where there is no code, what to do):
+
+````md
+- `ForwardsOn` (`/v1/ports`) lost its `forwards` parameter: code that passes it never gets its hold. Leave it out:
+
+  ```ts
+  // Before
+  useHeld(ForwardsOn, { workspace, forwards, machine }, ["status"]);
+  // After
+  useHeld(ForwardsOn, { workspace, machine }, ["status"]);
+  ```
+````
 
 A question for Mario is short and has code: the problem in a sentence or two, code that shows it, the change as code,
 whom it hits and what it costs, a recommendation. Work that depends on the answer waits. A decision that changes the
@@ -37,8 +114,6 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
 ## Change
 
 - Look at what exists first: the area's guide ([README.md](README.md) gives the reading path), the code, the tests.
-  p2 (`apps/p2/plugins/`) shows what people use and what hurts; p2 is inspiration only, no code or layout carried
-  over.
 - Complete and solid, also when small: no stubs, no TODOs, no hidden caps, no O(n) walk where an index or a keyed read
   exists ([plugins.md](plugins.md) §7). Chord's primitives (lists, follows, queries, registries, admission), never a
   hand-made one.
@@ -52,6 +127,16 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
 - **Docs change with the code**, in the same commit. A doc found wrong or silent is fixed in the commit that shows it.
   Docs cite a file and a name (a function, a type, a test's title), never line numbers: lines move with every commit.
   Comments and docs say why, never history (issue keys, review rounds).
+- **What a plugin can do is documented where its author looks.** Agents write plugins from the shipped docs alone
+  ([README.md](README.md), "Docs agents read"): what isn't there doesn't exist for them, and what is wrong there they build. A
+  change that adds, changes or removes something plugins or agents can use brings, in the same commit:
+  1. a recipe in [recipes.md](recipes.md) under the words an author would search for ("I want my app on Home: a tile"),
+     its code in a checked `recipes/` plugin: a name in a table is no recipe;
+  2. its row in [ui-extension-points.md](ui-extension-points.md) (page) or the area's guide, and a pointer from the
+     recipe it goes with (a tile, from "I want an app");
+  3. its entry in `../CHANGELOG.md` ("What plugins use", above);
+  4. every sentence the change made false: `grep -rn` the docs and the plugins' READMEs for the old behaviour in plain words
+     ("the tile beside Coding", "two buttons"), not only for the API's name. A stale sentence has no name to find it by.
 
 ## Check
 
@@ -60,18 +145,29 @@ test files of the code it changes and of the behaviour it touches (a page's brow
 `--changed`. The builder runs that set while building. Whoever lands it, after rebasing onto the newest main, runs
 the gating tests and the set again where the rebase touched its files; green, it pushes. A push that loses a race to
 another push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over
-touch the same files. **After landing, the whole suite runs once** (`PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test`, in
-the background, its log read when it ends), and what it finds red is fixed forward at once, before new work.
+touch the same files. **After landing, GitHub runs everything**, about 6 minutes, as one workflow, "CI": the checks, Pi
+Roam's whole suite (its browser files too), Chord, Durable and the other packages. The npm release and the Mac and
+Windows apps publish only a commit whose CI passed. Nobody runs a whole suite on their own machine for it. Whoever
+pushed waits for it and fixes forward or reverts what is red at once, before new work:
+
+```sh
+sha=$(git rev-parse HEAD)   # the commit you pushed; its run shows up a few seconds after the push
+gh run list --workflow ci.yml --commit "$sha" --event push --json databaseId,status
+gh run watch <id> --exit-status   # in the background, under a timeout
+```
+
 Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in [testing.md](testing.md)
 "Commands".
 
 | When | Run |
 | --- | --- |
-| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/roam && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
-| after landing, once | the whole suite with its browser files, in the background; its reds fixed forward |
-| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/roam && npm run check` (which type-checks `bench/**` and every component test: one beside a page test of its name is `<name>.component.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
+| after landing | nothing: wait for GitHub's "CI" on your commit; its reds fixed forward or reverted |
+| before landing, a change many tests depend on (the base, the harness, the test tools, the runner) | the whole suite on GitHub from a branch: `gh workflow run pi-roam-tests.yml --ref <branch>` |
+| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts test/released-contracts.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, plugins built against the newest release keep working, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
+| something plugins or agents can use was added, changed or removed | its changelog entry ("What plugins use"); the docs probe ("Review") |
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
@@ -98,7 +194,13 @@ The loop, for every change a person sees:
    cost). Bugs and design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after
    its rule.
    A reviewer reads the code and probes it: a failing test for each finding it can show, and it runs only those; it
-   never reruns the existing tests, which the landing ran.
+   never reruns the existing tests, which the landing ran. Both check the docs by "What a plugin can do" above: a missing
+   recipe or a sentence the change made false is a finding like a bug. So is a break of "What plugins use" nobody
+   agreed to, and a change without its changelog entry.
+6. **The docs probe**, for a change to what plugins or agents can use: one fresh agent gets the shipped docs and nothing else
+   (no source, no commit, no word of what changed) and the wish as an author would put it ("I built an app, now I want
+   it on Home"). It writes the code and lists every place it had to guess. What it gets wrong or guesses is fixed in the
+   docs, not explained to the agent; then a new one tries.
 
 **An agent given a task** (a review, a build, a fix): reads the area's guide ([README.md](README.md) gives the reading
 path) and the change in full first; replies with the task in a few sentences and its open questions before it works;
@@ -118,7 +220,7 @@ Brief Astra as a correctness and robustness reviewer, never as an attacker: its 
   git commit -m "fix(pi-roam): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
-- Main stays green: a push breaks no check and no test of its minimal set. What the run after landing finds red, and
+- Main stays green: a push breaks no check and no test of its minimal set. What GitHub's runs after landing find red, and
   anything else you broke, is fixed or reverted at once, before anything else.
 - The root `AGENTS.md` "Git" rules hold: never `git add -A`, `git add .`, `git stash`, `reset --hard`, `checkout .`,
   `clean -fd`, `--no-verify` or a force push; several sessions may work in one checkout. A conflict in a file you did

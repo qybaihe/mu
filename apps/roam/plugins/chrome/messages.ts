@@ -79,13 +79,14 @@ export const messages = chromePlugin.messages({
 		restartWhat:
 			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
-		// Installs only a restart loads: a `chord.external` package installed at another version than the server loaded.
+		// Installs only a restart loads: the install top lists `chord.external` packages, which Node keeps loaded.
 		restartInstallsWhy: (count: number) =>
 			count === 1
-				? "Restart needed: 1 plugin's dependencies installed"
-				: `Restart needed: ${formatNumber(count)} plugins' dependencies installed`,
+				? "Restart needed: 1 plugin's dependencies changed"
+				: `Restart needed: ${formatNumber(count)} plugins' dependencies changed`,
 		restartInstallCount: (count: number) => (count === 1 ? "1 plugin" : `${formatNumber(count)} plugins`),
-		restartInstalls: "Dependencies installed that only a restart loads (a native module Node keeps loaded):",
+		restartInstalls:
+			"Dependencies only a restart loads (packages Node keeps loaded): run npm install in their folders, then restart:",
 		// What changed (the Plugins page's sheet): what an Apply would take, each plugin and why; what a restart loads.
 		whatChanged: "What changed",
 		toApplyHeading: "To apply",
@@ -129,7 +130,7 @@ export const messages = chromePlugin.messages({
 		lineFailed: "Failed",
 		lineChanged: "Changed",
 		lineInstall: "Needs install",
-		lineInstallRestart: "Dependencies installed: restart to load them",
+		lineInstallRestart: "Needs install, then a restart",
 		lineOffPending: "Off · not removed everywhere yet",
 		lineOnPending: "On · not running everywhere yet",
 		needs: (count: number) => (count === 1 ? "Needs 1 plugin" : `Needs ${count} plugins`),
@@ -173,7 +174,10 @@ export const messages = chromePlugin.messages({
 		originInstalled: "Installed",
 		originYours: "Your own",
 		pluginWarnings: "Warnings",
+		pluginNeedsMissing: "Needs, not installed",
 		pluginNeedsOff: "Needs, turned off",
+		pluginNeedsOld: "Needs a newer version",
+		orNewer: (plugin: string, version: string) => `${plugin} ${version} or newer`,
 		pluginRequires: "Requires",
 		pluginNeededBy: "Needed by",
 		changelog: "Changelog",
@@ -218,9 +222,15 @@ export const messages = chromePlugin.messages({
 		previewFrom: (label: string, version: string) => `${label}, version ${version}`,
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns: "Its server code runs on the server's machine with access to all of this Pi's data.",
+		previewRunsAll:
+			"The server code of all of them runs on the server's machine with access to all of this Pi's data.",
+		previewWith: "Comes with it",
+		previewUpdates: (label: string, from: string, to: string) => `${label}, updated from ${from} to ${to}`,
 		requiresOn: (name: string) => `Requires ${name} (on)`,
 		requiresOff: (name: string) => `Requires ${name} (off)`,
 		requiresMissing: (name: string) => `Requires ${name} (not installed)`,
+		requiresAdded: (name: string) => `Requires ${name} (installed with it)`,
+		requiresUpdated: (name: string) => `Requires ${name} (updated with it)`,
 		turnOnWith: (name: string) => `Turn on ${name} with it`,
 		install: "Install",
 		installing: "Installing…",
@@ -250,18 +260,23 @@ export const messages = chromePlugin.messages({
 		sourceRefused: (why: string) => `Not allowed by device policy: ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Needs Pi Roam ${range}, runs on ${runs}`,
 		sourceDepsChanged: (folder: string) => `Dependencies changed: run npm install in ${folder}, then Apply`,
-		sourceDepsChangedRestart: (folder: string) => `Dependencies installed in ${folder}: restart this Pi to load them`,
+		sourceDepsChangedRestart: (folder: string) =>
+			`Dependencies changed: run npm install in ${folder}, then restart this Pi`,
 		upToDate: "Up to date",
 		updateAvailable: (version: string) => `Update available: ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} needs Pi Roam ${needs}`,
 		checkFailed: (why: string) => `Couldn't check for updates: ${why}`,
 		updateTo: (version: string) => `Update to ${version}`,
+		update: "Update",
+		updateAsk: (label: string) => `Update ${label}?`,
 		updating: "Updating…",
 		retrying: "Retrying…",
 		remove: "Remove",
 		removeAsk: (label: string) => `Remove ${label}?`,
 		removeWhat: (names: readonly string[]) => `Its plugins stop (${LIST.format(names)}); their data stays.`,
 		removeWhatNone: "Its plugins stop; their data stays.",
+		// What a removal does (`removeWhat`), then who needs its plugins (`neededBy`), as sentences.
+		removeWhole: (what: string, needed: readonly string[]) => [what, ...needed.map((each) => `${each}.`)].join(" "),
 		neededBy: (plugin: string, requires: string) => `${plugin} needs ${requires}`,
 		dismiss: "Dismiss",
 		updateAll: (count: number) => `Update all (${formatNumber(count)})`,
@@ -280,6 +295,9 @@ export const messages = chromePlugin.messages({
 		hostStopped: "stopped",
 		hostFailed: "failed",
 		buildFailedNoHost: (plugin: string) => `${plugin} · failed to build (no host ran it)`,
+		// The installs an Apply left (its record's `installs`): waiting for the author's npm install, or for a restart.
+		applyInstallsWaiting: (plugins: string) => `Waiting for npm install: ${plugins}`,
+		applyInstallsRestart: (plugins: string) => `Needs a restart of Pi: ${plugins}`,
 		applyFailedShort: "Failed",
 		changesShort: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
 		connecting: "Connecting…",
@@ -338,6 +356,20 @@ export const messages = chromePlugin.messages({
 		// The Sign-ins section (`me-sign-ins.tsx`): its groups, each sign-in's facts, its Sign out and that one's question.
 		signIns: "Sign-ins",
 		anotherDevice: "Sign in another device",
+		// Pi on the device the person holds (`me-this-device.tsx`): the section's name, a line, where a browser's menu has
+		// it (each browser's own words, in each language), and that it is done.
+		toHomeScreen: "Add to home screen",
+		toHomeScreenLine: "Pi gets its own icon and opens without the browser around it. You stay signed in.",
+		asApp: "Open Pi as an app",
+		asAppLine: "Pi gets its own window and icon. You stay signed in.",
+		androidMenu:
+			"Pi may be on your home screen already. If not, open the browser's menu and choose Add to Home screen.",
+		chromeMenu:
+			"Pi may be an app here already. If not, open the browser's menu, then Cast, save, and share, and choose Install Pi Roam.",
+		edgeMenu:
+			"Pi may be an app here already. If not, open the browser's menu, then More tools, Apps, and choose Install this site as an app.",
+		isOnHome: "Pi is on your home screen.",
+		isApp: "Pi is an app on this computer now.",
 		signInsHint: "Every browser and device signed in as you.",
 		thisBrowser: "This browser",
 		otherSignIns: "Other sign-ins",

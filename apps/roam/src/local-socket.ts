@@ -27,11 +27,26 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { processLock } from "@earendil-works/chord/workers/child";
+import { processLock } from "@earendil-works/chord/workers";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
 import { type FailedStart, isFailedStarts } from "./files.ts";
+import type { HandOver } from "./hand-over.ts";
 import { isListenHost, type ListenHost } from "./listen-hosts.ts";
-import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
+import {
+	dropKey,
+	isNonce,
+	isProof,
+	listenPipe,
+	newKey,
+	newNonce,
+	PI_ROAM_PIPES,
+	type PipeNaming,
+	PRE_RENAME_PIPES,
+	pipeHeld,
+	pipeOf,
+	proofOf,
+	readKey,
+} from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
 export type HeldSocket = { release(): Promise<void> };
@@ -69,6 +84,8 @@ export type ServerStatus =
 			/** The host names its start admitted (`--public-host`), besides the plugins'. */
 			readonly publicHosts: readonly string[];
 			readonly version: string;
+			/** Which build it is (`build` in `install.ts`); `null` from a checkout or an earlier build, which has none. */
+			readonly build: string | null;
 			/** When it listened. */
 			readonly startedAt: EpochMs;
 			/** What an apply in flight waits on, and since when; `null` with none. */
@@ -88,12 +105,26 @@ export type ServerAnswer =
 	| { readonly kind: "invalid" };
 
 /** What the command asks the supervisor. */
-export type SupervisorRequest = { readonly kind: "status" } | { readonly kind: "stop" };
+export type SupervisorRequest =
+	| { readonly kind: "status" }
+	| { readonly kind: "stop" }
+	/** Start a restart's helper (`hand-over.ts`), which stops this supervisor and starts the Pi again. */
+	| { readonly kind: "hand-over"; readonly helper: HandOver };
 
 /** What the supervisor answers. */
 export type SupervisorAnswer =
-	/** `server`: its server's pid while one runs. */
-	| { readonly kind: "supervising"; readonly pid: number; readonly server: number | null }
+	/**
+	 * `server`: its server's pid while one runs. `command`: Node's arguments it starts its server with, the start's own
+	 * flags among them; an earlier build's answers without.
+	 */
+	| {
+			readonly kind: "supervising";
+			readonly pid: number;
+			readonly server: number | null;
+			readonly command?: readonly string[];
+	  }
+	/** The helper runs: its pid. */
+	| { readonly kind: "handed-over"; readonly pid: number }
 	| { readonly kind: "stopping" }
 	| { readonly kind: "invalid" };
 
@@ -150,6 +181,12 @@ async function takePipe(path: string, answer: Answer | undefined): Promise<Taken
 		answer === undefined ? undefined : (socket) => provenOn(socket, keyed.promise, answer),
 	);
 	if (!(await listenPipe(server, path))) return { kind: "held" };
+	// A pre-rename build's holder of this channel keeps the same key file: a key written over its own would cut it off
+	// from every command, its own build's too (`pre-rename.ts` stops it first).
+	if (await pipeHeld(path, PRE_RENAME_PIPES)) {
+		await closed(server, open);
+		return { kind: "held" };
+	}
 	let key: string;
 	try {
 		key = await newKey(path);
@@ -202,24 +239,31 @@ export const ASK_MS = 5000;
 
 /**
  * Asks the server on `dataDir`; an answer of a shape Pi Roam does not know rejects. A running server of an earlier
- * build answers its status without the fields added since (`applying`, `failedStarts`, `failing`, `host`,
+ * build answers its status without the fields added since (`applying`, `build`, `failedStarts`, `failing`, `host`,
  * `publicHosts`): it runs all the same, read as waiting on no apply, with no failed start and nothing failing, on
- * loopback with no host name of its start's.
+ * loopback with no host name of its start's, its build not known.
  */
 export async function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
 	const reply = await known(serverSocket(dataDir), request, ms, isServerAnswer);
 	if (reply.kind !== "answered") return reply;
 	const { answer } = reply;
 	if (answer.kind !== "running") return { kind: "answered", answer };
-	const { applying = null, failedStarts = [], failing = [], host = "127.0.0.1", publicHosts = [] } = answer;
-	return { kind: "answered", answer: { ...answer, applying, failedStarts, failing, host, publicHosts } };
+	const {
+		applying = null,
+		build = null,
+		failedStarts = [],
+		failing = [],
+		host = "127.0.0.1",
+		publicHosts = [],
+	} = answer;
+	return { kind: "answered", answer: { ...answer, applying, build, failedStarts, failing, host, publicHosts } };
 }
 
 /** A running server's status as servers of earlier builds answer it too: without the fields added since. */
 type AnsweredRunning = Omit<Running, AddedFields> & Partial<Pick<Running, AddedFields>>;
 
 /** The fields of a running server's status added since the first build. */
-type AddedFields = "applying" | "failedStarts" | "failing" | "host" | "publicHosts";
+type AddedFields = "applying" | "build" | "failedStarts" | "failing" | "host" | "publicHosts";
 
 /** A running server's status. */
 type Running = Extract<ServerStatus, { readonly kind: "running" }>;
@@ -368,8 +412,10 @@ function darwinUserTemp(): Promise<string> {
  * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time; on
  * Windows `unproven` when the holder could not prove it is this Pi's (`local-pipe.ts`).
  */
-export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
-	return process.platform === "win32" ? exchangePipe(path, request, ms) : exchangeSocketFile(path, request, ms);
+export function exchange(path: string, request: unknown, ms = ASK_MS, naming = PI_ROAM_PIPES): Promise<Reply<unknown>> {
+	return process.platform === "win32"
+		? exchangePipe(path, request, ms, naming)
+		: exchangeSocketFile(path, request, ms);
 }
 
 /** `exchange` on POSIX: the request, then the answer, on the socket file (through its short link when too long). */
@@ -381,26 +427,27 @@ async function exchangeSocketFile(path: string, request: unknown, ms: number): P
  * `exchange` on Windows (`local-pipe.ts`): `provenExchange`, and once more when its holder could not prove itself, both
  * within `ms`: a key read just before a restart wrote a new one, or before the holder wrote its first, is read again.
  */
-async function exchangePipe(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+async function exchangePipe(path: string, request: unknown, ms: number, naming: PipeNaming): Promise<Reply<unknown>> {
 	const deadline = Date.now() + ms;
-	const reply = await provenExchange(path, request, ms);
-	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now()) : reply;
+	const reply = await provenExchange(path, request, ms, naming);
+	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now(), naming) : reply;
 }
 
 /**
  * One connection to the channel's pipe: the client's nonce, the holder's proof for it under the key the data directory
  * holds, and only then the request and its answer.
  */
-async function provenExchange(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+async function provenExchange(path: string, request: unknown, ms: number, naming: PipeNaming): Promise<Reply<unknown>> {
 	const key = await readKey(path);
 	const nonce = newNonce();
 	let proven = false;
 	return conversation(
-		pipeOf(path),
+		pipeOf(path, naming),
 		nonce,
 		(line) => {
 			if (proven) return answered(line, path);
-			if (key === undefined || !isProof(line, key, nonce)) return { kind: "reply", reply: { kind: "unproven" } };
+			if (key === undefined || !isProof(line, key, nonce, naming))
+				return { kind: "reply", reply: { kind: "unproven" } };
 			proven = true;
 			return { kind: "send", line: JSON.stringify(request) };
 		},
@@ -694,6 +741,7 @@ function isServerAnswer(value: unknown): value is AnsweredServer {
 				(answer.port as number) > 0 &&
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
+				(answer.build === undefined || answer.build === null || typeof answer.build === "string") &&
 				typeof answer.startedAt === "number" &&
 				(answer.host === undefined || isListenHost(answer.host)) &&
 				(answer.publicHosts === undefined ||
@@ -720,8 +768,19 @@ function isServerAnswer(value: unknown): value is AnsweredServer {
 function isSupervisorAnswer(value: unknown): value is SupervisorAnswer {
 	const answer = value as Record<string, unknown> | null;
 	if (typeof answer !== "object" || answer === null) return false;
-	if (answer.kind === "supervising") return isPid(answer.pid) && (answer.server === null || isPid(answer.server));
-	return answer.kind === "stopping" || answer.kind === "invalid";
+	switch (answer.kind) {
+		case "supervising":
+			return (
+				isPid(answer.pid) &&
+				(answer.server === null || isPid(answer.server)) &&
+				(answer.command === undefined ||
+					(Array.isArray(answer.command) && answer.command.every((word: unknown) => typeof word === "string")))
+			);
+		case "handed-over":
+			return isPid(answer.pid);
+		default:
+			return answer.kind === "stopping" || answer.kind === "invalid";
+	}
 }
 
 /** Whether `value` is a list of pids. */

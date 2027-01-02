@@ -1,7 +1,7 @@
 // Every language's catalogs cover every key of the built-in plugins' catalogs and the base's, reporting all missing
 // keys together rather than stopping at the first, and name no other namespace; every language has a title and
 // description of each built-in plugin (`PluginTexts`) and names no other plugin; the sources list every catalog of the
-// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`.
+// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`; the server gets the sign-in texts alone.
 
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
@@ -21,11 +21,13 @@ import {
 import { messages as backup } from "@earendil-works/pi-roam/v1/backup";
 import { messages as docs } from "@earendil-works/pi-roam/v1/docs";
 import { messages as search } from "@earendil-works/pi-roam/v1/search";
+import { messages as signIn } from "@earendil-works/pi-roam/v1/sign-in";
 import { messages as thingsPage } from "@earendil-works/pi-roam/v1/things";
 import { messages as transcript } from "@earendil-works/pi-roam/v1/transcript";
 import { PluginTexts, type PluginTextsEntry } from "@earendil-works/pi-roam/v1/web";
 import { messages as chrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { languages } from "../languages.ts";
+import serverTranslations from "../server.ts";
 import { sources, untranslated } from "../sources.ts";
 import translations from "../web.ts";
 
@@ -59,6 +61,34 @@ for (const language of languages)
 		});
 	});
 
+/** Apple's own words on an iPhone for View More, Add to Home Screen, Open as Web App and Add, as iOS 26.5 shows them. */
+const APPLE: Readonly<Record<string, readonly [string, string, string, string]>> = {
+	en: ["View More", "Add to Home Screen", "Open as Web App", "Add"],
+	de: ["Mehr anzeigen", "Zum Home-Bildschirm", "Als Web-App öffnen", "Hinzufügen"],
+	es: ["Ver más", "Añadir a pantalla de inicio", "Abrir como app web", "Añadir"],
+	fr: ["En voir plus", "Sur l’écran d’accueil", "Ouvrir comme app web", "Ajouter"],
+	ja: ["表示を増やす", "ホーム画面に追加", "Webアプリとして開く", "追加"],
+	ko: ["더 보기", "홈 화면에 추가", "웹 앱으로 열기", "추가"],
+	"zh-Hans": ["查看更多", "添加到主屏幕", "作为网页App打开", "添加"],
+	"zh-Hant": ["檢視較多", "加入主畫面", "打開為網頁App", "加入"],
+};
+
+it("names in every language what an iPhone's Share sheet shows, View More in the step that is read before it opens", () => {
+	const shown = [signIn.translations[0]!, ...languages.flatMap(({ catalogs }) => catalogs)].filter(
+		({ namespace }) => namespace === signIn.namespace,
+	);
+	assert.deepEqual(shown.map(({ locale }) => locale).sort(), Object.keys(APPLE).sort());
+	for (const { locale, messages } of shown) {
+		const [more, home, web, add] = APPLE[locale]!;
+		const share = String(messages.homeShare);
+		assert.match(share, /•••.*iOS 27.*≡/, locale);
+		assert.ok(share.indexOf(more) > share.indexOf("≡"), `${locale}: ${share}`);
+		assert.ok(String(messages.homeAdd).includes(home), `${locale}: ${messages.homeAdd}`);
+		assert.ok(String(messages.homeConfirm).includes(web), `${locale}: ${messages.homeConfirm}`);
+		assert.ok(String(messages.homeConfirm).replace(web, "").includes(add), `${locale}: ${messages.homeConfirm}`);
+	}
+});
+
 it("lists every catalog of the built-in plugins among the sources", () => {
 	const files = globSync("*/*messages.ts", { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 	assert.deepEqual(
@@ -69,6 +99,26 @@ it("lists every catalog of the built-in plugins among the sources", () => {
 		files.sort(),
 		"include new catalog declarations in sources.ts",
 	);
+});
+
+it("contributes each language's sign-in texts on the server, and no others", async () => {
+	const host = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		onError: (error) => assert.fail(JSON.stringify(error)),
+	});
+	try {
+		const facets = [
+			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
+			{ name: "translations", facet: serverTranslations },
+		];
+		assert.deepEqual((await host.load(facets, context)).failed, []);
+		const index = (await host.registry(Translations, context)).value;
+		assert.deepEqual([...index.catalogs.keys()], ["pi.sign-in"]);
+		assert.deepEqual(index.locales, languages.map((language) => language.locale).sort());
+	} finally {
+		await host.close(context);
+	}
 });
 
 it("contributes the catalogs' functions in each language, plurals and dates among them, through Translations", async () => {
@@ -118,7 +168,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.deepEqual(index.locales, [...languages.map((language) => language.locale), "en"].sort());
 		const language = createLanguage("de", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(chrome.in(language)("language"), "Sprache");
-		assert.equal(docs.in(language)("kindTitle"), "Dokumentation");
+		assert.equal(docs.in(language)("kindTitle"), "Dokumentationswerkzeuge");
 		assert.equal(search.in(language)("searchMessagesFor", "Plan"), "Nachrichten nach „Plan“ durchsuchen");
 		assert.equal(thingsPage.in(language)("days", 1), "1 Tag");
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
@@ -129,7 +179,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.equal(t("costCents", 12.4), "12,40\u00a0$");
 		assert.equal(t("costDollars", 100.4), "100\u00a0$");
 		assert.equal(t("costCompact", 1_234), "1,2\u00a0Tsd.\u00a0$");
-		assert.equal(t("costFigureName", 0.031), "Kosten dieser Unterhaltung: 0,031\u00a0$");
+		assert.equal(t("costFigureName", 0.031), "Kosten dieser Sitzung: 0,031\u00a0$");
 		const ja = createLanguage("ja", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(texts.get("ja")?.get("pi.markdown-documents")?.title, "Markdownドキュメント");
 		assert.equal(chrome.in(ja)("language"), "言語");
@@ -137,7 +187,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.equal(thingsPage.in(ja)("days", 3), "3日");
 		assert.equal(backup.in(ja)("since", at), "2026/11/03 14:05から");
 		assert.equal(transcript.in(ja)("costCents", 12.4), "$12.40");
-		assert.equal(transcript.in(ja)("costFigureName", 0.031), "この会話のコスト：$0.031");
+		assert.equal(transcript.in(ja)("costFigureName", 0.031), "このセッションのコスト：$0.031");
 		const hans = createLanguage("zh-Hans", index, (report) => assert.fail(JSON.stringify(report)));
 		const hant = createLanguage("zh-Hant", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(texts.get("zh-Hans")?.get("pi.markdown-documents")?.title, "Markdown 文档");

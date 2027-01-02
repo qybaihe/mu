@@ -28,7 +28,7 @@ import { subagentsPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
-/** The subagent tools' switches off besides `enabled`: `manage` while the agents may not pick their own tools. */
+/** The subagent tools' switches off besides `enabled`: `manage` while agents in here can't change it. */
 export const SubagentToolsDisabled = arr(oneOf(MANAGE));
 
 /**
@@ -42,6 +42,7 @@ export const SubagentToolsKind = subagentsPlugin.thing("tools", {
 	implements: AgentTools,
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { enabled: bool(), disabled: SubagentToolsDisabled },
 	methods: {
@@ -59,7 +60,7 @@ export const SubagentToolsKind = subagentsPlugin.thing("tools", {
 	},
 	// The switch, left out on; the switches off besides it, left out none.
 	input: obj({ enabled: opt(bool()), disabled: opt(SubagentToolsDisabled) }),
-	seed: { name: "Subagents", input: {} },
+	seed: { name: "Subagent tools", input: {} },
 });
 
 /** A subagent tools thing's id. */

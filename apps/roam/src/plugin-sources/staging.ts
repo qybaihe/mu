@@ -22,6 +22,7 @@ import { discoverOneRepository } from "../repository-discovery.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
 import { COPY_MARK, COPY_PACKAGE, writeCopyRecord } from "./disk.ts";
 import { pinnedSpec } from "./effective.ts";
+import { gitInstalled, noGit, runs } from "./git-tool.ts";
 import { lsRemote, npmView } from "./registry.ts";
 import {
 	folderKind,
@@ -111,8 +112,8 @@ export type StagingContext = {
 	stateOf(name: PluginName): "on" | "off" | "missing";
 	/** Writes a line to the server's log (a command's output; never an answer). */
 	log(line: string): void;
-	/** Whether each tool a staging runs (`git`, `tar`) is installed, as told once per server. */
-	readonly tools: Map<string, boolean>;
+	/** The tools a staging runs (`git`, `tar`) this server found installed; a missing one is looked for again each time. */
+	readonly tools: Set<string>;
 	/** A copy folder is made (before anything is fetched into it), and one a failed staging removed. */
 	copyMade(id: string): void;
 	copyGone(id: string): void;
@@ -153,7 +154,7 @@ export async function stage(
 		return await stageSpec(at, target);
 	} catch (error) {
 		if (at.copy !== undefined) {
-			await rm(join(pi.copies, at.copy), { recursive: true, force: true });
+			await discardCopy(pi.copies, at.copy, pi.log);
 			pi.copyGone(at.copy);
 		}
 		if (error instanceof Refusal) return { kind: "refused", why: `${label}: ${error.message}` };
@@ -199,9 +200,18 @@ export async function linkedPlugins(
 	}
 }
 
-/** Deletes a staged copy nobody submitted. */
-export async function discardStaged(staged: Staged, copies: string): Promise<void> {
-	if (staged.copy !== undefined) await rm(join(copies, staged.copy), { recursive: true, force: true });
+/**
+ * Deletes copy `id`, which nobody runs. Never rejects: one that can't be deleted (its files busy) is told to `log` and
+ * left to the next start's sweep, and holds back neither the copies after it nor why it goes.
+ */
+export async function discardCopy(copies: string, id: string, log: (line: string) => void): Promise<void> {
+	try {
+		await rm(join(copies, id), { recursive: true, force: true });
+	} catch (error) {
+		log(
+			`plugin sources: copy ${id} left for the next start: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
 }
 
 /** A refusal of a check: the source stays out, nothing kept. */
@@ -660,23 +670,17 @@ function hostDependency(fields: Record<string, unknown>, name: string, at: Stagi
 }
 
 /**
- * Refuses when `tool` isn't installed on this computer (`<tool> --version`, under the metadata deadline): told once per
- * server in `pi.tools`; a check the caller stopped tells nothing and is not kept.
+ * Refuses when `tool` isn't installed on this computer. One found is kept in `pi.tools`; a missing one isn't, so the
+ * next try after installing it finds it.
  */
-async function requireTool(tool: string, pi: StagingContext, context: Context): Promise<void> {
-	let present = pi.tools.get(tool);
-	if (present === undefined) {
-		try {
-			const bounds = { cwd: dirname(process.execPath), timeoutMs: METADATA_MS, maxBytes: 64 * 1024 };
-			await runCommand(tool, ["--version"], `${tool} --version`, bounds, context);
-			present = true;
-		} catch (error) {
-			if (!(error instanceof CommandFailed)) throw error;
-			present = false;
-		}
-		pi.tools.set(tool, present);
+async function requireTool(tool: "git" | "tar", pi: StagingContext, context: Context): Promise<void> {
+	if (pi.tools.has(tool)) return;
+	if (tool === "git") {
+		if (!(await gitInstalled(context))) throw new Refusal(noGit(process.platform));
+	} else if (!(await runs(tool, "--version", context))) {
+		throw new Refusal(`${tool} isn't installed on this computer`);
 	}
-	if (!present) throw new Refusal(`${tool} isn't installed on this computer`);
+	pi.tools.add(tool);
 }
 
 /**

@@ -53,6 +53,7 @@ import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { type CaptureRefusal, capture, targetWords, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
+import { sameManifest } from "./observed-plugins.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import {
 	chosenPlugins,
@@ -91,6 +92,15 @@ export type FileTurn = {
 /** What an answer says of the change itself: the switches it wrote, each source's outcome. */
 type Answered = { readonly switched: PluginOnOff[]; readonly sources: SourceOutcomeEntry[] };
 
+/** The plugins chosen before and after an apply whose manifest changed with it. */
+function changedManifests(before: PluginRows, after: PluginRows): PluginName[] {
+	return after.all.flatMap(({ verdict, manifest }) => {
+		if (verdict.kind !== "chosen" || manifest === null) return [];
+		const earlier = before.byName(manifest.name)?.manifest ?? null;
+		return earlier === null || sameManifest(earlier, manifest) ? [] : [manifest.name];
+	});
+}
+
 /** The base's changes of what runs, one at a time. */
 export class PluginChanges {
 	/** The server's own context: a change runs in it from its turn on, and its close ends what waits. */
@@ -102,6 +112,8 @@ export class PluginChanges {
 	 * (`ServerRuntime.plugins.projection`): published at each commit and each installed discovery.
 	 */
 	readonly projection = new FollowedValue<SwitchProjection>([]);
+	/** Whether a change of what runs has its turn now, its rollout with it, followed (`PluginRollout`). */
+	readonly changing = new FollowedValue<boolean>(false);
 	/** What the queue works with, once the plugins loaded. */
 	#loaded: Loaded | undefined;
 	/** The last `pi.json` generation a turn took: the same one is not taken twice, and each discovery reports it again. */
@@ -165,12 +177,13 @@ export class PluginChanges {
 	apply(context: Context): Promise<ApplyResult> {
 		return awaitWithContext(
 			this.#turn(async (loaded) => {
+				const before = loaded.rows();
 				const applied = await loaded.applying.apply(context);
 				this.#delivered(applied);
 				this.#pay(applied, loaded, ALL_OWED);
 				// The evidence is the base's: plugin code gets the result alone.
 				const { evidence: _evidence, ...result } = applied;
-				return result;
+				return { ...result, manifests: changedManifests(before, loaded.rows()) };
 			}, context),
 			context,
 		);
@@ -219,7 +232,12 @@ export class PluginChanges {
 			// continuation.
 			this.#own.abortSignal?.throwIfAborted();
 			context.abortSignal?.throwIfAborted();
-			return work(loaded);
+			this.changing.set(true);
+			try {
+				return await work(loaded);
+			} finally {
+				this.changing.set(false);
+			}
 		})();
 		// The next turn waits for this one to settle, rejected or not, and keeps nothing of its outcome.
 		this.#tail = result.then(
@@ -234,7 +252,9 @@ export class PluginChanges {
 	 * owed (none when nothing is), answered with what it delivered.
 	 */
 	async #source(change: PublishChange, loaded: Loaded): Promise<SettledAnswer> {
-		const { published, outcomes } = await change.publish(this.#own);
+		const { published, outcomes, switched = [] } = await change.publish(this.#own);
+		// Committed with the publication: taken before its rollout discovers what it published.
+		if (switched.length > 0) loaded.selection.switched(switched);
 		const sources = new Map(change.sources.map(({ repository, source }) => [repository, source]));
 		this.#owe(
 			published.map((repository) => ({

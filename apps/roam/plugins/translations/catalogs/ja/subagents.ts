@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "ja",
 	messages: {
-		kindTitle: "サブエージェント",
+		kindTitle: "サブエージェントツール",
 		hiddenLine:
 			"ここでは無効：ここと下位のエージェントはサブエージェントを開始できません（送信済みのメッセージは引き続き届きます）。",
 		tickRead: "どのスイッチがオンかを確認",
@@ -22,6 +22,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}：${counts.join("、")}`,
 		filter: "名前で絞り込み",
 		groupFailed: "失敗",
+		failedOther: "回答なしで終了しました",
 		groupRunning: "実行中",
 		groupDone: "完了",
 		archiveDone: "すべてアーカイブ",
