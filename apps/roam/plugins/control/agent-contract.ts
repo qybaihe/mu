@@ -21,6 +21,7 @@ import {
 	opt,
 	PageErrorKind,
 	PluginName,
+	PluginNeed,
 	PluginOrigin,
 	PluginSourceKey,
 	PluginSwitch,
@@ -31,7 +32,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer, UpdateAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
 /** A plugin an apply touched with errors pages hit at its answer: its name as the record's lines name it, how many. */
@@ -45,9 +46,15 @@ export type AppliedPageErrors = Static<typeof AppliedPageErrors>;
  * added, changed or removed on some host (sorted; none when nothing had changed), its record (each step's hosts with
  * what failed there and Chord's lines, the step that stopped it, the base files that need a restart, whether every
  * base was compared), and of the plugins it touched those with errors pages hit at its answer (`pageErrors`: none
- * for an apply that published their scripts anew, which clears them; the pages load the new scripts after it).
+ * for an apply that published their scripts anew, which clears them; the pages load the new scripts after it); and the
+ * plugins whose `plugin.json` changed and that no host reports (`manifests`: in effect with the apply).
  */
-export const APPLIED = { plugins: arr(str()), record: ApplyRecord, pageErrors: AppliedPageErrors };
+export const APPLIED = {
+	plugins: arr(str()),
+	record: ApplyRecord,
+	pageErrors: AppliedPageErrors,
+	manifests: arr(PluginName),
+};
 
 /** An apply as the agents get it (see `APPLIED`). */
 export const AgentApplied = obj(APPLIED);
@@ -77,9 +84,9 @@ export type AgentConfig = Static<typeof AgentConfig>;
 /**
  * A plugin as the agents' list shows it, as `pi-roam plugin list --json` prints it: its name, title and description,
  * where it comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins
- * it requires and those of them that are off.
+ * it requires, those of them that don't run as it needs (`needs`), and what each of those lacks (`lacking`).
  */
-export const AgentPluginRow = obj({
+const AgentPluginRow = obj({
 	name: PluginName,
 	title: str(),
 	description: str(),
@@ -88,9 +95,10 @@ export const AgentPluginRow = obj({
 	state: str(),
 	requires: arr(PluginName),
 	needs: arr(PluginName),
+	lacking: arr(PluginNeed),
 });
 
-/** The agents' list of plugins (the list tool's answer). */
+/** The agents' list of plugins (the list tool's answer), each row as `pi-roam plugin list --json` prints it. */
 export const AgentPluginList = obj({ plugins: arr(AgentPluginRow) });
 
 /** The agents' list of plugins (see `AgentPluginList`). */
@@ -157,13 +165,16 @@ export type AgentPageErrors = Static<typeof AgentPageErrors>;
  * plugin with its switch and state (`AgentPluginRow`); `switch` turns plugins on or off through
  * `ServerRuntime.plugins.change` and answers each switched plugin's state after the change (`SwitchedAnswer`). The
  * plugin sources (`pi.control.sources`): `sources` (the rows), `install` (look up and install in one call: no confirm,
- * as the call itself shows in the transcript), `removeSource`, `update` (one source, or every source with an update),
+ * as the call itself shows in the transcript; it brings along what the plugin requires, and says so), `removeSource`
+ * (refused, saying who, while others need its plugins, unless told to `anyway`), `update` (one source, or every source
+ * with an update; `yes`: it may bring others along, as an install),
  * `retrySource` and `checkUpdates` (reads only; the rows after). `new` writes a plugin repository into a new folder on
  * the server's machine (`ServerRuntime.newPlugin`) and adds it as a folder source (`NewPluginAnswer`). `errors` reads
- * the errors pages hit (`ServerRuntime.plugins.pageErrors`, one plugin's when named).
+ * the errors pages hit (`ServerRuntime.plugins.pageErrors`, one plugin's when named). Only this plugin's worker facet
+ * holds it, reloaded with its server facet: a changed member is a new version, written whole, no older one served.
  */
 export const AgentPlugins = controlPlugin.remote("agent-plugins", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -176,8 +187,8 @@ export const AgentPlugins = controlPlugin.remote("agent-plugins", {
 		switch: method(SwitchRequest, SwitchedAnswer),
 		sources: method(obj({}), arr(SourceRow)),
 		install: method(obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer),
-		removeSource: method(obj({ source: PluginSourceKey }), SourcesChanged),
-		update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
+		removeSource: method(obj({ source: PluginSourceKey, anyway: opt(bool()) }), SourcesChanged),
+		update: method(obj({ source: opt(PluginSourceKey), yes: opt(bool()) }), UpdateAnswer),
 		retrySource: method(obj({ source: PluginSourceKey }), SourcesChanged),
 		checkUpdates: method(obj({}), arr(SourceRow)),
 		new: method(NewPluginArgs, NewPluginAnswer),

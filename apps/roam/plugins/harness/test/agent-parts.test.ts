@@ -1458,11 +1458,39 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		assert.deepEqual(installed.hooks, [guard]);
 	});
 
+	it("declares no namespace for a kind none of whose own tools are listed in it: elsewhere, or none at all (a gate)", () => {
+		const parts = agentParts();
+		const kind = ids.kind("test.board");
+		const elsewhere = { ...tool("read"), namespace: { name: "test__shelf", description: "Shelves." } };
+		const declared = (tools: KindToolsEntry["tools"]): KindToolsEntry => ({
+			kind,
+			description: "Boards.",
+			tools,
+			hooks: [guard],
+		});
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [elsewhere])) }));
+		const listed = registry.snapshot().extension(kind)!;
+		assert.deepEqual([listed.namespace, listed.hooks, toolsOf(kind)], [undefined, [guard], ["test__board__read"]]);
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [])) }));
+		const gate = registry.snapshot().extension(kind)!;
+		assert.deepEqual([gate.namespace, gate.hooks], [undefined, [guard]]);
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [elsewhere, tool("vote")])) }));
+		assert.equal(registry.snapshot().extension(kind)?.namespace?.description, "Boards.");
+		// A part without the kind's own tools keeps its namespace while it has no tool yet: its tools may still come.
+		parts.apply(
+			holdingOf({ [kind]: [held("b1")] }),
+			tablesWith({ parts: partsOf({ [kind]: () => ({ description: "Boards held." }) }) }),
+		);
+		assert.equal(registry.snapshot().extension(kind)?.namespace?.description, "Boards held.");
+	});
+
 	it("merges a kind's part and its tools in one extension: the part's tools first, its hooks only while held", () => {
 		const parts = agentParts();
 		const partHook = hook(ToolTask, { beforeTool: () => undefined });
 		const peek = directTool("peek");
-		const table = partsOf({ "test.board": () => ({ tools: [peek], hooks: [partHook], description: "Ignored." }) });
+		let only: string | undefined;
+		const part = () => ({ tools: [peek], hooks: [partHook], description: only });
+		const table = partsOf({ "test.board": part });
 		const entry: KindToolsEntry = {
 			kind: ids.kind("test.board"),
 			description: "Boards.",
@@ -1477,6 +1505,34 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		parts.apply(holdingOf({ "test.board": [held("b1")] }), tables);
 		assert.deepEqual(registry.snapshot().extension("test.board")?.hooks, [partHook, guard]);
 		assert.deepEqual(names(), ["test.board"]);
+		// A part that says what its namespace holds now (a set with every tool off) is heard before the declaration.
+		only = "Settings only.";
+		parts.apply(holdingOf({ "test.board": [held("b2")] }), tables);
+		assert.equal(registry.snapshot().extension("test.board")?.namespace?.description, "Settings only.");
+	});
+
+	it("leaves out a part's tool named as one of its kind's own, reported once, and keeps the others of both", () => {
+		const parts = agentParts();
+		const named = (name: string) => ({ ...tool("x"), name: `test__board__${name}` });
+		const [taken, other] = [named("read"), named("roll")];
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("read"), tool("switch")],
+		};
+		let withheld = false;
+		const part = () => ({ tools: [taken, other], ...(withheld ? { kindTools: "withheld" as const } : {}) });
+		const tables = tablesWith({ parts: partsOf({ "test.board": part }), tools: kindToolsOf(entry) });
+		parts.apply(holdingOf({ "test.board": [held("b1")] }), tables);
+		assert.deepEqual(toolsOf("test.board"), ["test__board__roll", "test__board__read", "test__board__switch"]);
+		const told = errors.map(String).filter((line) => line.includes("is taken by"));
+		assert.equal(told.length, 1);
+		assert.match(told[0]!, /the tool name test__board__read is taken by the set's own read tool/);
+		// With the kind's own withheld the name stays theirs: no tool changes its meaning with a switch.
+		withheld = true;
+		parts.apply(holdingOf({ "test.board": [held("b2")] }), tables);
+		assert.deepEqual(toolsOf("test.board"), ["test__board__roll"]);
+		assert.equal(errors.map(String).filter((line) => line.includes("is taken by")).length, 1, "told once");
 	});
 
 	it("builds a kind's tools once per declaration and objects: an unchanged apply installs nothing", () => {

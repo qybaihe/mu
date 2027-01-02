@@ -195,6 +195,9 @@ switch (hold.kind) {
 }
 ```
 
+A small part drawn again and again on one screen (a name above each run) draws words that are true without the hold
+where it is refused or failed, instead of the same failure many times (`docs/recipes/rc-runs/run-head.tsx`).
+
 - **One reference per object per page**, shared by every component that holds it through the same contract:
   `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
   the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `usePerson`
@@ -204,8 +207,9 @@ switch (hold.kind) {
 - **`read` names the state members the component shows.** Its hold follows the followed ones (`listOf`,
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
   no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
-  one that failed on its own makes it `failed`. A member only some readers have stays out of `read`: watch it through
-  its tick, `useWatch(held.can.read?.member)`.
+  one that failed on its own makes it `failed`, even a list whose first read failed. The hold keeps following it and
+  shows the list when it recovers. A member only some readers have stays out of `read`: watch it through its tick,
+  `useWatch(held.can.read?.member)`.
 - **Read what this component renders; a hook takes its caller's read list; pass narrow parts down.** `read` is also
   what renders the holder again: every change of a member it names renders it, used or not. A hook that holds for its
   callers takes their `read` (never a list of its own "in case"); a child gets the part it shows (`held.data.info`,
@@ -213,8 +217,8 @@ switch (hold.kind) {
   effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
   hides, each member read and never got is reported once (`reportWarning`, `/v1`):
   `pi-roam: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
-  component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
-  stand-in the component's function and file; in the browser its minified name and its line and column in the
+  component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a component
+  test the component's function and file; in a Pi's page its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
   a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a
   component uses in a branch it
@@ -264,7 +268,9 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   attach) may be out together. `test/api-surface.test.ts` refuses the name in every
   file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
   too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
-  `useAction` itself, `useCollabText`) are the one exception.
+  `useAction` itself, `useCollabText`) are the one exception, and an item's `run` in a menu of the page's (a rail row's,
+  a tab's: `CodingRailActions`, `TabMenuActions`): the menu runs it through its own action and hands it `ctx` (recipe "I
+  want my item in a tab's menu").
 - **A shared text** (target-api §4, "A text per thing"): `useCollabText(Text, held.can.read, held.can.write)` opens
   the text's session while the component is mounted, one per held reference: its calls (the log's follow, a batch a
   frame, the cursor) are the hook's own, made with the page's background context and ended with the component (a
@@ -320,6 +326,38 @@ const press = () => {
 };
 <a href={href} onPointerDown={press}>…</a>
 ```
+
+### Another plugin that doesn't answer
+
+While the plugin a place holds something of is missing, off or at a version that doesn't serve the contract yours was
+built against, the hold answers `loading`, as while it is on its way: right for a place that does without it. A place
+that can't asks for the words, and draws them as any failure:
+
+```tsx
+const voice = useHeld(Voice, {}, ["last"], { required: true }); // useHeldEach and useThing take it too
+if (voice.kind === "failed") return <ErrorLine text={voice.error} />; // "This needs Voice, which is turned off. …"
+```
+
+Pi Roam's own components and hooks that hold for you (`SessionComposer`, `useSessionModels`) don't ask for the words.
+
+**What your `plugin.json` names in `requires` is what your page holds with `required: true`.** Nothing compares the two.
+
+| The other plugin | An owner reads |
+| --- | --- |
+| isn't installed | This needs acme.voice, which isn't installed. Install it to use this. |
+| is off | This needs Voice, which is turned off. Turn it on to use this. |
+| is at another version (its `accepts` doesn't name yours) | This needs another version of Voice (1.6.0 is installed). Update Voice, or the plugin that shows this. |
+| gives you an object that waits for such a version itself | Voice needs another version of a plugin it uses. Update your plugins. |
+
+Anyone else reads "Ask an owner to …" instead. The hold loads first, and the words go as soon as what it waits for is
+there. They come 10 s after the last of these, so an apply or a restart never shows them: the server has nothing under
+way, the page runs the newest scripts, its link stands (`src/api/v1/web/plugin-wait.ts`). The two about a version also
+wait until every plugin's code on disk is what runs: an edit nobody applied keeps them back. After a script that didn't
+load, the page says none of them until it is loaded again.
+
+**A registry** reads as `undefined` in `useRegistry` in all these cases, and a component token in `useComponent`: right
+for a place that only adds what there is. One that shows nothing without the registry reads it with
+`useRegistryHold(Sounds)`: `loading`, `failed` with these words, or `ready` with its `value`.
 
 ## The first wave
 
@@ -444,7 +482,7 @@ function Row({ note, write }: { note: Note; write: Write }) {
 At the end of each client reload of plugin scripts (Chord's `reloadState`: the page's client applying a changed script
 set, its revision moving from applying to done; one whose setup fails too, and each of two in a row) the page's entry
 mounts its whole UI anew, at once: the root under the host is keyed by the reloads that ended (`RemountAtApplies`,
-`src/api/v1/web/remount.ts`; page stand-ins mount their content the same way). Nothing moves at a reload's start, nor
+`src/api/v1/web/remount.ts`; a component test's page mounts its content the same way). Nothing moves at a reload's start, nor
 for an apply that leaves the page's scripts as they were (a server-only edit, a failed build). Every component, memo,
 ref, effect and render closure made before the end goes with it, and so does whatever code of a replaced generation they
 kept (another plugin's component in a memoized prop, a first render's callback): the old generation is collected without
@@ -481,6 +519,7 @@ per part (a session, a thing) kept by the base for the page's life.
 
 ```ts
 // plugins/markdown-documents/editing.ts, document-view.tsx
+// markdownDocumentsWeb = plugin("pi.markdown-documents"), `plugin` from "@earendil-works/pi-roam/v1/web" (not `/v1`'s)
 export const DocumentEditing = markdownDocumentsWeb.pageSlot<boolean>("editing", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
@@ -505,7 +544,20 @@ slotOf(host, DocumentEditing, document).set(false); // the same outside React: r
   that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
   recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
   A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,
-  with no later answer (`false` at once where storage is known absent): a caller that must know waits for `Me`.
+  with no later answer (`false` at once where storage is known absent): a caller that must know waits for the slot's
+  `ready`.
+- Before an effect sets a stored slot, wait for the **slot** to know the person (even `useMe` can answer a tick
+  earlier), or the effect can overwrite the saved value with `initial`; a person's deliberate choice needn't wait.
+
+  ```ts
+  const mode = slotOf(useHost(), ChatModes, part);
+  const ready = useSyncExternalStore(mode.subscribe, mode.ready);
+  useEffect(() => { if (ready) mode.set(before => before ?? suggested); }, [ready, mode, suggested]);
+  ```
+
+  `ready()` is true at once for a plain slot, and for a stored slot once `Me` has answered the slot, even for an
+  agent (no record) or when the value stays `initial`. A read then takes the record into account. If the screen
+  waits for this, show a failed `Me` (`useHeld(Me, {}, ["me"])`) rather than leaving a loading screen up.
 - A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
   one): `null` says absence, since a record can't hold `undefined`
   (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
@@ -542,6 +594,8 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 - Whole lists (`useThings`, `usePeople`, `useManagedThings`; the kit's `usePicker`) are sorted and filtered
   on the page (`compareNames`, `matchesWords`).
+- A list across everything below a workspace (every document in a project) is a Selection, `useSelection`: recipe "I want
+  every document in a project, with those of its sessions and the projects below it". `useThings` lists one workspace.
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - A list hook answers in a hold's words (`WholeHold`, `PagedHold`): `loading`, `unavailable` (`why`, a refusal's words
   where the host gave some), `failed` (`error`, its words in the reader's language) or `ready` with its `rows`;
@@ -769,7 +823,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   Both drawers and their backdrops start below the host's top inset. A view whose foot keeps its own room to the
   window's bottom edge marks that element `data-main-foot`, and the chrome's main area leaves out its bottom
   padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the transcript's
-  `TranscriptDock`).
+  `TranscriptDock`). In a session's pane such a view gets no inset at all: it fills the pane to its edges (an HTML
+  widget's frame, `plugins/html-widgets/widget-view.tsx`).
 
   **The row an app shares** is as tall as a large control in a browser (40 px by default). In the Radius shell it
   uses the reported desktop titlebar height, or the bar's usual height if the shell reports zero. What is taken in
@@ -831,7 +886,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   its content grows, by the main area's rules above (500 ms of quiet, the person's act or another scroll ends it). So
   draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state class on a wrapper) or that
   sits among a varying number of like siblings is not found and starts at its start. Keep state in data attributes, not
-  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then; one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
+  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then (in a `flex-direction: column-reverse` scroller the end is position 0); one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
   again (a list's rows drawn anew, or loaded anew) carry `data-scroll-anchor="<a key stable for
@@ -843,7 +898,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries
   `data-scroll-wanted="<key>"` (the first row it showed). The list loads until that row is among its rows (earlier pages
   one after another), then sets `data-scroll-wanted-at` on the scroller to where the row's top lies in its content (in
-  pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
+  pixels as `scrollTop` counts: from the content's top, or from its end, negative, in a `column-reverse` scroller), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, full-screen drawer below); every
@@ -851,7 +906,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   labeled Close button (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's
   `Drawer` with `Drawer.Backdrop` and a drag handle. Use `useSheet` for Back and let the drawer handle outside presses,
   swipes, Escape and focus (`plugins/things/row-sheet.tsx`). For form fields wrap the portal in
-  `Drawer.VirtualKeyboardProvider` and keep the drawer above the keyboard (`plugins/home/act.tsx`).
+  `Drawer.VirtualKeyboardProvider`, but on Android (ERNDL-1987), and keep the drawer above the keyboard
+  (`plugins/home/act.tsx`).
 - **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
   every width, so it covers its own row's words and never another row's act (`plugins/things/confirm-popover.tsx`; a
@@ -881,6 +937,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   scrolling `RowList` of `ChoiceRow`s.
   The ⋯ opens `PaneTabMenu` in the same `RowSheet`. Its `ChoiceRow` list scrolls independently so the header and
   `ActionRow` close commands stay in reach. The current choice opens in view.
+  A tab with items of plugins (`TabMenuActions`) has a ⋯ on its row, which turns the sheet to that tab's page: an
+  arrow back in the icon's place, the items, Close. The page keeps the list's height.
+- **A sheet with pages is one sheet** (the add sheet's steps, a tab's page under ⋯, the person's settings on a phone): its
+  pages are its own state, never a second sheet over the first, and turning them moves no history, so the browser's Back
+  closes the whole sheet at any page. A deeper page goes back by an arrow at its start (`RowSheet`'s `back`).
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
@@ -926,7 +987,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
   on the whole row like the account; other controls centre on the tabs.
   Each band's tabs and controls keep in the widest free span over its group. Tabs scroll there (a fade where
-  one is cut). The ⋯ lists all tabs in that group. The window drags from the band's empty parts, never from a tab.
+  one is cut). The ⋯ lists all tabs in that group, then the shown one's actions, under its name where
+  plugins have items for it. The window drags from the band's empty parts, never from a tab.
   Down, each band stays in its group. If even the controls alone don't fit, the band scrolls sideways to keep
   them reachable. Never one band up and another down, and the decision
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the
@@ -942,7 +1004,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ## Installable and offline
 
 The page is an app a phone or a desktop installs, and it starts without the network (target-api §21, "The chrome").
-The base does all of it; a plugin does nothing for it.
+The base does all of it; a plugin does nothing for it. An app of a plugin's own beside it is a recipe: "I want my
+plugin to be an app on a phone, beside Pi" ([recipes.md](recipes.md)).
 
 | What | Where |
 | --- | --- |
@@ -950,23 +1013,109 @@ The base does all of it; a plugin does nothing for it.
 | the head's manifest, icons and bar colours | `INSTALLABLE_HEAD`, in `pageHtml` (`src/server.ts`) |
 | the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
 | the registration | `src/web/page.tsx` |
+| the prefix the installed app lives under on Android | `APP_PREFIX`, `APP_PATHS` (`src/api/v1/shared/app-prefix.ts`): the server's `mirror` (`src/server.ts`), the head's `INSTALLABLE_SCRIPT`, `src/api/v1/web/app-address.ts`, the worker's `takenForApp` |
+
+**On Android the installed app lives under `/pwa/`; everywhere else it is the whole Pi.** An app's scope is one prefix.
+Chrome on Android offers no install for a page under an installed app's scope, and shows a bar with the address for a
+load outside it. With the scope `/` no plugin could have an app of its own on a phone that has Pi's; with a narrower one
+(`/w/`) Pi's other pages and the plugins' would show the bar. Safari and Firefox have no such rule, and their
+worker could not keep a window under a prefix (they don't tell it which page a load comes from). Chrome on a desktop offers no install for such a page by itself either while Pi's app is installed (its
+prompt asks for the scope too, measured in 161), but it installs one a person asks for, as it did before; it shows no
+bar that would need the prefix, so it stays as it was. So they all get the manifest with `start_url` and `scope` `/`, and
+no address, load or history of theirs is another for what follows. On Android:
+
+- **The manifest** is `/manifest-android.webmanifest`: the same app (`id` `/`, so a phone that has it updates it), its
+  `start_url` and `scope` `/pwa/`. A script in the head points the page's link at it before the browser reads it
+  (`INSTALLABLE_SCRIPT`), by the browser alone (`CHROMIUM_ON_ANDROID`); the page itself is one for every browser. It knows
+  Chrome on Android also with "Desktop site" on, where the browser says it runs on Linux: otherwise the app would move to
+  the other scope and back with that switch. The worker's own `navigator` says Android in both.
+- **The server answers the page's and the plugins' paths under `/pwa` too**, `/pwa/x/<plugin>/…` as `/x/<plugin>/…`. Chord
+  takes the prefix off before admission (`mirror`, Chord's design §23), so no route, wrap or check by path sees it; a
+  redirect to such a path answers under it. **Everything else has one address:** the base's routes (`/_pi-roam/`, `/_p4/`),
+  the link and the page's code (`/chord`, `/_chord/`), the files. `/pwa/_pi-roam/…`, in any spelling, is an address the
+  page finds nothing at. That is what keeps the checks by path true that refuse a link to a sign-in or an invite: a deep
+  link's at the server (`pageRoute`, `src/things/pi-relays.ts`) and in the Mac app (`DeepLink.checkRoute`), the route
+  either desktop app loads again after a sign-in (`PageRoute.isRoute`; `WindowMachine.Known` with
+  `PageSignIn.OwnPrefixes`; the host bridge's `known` in `spec/reference-window.ts`), the one Radius's shell asks for
+  after a sign-in (`plugins/sign-in/relayed.ts`), and what Radius lets a joiner ask (`#markOf`,
+  `plugins/radius/remote-link.ts`: the path as sent, so nothing under `/pwa`). A path added to `APP_PATHS` gets a second
+  address in all of them.
+- **Only the app's window writes the prefix.** A document that loaded under it, in an app's window on Android and no
+  frame, writes its history under it (`writtenPrefix`). A tab at such an address writes the page's own, as does an app on
+  another system, so a link with the prefix heals; so does any app's window on Android that started outside it (an app of
+  a plugin's that shows Pi's page). An address the server doesn't answer under the prefix (`/pwa/_pi-roam/…`) stays as it
+  is: the page reads the same list (`pageAddress`, `APP_PATHS`). Whatever reads the address reads it without the prefix
+  (`currentAddress`, `useRoute`, what a `Replacement` is told), and links are written without it, so a copied link is
+  everyone's. Where a plugin's code read `location` itself and hands that on, the prefix is taken off too (`navigate`,
+  `redirect`, `routeOf`, a link's `href`).
+- **The worker keeps the window there.** A top-level load of an app page or a plugin's, made by a page under the prefix,
+  is answered with a redirect under it (307: the method and the body stay), so a plugin's page with absolute links,
+  forms and `location.assign` stays in the window. What leaves it, and shows the bar: Back to a plugin's page from
+  another site, a `history.pushState` to an address outside the prefix once Android ends the app, and the sign-in's
+  pages until the sign-in leads back. A new window (`target="_blank"`, `window.open`) has the bar in any installed app,
+  whatever its scope.
+- **A link in another app** opens Pi's app though it names no prefix: once the app started in that browser, the worker
+  redirects an app page asked for from outside Pi under the prefix, and Chrome (158 and newer) opens the app for it. An
+  older Chrome, or one whose app was removed, shows a tab, where the page takes the prefix off again; a reload of that
+  tab is redirected again, so it loses what its history entry held (an open sheet, a list's end). A link on another site,
+  followed in a tab, stays in the tab, as it did with the scope `/`. A plugin's `/x/…` is never redirected from outside:
+  an app of its own may start there.
+- **Notifications** go by the scope of the worker that shows them: one registered under `/x/<plugin>/` is outside the app,
+  so they are Chrome's (none where Android doesn't allow Chrome to notify), and `clients.openWindow` of an address without
+  the prefix opens a tab, which the worker's redirect doesn't turn into the app (measured in 149 and 159). A worker
+  registered under `/pwa/x/<plugin>/` is the app's. Pi's page shows none of its own. In a tab beside the installed app
+  Chrome denies the permission unasked.
+- **A tab on Android** has its page's loads of app pages and plugins' pages answered through the worker, which passes them
+  on: a plugin's route sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for them, as for an app Chrome launches.
 
 The worker (`src/web/public/sw.js`) takes the base bundle's file as its version marker and has a rule for the
 stylesheets and fonts the page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
-| a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query) | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query); on Android each under `/pwa` too | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
 | `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
-| everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
+| everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched (on Android a plugin's page loaded by a page: above) |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
 chunk the page never loaded online is not there offline. A changed worker reaches the
 browser with the next page (`/sw.js` is `no-cache`); a new base reaches it through the page's check of the base
 hash, which reloads it. Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
-manifest without them, and iOS fetches the touch icon on its own.
+manifest without them, and iOS fetches the touch icon on its own. A proxy whose rules go by path applies those
+for an app page or a plugin's to `/pwa/…` too (Pi Roam's `README.md`).
+
+## On a device's home screen
+
+**Your settings** and Global's Settings offer to put Pi on the device they show on: "Add to home screen" on a phone, "Open
+Pi as an app" on a computer (the section `pi-this-device` of the person's own modal route, `plugins/chrome/me-this-device.tsx`;
+which one, or none: `useDeviceWay`, `/v1/web/chrome`). None where Pi is no tab of a browser: an app's window, a frame, a
+host that keeps the sign-in (the macOS and Windows apps, the Radius shell). Nor in a browser that can't: Firefox on a
+computer, and Safari on a Mac, as an app it adds to the Dock gets the page's cookies and not its `localStorage`, where the
+sign-in is, so it would open signed out.
+
+| Device | What the section does |
+| --- | --- |
+| Android; Chrome and Edge on a computer | a button opens the browser's own prompt. The browser offers it once, early (`beforeinstallprompt`), so a head script keeps it (`plugins/chrome/install-prompt-head.ts`); without one, a line says where the browser's menu has it. The app shares the browser's storage: it is signed in |
+| iPhone, iPad | a button to the page with the steps, below |
+
+**An iPhone's icon signs itself in.** iOS gives each icon storage of its own, so Pi opened from one is signed in as nobody,
+and a sign-in link opens in Safari. So the icon's address carries a one-time secret, its **start**:
+
+1. The page with the steps (`/_pi-roam/sign-in/home-screen/`, `plugins/sign-in/home-screen-page.ts`) runs where the person
+   is signed in. At their press it asks for a start with that sign-in and makes a manifest on the phone, Pi's own with
+   `start_url` `/#home-screen=<secret>`, as a `data:` address. It is a page of its own because Safari reads a page's manifest
+   once, as its link is parsed.
+2. The icon opens that address every time. The first script of every page's head (`src/home-screen-head.ts`, the base's)
+   takes the secret out of the address before any plugin's script runs. Signed in, Pi opens, also offline.
+3. Without a sign-in it goes on to `…/home-screen/open`, which redeems the start, in an icon alone, and opens Pi. A start
+   that is used, a day old, or whose maker was signed out signs in nobody, and an icon added without the steps has none:
+   Pi's page then says signed out (`src/web/signed-out.tsx`) to add Pi again from Safari, with a button there
+   (`x-safari-https:`). The plugins' `signedOut` head scripts run on it as on any signed-out page.
+
+An app of a plugin's own on a phone is none of Pi's icons, which open at `/` alone: signed out it says what any page does.
+What a start may do is the sign-in plugin's ("Rules" in its README).
 
 ## Back and history
 
@@ -1108,6 +1257,28 @@ holds for any address of the target), and once it answers it replaces the arriva
 (one history step for the click; the same `Locate`, never a second): "Not available" at the arrival address where it
 is denied, Back returning.
 
+**Where the page is:** `useRoute()` in a component, `currentAddress()` in code outside React (both `/v1/web`), never
+`location.pathname`, `location.href` or `document.URL`. The browser's address is the page's own business: how it spells
+it can change (in the installed app on Android it has a prefix), and these two go on answering the page's address, which
+every link and `navigate` takes.
+
+```tsx
+// Before
+const session = location.pathname.startsWith("/w/") ? location.pathname.split("/").at(-1) : undefined;
+const back = location.pathname + location.search;
+// After
+const route = useRoute(); // a new one only when the page moves, a modal route over it is no move
+const session = route.kind === "target" || route.kind === "at" ? route.target.workspace : undefined;
+const back = currentAddress(); // path and query, for a later `navigate(back)` or for comparing with another
+```
+
+`route.kind` is `"home"`, `"target"` (the full address), `"at"` (an arrival address, a moment before the full one) or
+`"unknown"`; `route.target` is a workspace, or a thing, person or group in one. What a view needs of its own piece is
+its `ViewRoute`, not this. An HTML page a plugin serves itself (`/x/<plugin>/…`) has none of Pi's code: let its route
+write into the page what its script needs, or read `location.search`; for its path it takes the prefix off
+(`location.pathname.replace(/^\/pwa(?=\/)/, "")`). `pi-roam plugin check` warns about the three in
+a plugin's page code.
+
 **Links and moves to a target are `useLinks()`**, by the target's ids and where it should go:
 
 ```tsx
@@ -1239,7 +1410,11 @@ kinds, by what a replacement does with them:
   hands the rest to `BuiltIn`, so it never draws again what it keeps: `TitleBarView` (the items' nodes by `id`, the
   title's place, the end pieces), `CodingScreenTitle { shows, BuiltIn }`, `ComposerFooterView { pickers, location,
   figures, BuiltIn }`. A token may give both, so a replacement draws from the data or rearranges the pieces:
-  `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`).
+  `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`), `RunLine`
+  (the `run` to follow, and the built-in line drawn as its `children`).
+
+A few tokens have no built-in implementation: a place that is empty until a plugin fills it (`MessageFoot`, `RunHead`).
+Fill one the same way, with `replaces: true`; one plugin does, a second is reported and not drawn.
 
 **2. Add at a place.** Every registry whose entries draw at a place in another plugin's layout takes one entry shape,
 plus the fields its slot adds:
@@ -1253,17 +1428,17 @@ type PlaceEntry = {
 };
 ```
 
-`order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2,
-Pinned 10, Places 50; This Pi's Plugins 10, Policy 11: each owner documents its numbers with the registry, so a plugin
+`order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2, Pinned 10,
+Places 50, Archive 90; This Pi's Plugins 10, Policy 11: each owner documents its numbers with the registry, so a plugin
 places itself between them); everywhere else entries come in plugin order. The place registries: `CodingRailSections`
 (`/v1/web/coding`: the rail's `header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a
-view of its area, `side`), `ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`, how
-files upload at `attach`; completions at `suggestions` with fields of their own instead of a `component`), `HomeParts`
-(`/v1/web/home`: the `tile` beside Coding), `ProfileRows` (`/v1/web/preferences`: a row of the person's `profile`),
+view of its area, `side`), `ComposerParts` (`/v1/web/transcript`: buttons at `controls`, `footer` and `below`, how files
+upload at `attach`; completions at `suggestions` with fields of their own instead of a `component`), `HomeParts`
+(`/v1/web/home`: a `tile` after Coding), `ProfileRows` (`/v1/web/preferences`: a row of the person's `profile`),
 `PiSettings` (`/v1/web`: a row of Pi's Settings face in `this-pi`, its owners' This Pi, the chrome's Plugins 10 and
-Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts` (`/v1/web/environments`: the `end`
-of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
-device, under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
+Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts` (`/v1/web/environments`: the `end` of
+every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this device,
+under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
 `device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
 10, comes before Public address's, 20, whatever the folders' order) and `ShareParts` (`/v1/web/things`: what access
 given here lets people do through a plugin, atop Share at `share` and in an invite link's sheet at `invite`, each part
@@ -1277,7 +1452,7 @@ composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Di
 
 A registry that describes a kind or an action rather than a place in a layout is no place registry and keeps a shape
 keyed by what it describes, drawn wherever that shows: `CodingRailRows` (how a kind's rows look), `CodingRailActions`
-(an item of a row's menu), `PreferenceViews` (a preference's row), `ToolCards` (a tool call's card),
+(an item of a row's menu), `TabMenuActions` (an item of a tab's own menu), `PreferenceViews` (a preference's row), `ToolCards` (a tool call's card),
 `EntryRenderers` (an entry kind's look), `FileViewers` (how a file type shows), `MentionTypes` (what `@` names).
 Nor are registries whose entry's key is a piece of the address: `ModalRoutes` keeps its `id` (`?modal=<id>`) and
 `PreferenceSections` its `name` (`?modal=pi.chrome.me/<name>`, a section of the person's own modal route).
@@ -1293,10 +1468,10 @@ Every token, registry and hook by area: [ui-extension-points.md](ui-extension-po
 
 ## Browser tests
 
-[testing.md](testing.md) owns them: page stand-ins ("The page, stand-ins": a component's rows and changes, a grant
-change, the exact history moves of an act or a sheet, renders per row, a hook's identity, in milliseconds), and "UI
-tests" in a browser: both widths, visibility, the first wave from gated frames, the real history, and the A → B → A
-switch that catches state carried from one target to the next. Page stand-ins render under React's StrictMode, always:
+[testing.md](testing.md) owns them: component tests ("Component tests in a browser": a component's rows and changes, a
+grant change, the exact history moves of an act or a sheet, renders per row, a hook's identity), and "UI tests" of the
+whole page: both widths, the first wave from gated frames, a reload, and the A → B → A switch that catches state carried
+from one target to the next. Component tests render under React's StrictMode, always:
 a write during render, a side effect run twice and an effect that doesn't clean up fail there ("Footguns").
 
 ## Footguns
@@ -1305,7 +1480,7 @@ Six rules every page component keeps, each with its wrong and right code: a ref 
 through `useEffectEvent`; nothing is made, attached or mutated during render; calls go only through `useAction`
 ("Holds"); every switch over a hold or a list handles its four states ("Holds"); what shows is followed state or a
 list, never a method's answer fetched in an effect; code after an `await` checks that its opening is still current
-before it closes a sheet or navigates. Page stand-ins render under StrictMode, so a break of the first two shows there.
+before it closes a sheet or navigates. Component tests render under StrictMode, so a break of the first two shows there.
 
 **A ref written during render.** A render React throws away (StrictMode's second one, an interrupted transition)
 still wrote it, and a handler then reads a value from a render that never committed.
@@ -1470,7 +1645,8 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 
 ```tsx
 <IconButton onClick={copy} /> // wrong: the composer loses its focus
-<IconButton onClick={copy} onPointerDown={keepFocus} onMouseDown={keepFocus} /> // right: preventDefault
+<IconButton onClick={copy} onPointerDown={keepFocus} onMouseDown={keepFocus} /> // right
+const keepFocus = (event: { preventDefault(): void }) => event.preventDefault(); // your own: nothing exports one
 ```
 
 

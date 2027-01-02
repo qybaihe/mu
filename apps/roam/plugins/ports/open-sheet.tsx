@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { NAME_MAX } from "./contract.ts";
-import type { Managed } from "./forwards-settings.tsx";
+import type { Managed } from "./machine-forwards-part.tsx";
 import { messages } from "./messages.ts";
 
 type Target = { readonly machine: MachineId; readonly name: string; readonly manage: Managed };
@@ -51,7 +51,7 @@ export function OpenSheet({ machine, name, manage, onClose }: Target & { readonl
 		setSubmitted(true);
 		if (number === undefined || named.length > NAME_MAX) return;
 		const opened = await action.run((ctx) =>
-			manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
+			manage.open({ port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
 		);
 		if (opened.kind === "done") close();
 	};

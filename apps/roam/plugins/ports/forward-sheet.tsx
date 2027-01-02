@@ -1,8 +1,7 @@
-// A forward's sheet, opened from its row in the port forwards' Settings: a bottom sheet on a phone, a small modal on a
+// A forward's sheet, opened from its row in its machine's Settings: a bottom sheet on a phone, a small modal on a
 // desktop, Back closing it.
 
 import { Button, CopyButton, Link, ProgressiveDisclosure, Stack } from "@earendil-works/elanor-react";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	type Action,
 	ActionRow,
@@ -18,14 +17,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { RefObject } from "react";
 import type { Forward } from "./contract.ts";
-import type { Managed } from "./forwards-settings.tsx";
-import { OpenedBy } from "./forwards-settings.tsx";
+import type { Managed } from "./machine-forwards-part.tsx";
+import { OpenedBy } from "./machine-forwards-part.tsx";
 import { messages } from "./messages.ts";
 
 type Detail = {
 	readonly row: Forward;
 	readonly section: RefObject<HTMLElement | null>;
-	readonly machine: MachineId;
 	readonly manage: Managed | undefined;
 };
 
@@ -92,7 +90,6 @@ export function ForwardSheet({
 
 function ForwardDetails({
 	row,
-	machine,
 	manage,
 	section,
 	action,
@@ -117,7 +114,7 @@ function ForwardDetails({
 					onChange={
 						manage === undefined
 							? undefined
-							: (on) => action.run((ctx) => manage.setPublic({ machine, forward, public: on }, ctx))
+							: (on) => action.run((ctx) => manage.setPublic({ forward, public: on }, ctx))
 					}
 				/>
 				{manage === undefined ? null : (
@@ -127,7 +124,7 @@ function ForwardDetails({
 						disabled={action.pending}
 						label={t("closeForward")}
 						onChoose={async () => {
-							const closed = await action.run((ctx) => manage.close({ machine, forward }, ctx));
+							const closed = await action.run((ctx) => manage.close({ forward }, ctx));
 							if (closed.kind !== "done") return;
 							close?.();
 							// The opener goes with the forward. Let the sheet return focus first and never replace a new choice.

@@ -68,6 +68,7 @@ import {
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
 import { publishedFrame, reportPageErrors } from "../../../test/page-errors-report.ts";
+import { folders, gitRepository, plugin as pluginFiles, write } from "../../../test/plugin-sources/sources-server.ts";
 import { manifestOf, pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
@@ -90,7 +91,8 @@ let t: TestServer;
 let h: TestHarness;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	// The agent reads restartNeeded through the tool: compare the base files behind that answer.
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "recorded" }, context);
 	h = await testHarness(t, { plugins: [CONTROL] }, context);
 });
 
@@ -200,6 +202,19 @@ describe("the agents' apply, restart and config", () => {
 		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited (edited)"), JSON.stringify(applied));
 		assert.deepEqual(applied.record.restartNeeded, []);
 		assert.equal(await applyStatus(), "ok", "an apply that failed nowhere is no error");
+		// The Game lab, ERNDL-2015: only its plugin.json edited, and the answer said nothing had changed.
+		const manifest = { ...(JSON.parse(manifestOf("edited")) as object), version: "1.1.0" };
+		await writeFile(join(t.userRoot, "edited", "plugin.json"), JSON.stringify(manifest));
+		const alone = (await script("return await tools.pi__control__plugins__apply({});")) as {
+			plugins: string[];
+			manifests: string[];
+		};
+		assert.deepEqual([alone.plugins, alone.manifests], [[], ["edited"]]);
+		// Astra 3, ERNDL-2015's last round: with code that doesn't build beside it, the answer said "no code".
+		await writeFile(join(t.userRoot, "edited", "plugin.json"), manifestOf("edited"));
+		await writeFile(join(t.userRoot, "edited", "server.ts"), SERVER_BROKEN);
+		const broken = (await script("return await tools.pi__control__plugins__apply({});")) as typeof alone;
+		assert.deepEqual(broken.manifests, ["edited"]);
 		await edit(SERVER_BROKEN);
 		const failed = (await script(`
 			const { record } = await tools.pi__control__plugins__apply({});
@@ -312,6 +327,54 @@ describe("the agents' apply, restart and config", () => {
 		`)) as { installed: string; plugins: string[]; sources: string[]; removed: string };
 		assert.deepEqual([done.installed, done.plugins, done.sources], ["installed", ["ana.agents"], ["app"]]);
 		assert.match(done.removed, /no such plugin source is listed/);
+	});
+
+	it("installs a plugin with the one it says it requires from a source, and says both", async (test) => {
+		const { temp, clean } = folders();
+		test.after(clean);
+		const needed = await gitRepository("agents-needed", pluginFiles("ana.needed"), temp);
+		const folder = join(t.dataDir, "..", "agents-needing");
+		await write(folder, pluginFiles("ana.needing"));
+		const manifest = {
+			...(JSON.parse(pluginFiles("ana.needing")["plugin.json"] ?? "{}") as object),
+			requires: ["ana.needed"],
+			requiresFrom: { "ana.needed": { source: needed.source } },
+		};
+		await writeFile(join(folder, "plugin.json"), JSON.stringify(manifest));
+		const done = (await script(`
+			const installed = await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			return { kind: installed.kind, plugins: installed.plugins, with: installed.with.map((each) => [each.source, each.outcome.kind, each.plugins]) };
+		`)) as { kind: string; plugins: string[]; with: unknown[] };
+		assert.deepEqual(done, {
+			kind: "installed",
+			plugins: ["ana.needing"],
+			with: [[needed.source, "installed", ["ana.needed"]]],
+		});
+	});
+
+	it("removes no source other plugins need, saying who, unless told to anyway", async (test) => {
+		const { temp, clean } = folders();
+		test.after(clean);
+		const needed = await gitRepository("kept-needed", pluginFiles("ana.kept-needed"), temp);
+		const folder = join(t.dataDir, "..", "kept-needing");
+		const manifest = JSON.parse(pluginFiles("ana.kept-needing")["plugin.json"] ?? "{}") as object;
+		const requiresFrom = { "ana.kept-needed": { source: needed.source } };
+		await write(folder, {
+			...pluginFiles("ana.kept-needing"),
+			"plugin.json": JSON.stringify({ ...manifest, requires: ["ana.kept-needed"], requiresFrom }),
+		});
+		const { refused, removed } = (await script(`
+			await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			const source = ${JSON.stringify(needed.source)};
+			const refused = await tools.pi__control__plugins__remove({ source });
+			const removed = await tools.pi__control__plugins__remove({ source, anyway: true });
+			return { refused: refused.sources[0].outcome, removed: removed.sources[0].outcome.kind };
+		`)) as { refused: { kind: string; why: string }; removed: string };
+		assert.deepEqual(refused, {
+			kind: "refused",
+			why: "ana.kept-needing needs ana.kept-needed: ask the person, then send anyway: true",
+		});
+		assert.equal(removed, "removed");
 	});
 
 	it("makes a new plugin in a new folder and installs it as a folder source; refuses a taken folder, name or plugin root", async () => {

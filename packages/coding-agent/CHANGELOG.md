@@ -2,12 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the global Moonshot provider's default referring to the delisted `kimi-k2.7-code`; it now uses `kimi-k3.1-pro`. Moonshot China keeps its existing default.
+
+## [1.12.0] - 2026-12-25
+
 ### Changed
 
 - Changed the Radius MCP install description
+- Changed the Google AI Ultra plan's expired sign-in and sign-in errors to say "Please sign in again" instead of "Run /login to sign in again"
 
 ### Fixed
 
+- Fixed a moderate ReDoS in version range parsing by updating `semver` to 7.8.6 ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6))
 - Fixed the `bash` tool's timeout message for a shell that had already exited counting the shell's run time from after the setup that follows `spawn()` instead of from when `spawn()` returned, so slow setup made a shell that ran `sleep 0.2` report "exited with code 3 after 0 seconds" ([#11613](https://github.com/earendil-works/pi/issues/11613))
 
 ## [1.11.0] - 2026-12-21

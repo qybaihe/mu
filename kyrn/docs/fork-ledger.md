@@ -81,6 +81,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/model-catalog.yml`
   - `.github/workflows/ci.yml`
   - `.github/workflows/env.yml`
+  - `.github/workflows/pi-roam-tests.yml`
 - **Why**: A build that generates the catalog from live sources fails unrelated pull requests whenever a model is dropped upstream, and pi's published catalog comes from upstream's generator, without mu's Nebius provider and Sonnet 5.5 price. mu commits `packages/ai/model-catalog.json`, written by `catalog/generate.ts` through `npm run update:model-catalog`, and CI builds with `npm run build:pinned` (hydrate that snapshot, then `build:offline`). The weekly `model-catalog.yml` workflow regenerates the snapshot in a pull request of its own.
 - **In a merge**: Never resolve the snapshot by hand. After a merge that changes `packages/ai/catalog/` or tests that name models the snapshot lacks, run `npm run update:model-catalog` and commit the result. Keep `build:pinned`, `hydrate:model-catalog` and `update:model-catalog` in `package.json`; upstream's build order changes go into `build` and `build:offline`, which `build:pinned` runs. Keep `npm run build:pinned` where upstream's workflows run `npm run build`.
 
@@ -446,15 +447,15 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **Files**
   - `.github/workflows/build-binaries.yml`
+  - `.github/workflows/ci-passed.yml`
   - `.github/workflows/nix.yml`
-  - `.github/workflows/p2-mac-nightly.yml`
   - `.github/workflows/pi-roam-mac-release.yml`
   - `.github/workflows/pi-roam-release.yml`
   - `.github/workflows/pi-roam-windows-release.yml`
   - `.github/workflows/preview-packages.yml`
   - `.github/workflows/publish-model-catalog.yml`
-- **Why**: They build and publish pi's releases: its binaries, Nix package, Pi Roam releases, preview packages and model catalog. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
-- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as the `pi-roam-*.yml` workflows, which replaced `p4-build.yml` and `p4-*.yml` when upstream renamed `apps/p4` to `apps/roam`) is removed with `git rm` too.
+- **Why**: They build and publish pi's releases: its binaries, Nix package, Pi Roam releases, preview packages and model catalog, and `ci-passed.yml`, which `build-binaries.yml` and `nix.yml` call to wait for CI before publishing. None of that is mu's, and pi's preview registry refuses mu's repository (its cleanup job gets 403 "Repository owner not allowed"); mu's own workflows (M43) build and release mu. The scripts they run, such as `scripts/preview-packages.mjs` and `scripts/release-ci.mjs`, and `nix/` stay as upstream's, so upstream's changes to them merge cleanly.
+- **In a merge**: Keep them deleted. An upstream edit to one is a modify/delete conflict, resolved with `git rm`; a new upstream release workflow of this kind (such as the `pi-roam-*.yml` workflows, which replaced `p4-build.yml` and `p4-*.yml` when upstream renamed `apps/p4` to `apps/roam`, or `ci-passed.yml` in 1.12.0) is removed with `git rm` too.
 
 ### M43 mu's CI and release workflows
 
@@ -490,9 +491,9 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **Files**
   - `.github/workflows/env.yml`
-  - `.github/workflows/env-daemons.yml`
   - `.github/workflows/npm-audit.yml`
   - `.github/workflows/ci.yml`
+  - `.github/workflows/pi-roam-tests.yml`
 - **Why**: mu's monthly action update (`.github/dependabot.yml`) also bumps the actions in pi's workflows: `actions/setup-node` 7.1.0, `actions/upload-artifact` 7.0.2 and `actions/download-artifact` 8.0.2, pinned by commit as upstream pins them.
 - **In a merge**: Take whichever side pins the newer version of each action, pinned by commit. `env.yml` also carries M5's `npm run build:pinned`.
 
@@ -582,15 +583,6 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Why**: Upstream replaced `npm test` (`npm run test --workspace packages --if-present`) with `scripts/test-all.mjs`, which runs the projects listed in `vitest.config.ts`. Without `packages/kyrn-judge` there, `npm test`, `./test.sh` and CI's `harness` job would skip mu's judgment-layer tests. `scripts/test-suite.sh other` picks up every project outside coding-agent, durable and chord, so it runs `@kyrn/judge` too once listed.
 - **In a merge**: Keep `"packages/kyrn-judge"` in `projects`.
 
-### M55 semver is pinned at 7.8.6 until upstream raises it
-
-- **Files**
-  - `package.json`
-  - `apps/roam/package.json`
-  - `packages/coding-agent/package.json`
-- **Why**: `semver >=7.0.0 <7.8.6` has GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), which `scripts/npm-audit.mjs` fails on. Upstream still pins `semver` at `7.8.5` in coding-agent and roam (formerly `apps/p4`). The root `overrides` pin `semver` at 7.8.6, and both workspace manifests name 7.8.6 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it, and `packages/coding-agent/install-lock/package-lock.json` checks coding-agent's exact pin against its resolved version.
-- **In a merge**: Take whichever side has the newer `semver` version, keeping the root override and both workspace pins in agreement, then refresh both lockfiles (M47). Once upstream pins `semver` at 7.8.6 or newer in both workspaces and transitive ranges resolve to it, drop the override and retire this entry.
-
 ### M56 Under another name, the User-Agent's client token is <app>-agent
 
 - **Files**
@@ -606,3 +598,4 @@ A `// mu:` comment next to a change in code says the same thing in place.
 
 - **M31**: Upstream's default-model test now checks every built-in chat provider's default against its generated catalog.
 - **M35**: Upstream deleted `packages/chord/test/manager.test.ts` in its Chord v2 restructure.
+- **M55**: Upstream 1.12.0 pins `semver` at 7.8.6 in both `packages/coding-agent/package.json` and `apps/roam/package.json`, and every transitive range resolves to 7.8.6, so the root override is gone.

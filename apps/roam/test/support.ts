@@ -33,6 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/pi-roam/v1/testing";
+import { startOf as liveStart } from "../scripts/test-temp.ts";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
 import { HOST_EXPORTS } from "../src/api/v1/testing/host-exports.ts";
 import { builtInRoot, MEMO, omittedNames } from "../src/api/v1/testing/test-server.ts";
@@ -51,7 +52,11 @@ import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 import { SERVER_MODULE, type ServerEnd, type ServerOptions, startServer } from "../src/server.ts";
+import { compiledCodeApart } from "./case-end.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
+import { alive } from "./program.ts";
+
+export { alive };
 
 /**
  * A new temporary home (a real path) named `prefix…`, where a Pi's data directory leaves its sockets room without a
@@ -130,8 +135,8 @@ export const WITHOUT_SESSIONS = ["sessions", "coding", "search"] as const;
  * order where no default is set) and the onboarding, which contributes Home's parts; with the coding app the plugins contributing to its registries (a contribution to a
  * registry no plugin serves is reported on the page), the plugins that read the environments plugin's machine
  * connections on the server (the backup and Files: an object of theirs held waits for that registry and
- * is reported once it waited long), the SSH hosts, Radius machines and terminals, which contribute to its machine
- * registries, and Auth and the MCP servers (which contribute their flow to Auth).
+ * is reported once it waited long), the SSH hosts, Radius machines, terminals and port forwards, which contribute to its
+ * machine registries, and Auth and the MCP servers (which contribute their flow to Auth).
  */
 export const WITHOUT_APPS = [
 	"home",
@@ -148,6 +153,7 @@ export const WITHOUT_APPS = [
 	"files",
 	"radius",
 	"terminals",
+	"ports",
 	"mcp",
 ] as const;
 
@@ -234,14 +240,9 @@ export function shut(
 	);
 }
 
-/** Whether process `pid` lives. */
-export function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
+/** Whether `pid` is still running: on POSIX, signal 0 also finds a zombie until its parent reaps it. */
+export function runningProcess(pid: number): boolean {
+	return process.platform === "win32" ? alive(pid) : liveStart(pid) !== undefined;
 }
 
 /** A `pi-roam server` launched in the foreground: its pid and port, once it printed them. */
@@ -484,6 +485,7 @@ export async function starting(
 	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-server-"));
 	// This device's home, a folder of the case's own: nothing the server does reaches the real home.
 	const home = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-server-home-")));
+	await compiledCodeApart(dataDir);
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await written(join(root, file), source);

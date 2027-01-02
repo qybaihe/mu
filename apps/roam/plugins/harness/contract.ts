@@ -47,7 +47,16 @@ export { messages } from "./messages.ts";
 // The places and things tools: which tools of `pi__things__workspace` the agents get.
 export { PLACES_SWITCHES, type PlacesToolsId, PlacesToolsKind } from "./places-kind.ts";
 // The declaration of an agent tools kind that only switches tools on and off.
-export { MANAGE, switchesValue, switchOf, switchSchemas, toolSwitches } from "./tool-switches.ts";
+export {
+	MANAGE,
+	MANAGED,
+	ManageOff,
+	manageValue,
+	switchesValue,
+	switchOf,
+	switchSchemas,
+	toolSwitches,
+} from "./tool-switches.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
 export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });
@@ -71,7 +80,7 @@ export function conversationId(key: ConversationKey): ConversationId {
 
 /**
  * A conversation's tools allowlist (a subagent's, set by the main agent only): direct tool names (`read`, `bash`) and
- * code-mode namespaces (`pi__markdown_documents__document`); `[]`: no tools but `subagent`, which every subagent keeps. `null` on a
+ * code-mode namespaces (`pi__markdown_documents__document`); `[]`: no tools at all. `null` on a
  * setting: none of its own, everything the main agent has.
  */
 export const ToolsAllowlist = arr(str({ min: 1, max: 200 }));

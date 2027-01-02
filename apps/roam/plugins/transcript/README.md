@@ -16,7 +16,9 @@ their own entries and tool cards.
 - **Page parts** other plugins place and may swap (`/v1/web/transcript`): `Transcript` (the rows), `SessionComposer`
   (the composer wired to a conversation; its footer row `ComposerFooterView`: the pickers, where it works, the figures),
   `AnswerFoot` (the row under a finished answer: Copy, Quote, its time), `Composer` (the field alone),
-  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`; the extension points `toolCard`,
+  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`, `RunLine` (a run's line, given the
+  run to draw another way), and two places empty until a plugin fills them: `MessageFoot` (under a message) and
+  `RunHead` (above each run of the agent); the extension points `toolCard`,
   `entryRenderer`, `composerPart` (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session
   frame's header items and side entries).
 - **Links to committed entries** (`TranscriptEntryLink`, `/v1/web/transcript`). An app provides the component
@@ -51,9 +53,10 @@ their own entries and tool cards.
 - **Files**: pasted, dropped on the conversation or picked with Attach, each uploads at once into the session's
   uploads folder on the conversation's machine and becomes a mention; files over 25 MB are left out.
 - **The footer**: the model picker (with Configure), where the session runs, and the conversation's figures: how full
-  the context is ("9.3K/128K"), the cache hit rate ("CH 99%") and what it cost; each opens its detail. A narrow
-  composer (a phone's) shows the tokens used without the window's size and hides the cache hit rate: the context's
-  detail shows the cache's below it then.
+  the context is ("9.3K/128K"), the cache hit rate ("CH 99%") and what the session cost, its subagents included; each
+  opens its detail. The cost's lists the session by kind and its agents, the costliest first; press one to see only its
+  cost, or Session for the session's again. A narrow composer (a phone's) shows the tokens used without the window's
+  size and hides the cache hit rate: the context's detail shows the cache's below it then.
 - **Stop**: the composer's Stop or Escape in the field, or Stop run in the command menu. Stop puts your queued messages
   back into your draft.
 - **Compact context**: `/compact [instructions]` as a message, or Compact context… in the command menu (Configure).

@@ -13,10 +13,10 @@ export const catalog = {
 		tickSwitchesUse: "Utiliser les outils activés",
 		tickSwitchesEdit: "Activer et désactiver des outils",
 		switchesSelection: "Sélection des outils",
-		switchesManage: "Les agents choisissent leurs outils",
+		switchesManage: "Les agents d’ici peuvent changer ceci",
 		switchesManageLine:
-			"Là où une personne les a nommés administrateurs, les agents peuvent activer ou désactiver ces outils, y compris ceux désactivés ici.",
-		placesTitle: "Emplacements et éléments",
+			"Donne aux agents d’ici les outils pour le faire. Ils doivent tout de même être administrateurs ici.",
+		placesTitle: "Outils d’emplacements et d’éléments",
 		placesNote:
 			"Les agents peuvent trouver, renommer, déplacer, archiver ou supprimer des emplacements et des éléments. Ils peuvent montrer des éléments aux personnes de la session, poser des questions ou demander un rôle. Là où ils sont administrateurs, ils peuvent désactiver des éléments hérités, attribuer des rôles et créer des liens d’invitation et des groupes.",
 		placesAccess: "Rôles et confidentialité",
@@ -32,7 +32,8 @@ export const catalog = {
 		placesOpen: "Montrer des éléments aux personnes",
 		placesOpenLine: "Ils s’ouvrent à côté de la conversation.",
 		placesRename: "Renommer",
-		placesRenameLine: "La session, un emplacement ou un élément.",
+		placesRenameLine:
+			"La session, un emplacement ou un élément. Les outils de sessions peuvent aussi renommer une session.",
 		placesRemove: "Supprimer des emplacements et des éléments",
 		placesRemoveLine: "Les emplacements et éléments supprimés ne peuvent pas être restaurés.",
 		placesArchive: "Archiver des emplacements",
@@ -53,6 +54,7 @@ export const catalog = {
 		placesSetRoleExtra: "Attribuer des rôles de plugin",
 		placesUnsetRole: "Rétablir les rôles hérités",
 		placesSetPrivate: "Rendre des emplacements privés",
+		placesSetPrivateLine: "Pour une session, les outils de sessions le peuvent aussi.",
 		placesPreviewPrivate: "Prévisualiser le mode Privé",
 		placesPreviewPrivateLine: "Ne change rien.",
 		placesInvite: "Créer des liens d’invitation",

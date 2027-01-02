@@ -1,4 +1,4 @@
-// Pi Roam's service worker, a line-by-line port of p2's (`apps/p2/public/sw.js`; each change says why): the app starts
+// Pi Roam's service worker: the app starts
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
 // app itself, never data (Pi Roam keeps none on the device: everything a page shows comes over its link):
 //
@@ -9,10 +9,12 @@
 // - the web surface's files (`/_chord/web/…`: the base bundle, the combined plugins file, plugin scripts, stylesheets and
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
-// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; Pi Roam only, stable names): from the network, the
+// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`: stable names): from the network, the
 //   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
 //   (each settled on its own, beside the page's files), so one visit starts offline with its colours and layout; a font
 //   file is kept once a page loaded it through the worker (from the second load on).
+// - on Android, where the installed app lives under a prefix (`src/api/v1/shared/app-prefix.ts`): the page under it as at
+//   its own address, and a top-level load that would leave it sent on under it (`takenForApp`).
 // - everything else (the base hash, the WebSocket, uploads, routes): the network, untouched.
 //
 // Pi Roam serves no source modules either: every file of the web bundle it keeps is content-named, and the page is
@@ -27,12 +29,17 @@ const SHELL = `${PREFIX}shell`;
 const BUNDLE = "/_chord/web/";
 /** The server's current base hash: always the network's. */
 const BASE = "/_chord/web/base";
+// The installed app's prefix on Android, which the server takes off an app page's path and a plugin's.
+const APP = "/pwa";
+// Whether the installed app lives there in this browser. In every other one the worker takes what it took before.
+const hasPrefix = () => /Android.* Chrome\//.test(self.navigator.userAgent);
+// An empty cache, there once the app started in this browser.
+const APP_STARTED = `${PREFIX}started`;
 const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
 /**
- * An app page path: the root, home's piece, a workspace's path, a target's arrival address (Pi Roam's grammar, not p2's
- * sessions and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
+ * An app page path: the root, home's piece, a workspace's path, a target's arrival address (route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
  * `test/service-worker.test.ts` holds the two side by side).
  */
 const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(path);
@@ -40,7 +47,7 @@ const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(p
 // attribute.
 const versionOf = (html) => /src="\/_chord\/web\/base\.([^"/]+)\.js"/.exec(html)?.[1];
 const bundleCache = (version) => `${PREFIX}bundle-${version}`;
-// Pi Roam only: its page links stable stylesheets and fonts outside the bundle (p2's styles are in its bundle).
+// The page links stable stylesheets and fonts outside the bundle.
 const isPageStyle = (path) => path === "/tokens.css" || path.startsWith("/fonts/");
 
 /** The bundle version of the kept page, whose cache new bundle files go into. */
@@ -108,7 +115,7 @@ async function bundleFile(request) {
 	return response;
 }
 
-// Pi Roam only (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no
+// A page stylesheet or font (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no
 // answer); that copy when the network fails.
 async function pageStyle(request) {
 	let response;
@@ -121,10 +128,10 @@ async function pageStyle(request) {
 	return response;
 }
 
-// Pi Roam only: `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
+// Keeps `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
 const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
 
-// Pi Roam only: the stylesheets an app page links outside the bundle (the first page loads them before the worker
+// The stylesheets an app page links outside the bundle (the first page loads them before the worker
 // controls it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the
 // rest.
 async function keepStyles(response) {
@@ -143,7 +150,7 @@ self.addEventListener("install", (event) => {
 	// The first install keeps the app at once, so the very next start works without the network.
 	event.waitUntil(
 		fetch("/", { credentials: "same-origin" })
-			// Pi Roam only: the page's stylesheets too (`keepStyles`), settled apart, so a failed one never ends the wait
+			// The page's stylesheets too (`keepStyles`), settled apart, so a failed one never ends the wait
 			// for the page's own files.
 			.then((response) =>
 				isAppPage(response) ? Promise.allSettled([keepPage(response), keepStyles(response)]) : undefined,
@@ -152,7 +159,7 @@ self.addEventListener("install", (event) => {
 	);
 });
 
-// Pi Roam only: the caches of a worker from before the rename (`OLD_PREFIX`), which nothing else would ever drop.
+// The caches of a worker from before the rename (`OLD_PREFIX`), which nothing else would ever drop.
 async function dropOldCaches() {
 	const old = (await caches.keys()).filter((name) => name.startsWith(OLD_PREFIX));
 	await Promise.all(old.map((name) => caches.delete(name)));
@@ -160,8 +167,50 @@ async function dropOldCaches() {
 
 self.addEventListener("activate", (event) => event.waitUntil(Promise.all([self.clients.claim(), dropOldCaches()])));
 
+/** Whether `path` lies under the installed app's prefix. */
+const isInApp = (path) => path === APP || path.startsWith(`${APP}/`);
+
+/**
+ * Takes the top-level loads the installed app's prefix is about, answering whether `event` is one. An app page under the
+ * prefix is the page's. One outside it, and a plugin's page asked for by a page, may belong under it (`loadForApp`).
+ */
+function takenForApp(event) {
+	const { clientId, request } = event;
+	const url = new URL(request.url);
+	if (request.mode !== "navigate" || request.destination !== "document" || url.origin !== self.location.origin)
+		return false;
+	const isApp = isInApp(url.pathname);
+	const isPageLoad = request.method === "GET" && isPage(isApp ? url.pathname.slice(APP.length) || "/" : url.pathname);
+	if (isApp && isPageLoad) {
+		// Android's `start_url`.
+		if (url.pathname === `${APP}/`) event.waitUntil(caches.open(APP_STARTED));
+		event.respondWith(page(event));
+		return true;
+	}
+	if (isApp || !(isPageLoad || (clientId !== "" && url.pathname.startsWith("/x/")))) return false;
+	event.respondWith(loadForApp(event, url, isPageLoad));
+	return true;
+}
+
+// A load outside the prefix. The app's window shows a browser's bar for one outside its scope, so a load made by a page
+// under the prefix (a plugin's page following an absolute link, sending a form, setting `location`) goes on under it. An
+// app page asked for from elsewhere (a link in another app, whose tab may show another site, or the end of a sign-in,
+// whose pages have no address under the prefix) does once the app started here: Chrome opens the app for a redirect into its scope, and in a
+// tab the page takes the prefix off again. 307 keeps the method and the body.
+async function loadForApp(event, url, isPageLoad) {
+	const from = event.clientId === "" ? undefined : await self.clients.get(event.clientId);
+	const at = from && new URL(from.url).pathname;
+	const isForApp =
+		at === undefined || at.startsWith("/_")
+			? isPageLoad && (await caches.has(APP_STARTED).catch(() => false))
+			: isInApp(at);
+	if (isForApp) return Response.redirect(new URL(`${APP}${url.pathname}${url.search}`, url), 307);
+	return isPageLoad ? page(event) : fetch(event.request);
+}
+
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
+	if (hasPrefix() && takenForApp(event)) return;
 	if (request.method !== "GET") return;
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;

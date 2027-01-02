@@ -128,8 +128,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a change before the reporter's attachment answered wins over the attachment's older view",
 		file: `${S}/reporter.ts`,
-		find: "if (!advanced) this.#record(seen, watched.value);",
-		replace: "this.#record(seen, watched.value);",
+		find: "if (!advanced) this.#record(seen, watched.value, NO_OPS);",
+		replace: "this.#record(seen, watched.value, NO_OPS);",
 		tests: [`${S}/test/reporter.test.ts`],
 	},
 	{
@@ -396,11 +396,16 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/status.test.ts`],
 	},
 	{
-		rule: "target §20: unread comes before working (ERNDL-1276)",
+		rule: "target §20: working comes before unread (ERNDL-1276)",
 		file: `${S}/status.ts`,
-		find: "const read = row.marks[ReadAt.name];",
-		replace: 'if (row.attention === "working") return "working";\n\tconst read = row.marks[ReadAt.name];',
+		find: 'if (row.attention === "working") return "working";',
+		replace: `if (row.attention === "working") {
+ const read = row.marks[ReadAt.name];
+ const answered = row.summary?.answeredAt;
+ return typeof read === "number" && typeof answered === "number" && read < answered ? "unread" : "working";
+}`,
 		tests: [`${S}/test/status.test.ts`],
+		fails: "working, read at 900",
 	},
 	{
 		rule: "target §20: the sessions plugin serves its read mark (ERNDL-1276)",
@@ -453,7 +458,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: 'if (withTicks(ref, "configure") === undefined) return undefined;',
 		replace: "",
-		tests: [`${S}/test/follow-folder.test.ts`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "no folder offered without Configure",
 	},
 	{
@@ -477,7 +482,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "return [own, main?.location ?? own];",
 		replace: "return [own, own];",
-		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "the folder is offered when the main conversation works elsewhere",
 	},
 	{
@@ -485,15 +490,23 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;",
 		replace: "if (now === undefined) return undefined;",
-		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "nothing offered: the session and its main conversation work there",
 	},
 	{
 		rule: "an entry with images is sent with references, never its bytes",
 		file: `${S}/image-references.ts`,
-		find: "if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;",
+		find: "if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;",
 		replace: "return entry as unknown as JsonValue;",
 		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a system message goes out without its text",
+		file: `${S}/image-references.ts`,
+		find: 'if (!model?.some((message) => message.role === "system")) return model;',
+		replace: "return model;",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "viewer gets no prompt",
 	},
 	{
 		rule: "a queued write goes out as its id and mode",
@@ -593,8 +606,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503: Defaults are made (Override here) by agents only at Admin",
 		file: `${S}/contract.ts`,
-		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,",
-		replace: "make: { atLeast: { people: editor, agents: editor } },\n\toverride: true,",
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,",
+		replace:
+			"make: { atLeast: { people: editor, agents: editor } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,",
 		tests: SESSION,
 		fails: "own agents: no Override here of Defaults",
 	},
@@ -611,14 +625,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/first-login.tsx`,
 		find: "const reached = models !== undefined && models.providers.length > 0;",
 		replace: "const reached = models !== undefined && models.providers.length >= 0;",
-		tests: ["plugins/coding/test/coding-app.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/coding-app.component.test.tsx"],
 	},
 	{
 		rule: "a refused model rolls back during folder placement",
 		file: `${S}/defaults-form.tsx`,
 		find: "shown: error === undefined ? shown : saved",
 		replace: "shown",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "a failed model rolls back independently",
 	},
 	{
@@ -626,7 +640,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "if (previous !== undefined) await previous;",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "scratch waits for placement",
 	},
 	{
@@ -634,7 +648,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "model: model.shown,",
 		replace: "model: value.model,",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "beta high",
 	},
 	{
@@ -642,7 +656,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "if (last.current !== write) return;",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the earlier refusal stays gone",
 	},
 	{
@@ -650,7 +664,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "sharingPending={sharing.pending}",
 		replace: "sharingPending={sharing.pending || model.shown !== value.model}",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "only a sharing save blocks sharing",
 	},
 	{
@@ -658,7 +672,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "...prefill?.defaults,",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the sharing suggestion is visible",
 	},
 	{
@@ -671,9 +685,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
-		find: "if (start !== undefined) return <MakeForm {...props} value={start} />;",
+		find: "if (start !== undefined) return <MakeForm {...props} off={ON} value={start} />;",
 		replace:
-			'if (nearest.kind === "ready") return <MakeForm {...props} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
+			'if (nearest.kind === "ready") return <MakeForm {...props} off={ON} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
 		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
@@ -687,23 +701,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
 		file: "plugins/sessions/tools.ts",
-		find: "input: { defaults: { ...from, ...placed } }",
-		replace: "input: { defaults: from }",
+		find: "input: { defaults: { ...from, ...placed }, disabled",
+		replace: "input: { defaults: from, disabled",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: a Defaults make keeps each value inherited where it is made that is left out",
 		file: "plugins/sessions/tools.ts",
-		find: 'const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;',
+		find: "const from = read?.defaults.value ?? FIRST_DEFAULTS;",
 		replace: "const from = FIRST_DEFAULTS;",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: a Defaults edit changes only the fields given, in the store's commit",
 		file: "plugins/sessions/tools.ts",
-		find: 'async (ctx) => (await getThingWith(SessionDefaultsKind, defaults, "edit", ctx)).setFields(given, ctx),',
-		replace:
-			'async (ctx) => { const edit = await getThingWith(SessionDefaultsKind, defaults, "edit", ctx); const values = { ...edit.defaults.value, ...given }; return edit.setFields(values, ctx); },',
+		find: "const written = await edit.setFields(given, ctx);",
+		replace: "const written = await edit.setFields({ ...edit.defaults.value, ...given }, ctx);",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
@@ -1056,7 +1069,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "const write = action.overlap(async (ctx) => {",
 		replace: "const write = action.run(async (ctx) => {",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the second pick went with the first still out",
 	},
 	{
@@ -1098,8 +1111,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const make = (path: string) => placeThen((calls, ctx) => calls.makeFolder({ path }, ctx));",
 		replace: "const make = use;",
 		tests: [`${S}/test/change-location.test.tsx`],
-		// The stand-in machine refuses to place a folder not there: the pick hands nothing over.
-		fails: 'folderOn(device, "/home/this/co")',
+		fails: "made by the machine",
 	},
 	{
 		rule: "a typed path gets Create only where its machine says it isn't there",
@@ -1107,7 +1119,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "({ missing }) => missing.length,",
 		replace: "() => 1,",
 		tests: [`${S}/test/change-location.test.tsx`],
-		fails: '["Use ~/code", "~/code"]',
+		fails: "Use for the typed path there",
 	},
 	{
 		rule: "the location page shows the machine's refusal, never an empty list",
@@ -1115,8 +1127,8 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (refused !== undefined)",
 		replace: "if (false)",
 		// The case ends in its timeout, naming the wait for the refusal.
-		tests: [`${S}/test/session-location.stand-ins.test.tsx`],
-		fails: "[data-command-menu] [data-error-line]",
+		tests: [`${S}/test/session-location.component.test.tsx`],
+		fails: "the page shows the refusal",
 	},
 	{
 		rule: "Global's defaults thing is held by Pi's id, never by \"\"",

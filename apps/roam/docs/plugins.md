@@ -6,7 +6,8 @@ Copy Markdown documents (`plugins/markdown-documents/`), which took over notes a
 
 ```text
 plugins/<plugin>/     a folder of a repository (the built-ins: apps/roam/plugins/, one repository)
-  plugin.json         the manifest: its name (the plugin's identity), title, description, icon, version, requires
+  plugin.json         the manifest: its name (the plugin's identity), title, description, icon, version, requires,
+                      requiresFrom
   plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares, the same name
   contract.ts         the plugin's API for every host: kinds, interfaces, tokens, shared schemas; data only
                       (a built-in's is `@earendil-works/pi-roam/v1/<plugin>`)
@@ -16,8 +17,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/roam/plugins
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
   server.ts           server facet: thingServer, the store, routes
-  worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md);
-                      tools of your own the agents get come through an agent tools kind (harness.md "Agent tools")
+  worker.ts           worker facet: switchedTools (the agents' tools, from a set each place switches: harness.md
+                      "The rule") or thingHarness (a shaping part)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
   README.md           what it does, for people choosing plugins: a `# Title` line and a paragraph (required)
@@ -32,10 +33,11 @@ run without, and a third party's only when the device policy requires it or a re
 
 Any plugin that isn't required can be turned off (the Plugins page, `pi-roam plugin off`, the agents' switch tool, the
 Pi's `pi.json` `plugins.off`) and on again, without a restart: off, it is never built or loaded on any host, and its
-things answer as an uninstalled kind's (target §21, "On and off"). Another plugin being off is no error of yours: what
-you hold of it waits `not_served`, and what you contribute to its registries waits unread (no host reports it). So
-`requires` is for what your plugin can't work without at all: it shapes the switch's prompts (turning yours on offers
-its requirements; turning one of them off offers yours too) and never keeps anything from loading.
+things answer as an uninstalled kind's (target §21, "On and off"). Another plugin being off, or not installed, is no
+error of yours: what you contribute to its registries waits unread, what you ask of it waits, and a place on the page
+that holds it with `required: true` says what is missing ([page.md](page.md), "Another plugin that doesn't answer"):
+that is for what your `requires` names. `requires` never keeps anything from loading: it shapes what an install brings
+and what a switch asks (turning yours on offers what it requires, turning one of those off offers yours too).
 
 Where plugins come from: Pi Roam's shipped plugins, the device policy's sources (each of their plugins required), the
 owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
@@ -44,7 +46,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
-  helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`thingTools`,
+  helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`switchedTools`,
   `thingHarness` from `/v1/worker/harness`).
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s
   `markdownDocumentsPlugin = plugin("pi.markdown-documents")` makes every name the plugin declares:
@@ -68,7 +70,8 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 	"title": "Polls",
 	"description": "Polls and votes in a workspace.",
 	"icon": "how_to_vote",
-	"requires": ["pi.markdown-documents"],
+	"requires": ["pi.markdown-documents", "acme.votes"],
+	"requiresFrom": { "acme.votes": { "source": "npm:@acme/votes", "atLeast": "1.2.0" } },
 	"default": "on"
 }
 ```
@@ -80,14 +83,67 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 | `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
 | `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
 | `icon` | optional, a Material name of Pi Roam's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
-| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice. A plugin it can't work without is one whose running code it uses: a component it draws its own parts inside, a registry it waits on. A type import, a schema from a contract or a contribution to another plugin's registry is no requirement |
+| `requires` | optional, the names of the plugins whose running code it can't work without (an object it calls, a component it draws inside, a registry it waits on; not one whose contract it only imports); none twice. More, and how to do without one: the recipe "I want my plugin to bring the plugins it needs" ([recipes.md](recipes.md)) |
+| `requiresFrom` | optional, where plugins of `requires` come from, so an install of yours brings them along: by plugin name, `source` (an npm package, `npm:@acme/hands`, or a git repository, `git:github.com/acme/hands`, not npm's `github:…`, with `@<branch>` if it isn't the default one; no version, range, tag or commit, and never a folder) and, if needed, `atLeast` (the lowest version of its manifest that will do, in full: `1.4.0`; `1.4` or a range is refused). A name that isn't in `requires`, a source or a version that can't be read refuses the manifest. Pi Roam's own plugins need no entry, and a plugin without the field works as before |
 | `default` | optional, `"on"` (the default) or `"off"` |
 
-The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
+**What an install brings along.** Looking your plugin up also looks up each plugin of `requiresFrom` that isn't in the
+Pi, then what those require in turn. On the Plugins page ("Add plugin") and with `pi-roam plugin install` the person
+sees the whole list, each with its source and version, before anything is installed, and one yes installs all of it, or
+nothing. `pi-roam plugin install --yes` and the agents' tool look up and install in one call: their answer says what
+came along, and which plugins an update removed, stay off or came on. (One exception to all or nothing: when the disk
+refuses both a link and the way back, the install stands with that source pending, and says what to do.)
+
+| The required plugin is | The install |
+| --- | --- |
+| not here | installs the newest from `source`, and turns it on, whatever its manifest's `default` or an earlier switch (it says so) |
+| here, new enough | keeps it, whatever source it came from (your `source` is only for a Pi without it) |
+| here, older than `atLeast` | updates it as part of the same install, on or off as it is, from the source it came from; where that can't give the version (pinned, a folder, Pi Roam's own, the device policy's), the install is refused, saying where it is |
+| here and off | says so, as for any name in `requires`: the page offers to turn it on, the agents' tool does with `turnOn`, the command leaves it off |
+| not here, and named without a source | says "not installed" and installs yours alone; one in your own repository comes with it, on or off as its manifest's `default` or an earlier switch says |
+
+**The newest version wins, `atLeast` is the only bound.** One version of a plugin runs in a Pi, for every plugin that
+uses it. So `source` names no version: two plugins that need different ones get the newest, and the highest `atLeast` of
+the two decides whether it is new enough, whichever is met first. That works because a plugin's newer version keeps
+serving those built against an older one: §6, "Your contracts have users".
+
+An install is refused as a whole, with why, when a source can't be fetched, holds no plugin of the name asked for, has
+no version new enough, or isn't allowed by the device policy; when a plugin named in `requiresFrom` is denied, or off in
+`pi.json`; when npm can't install the dependencies of one of them (npm's reason is said, with whose they are); and when
+two plugins name different sources for a plugin that isn't here, or one repository in two ways (a branch, and none): the
+person installs the one they want first, and it is kept. It brings at most 32 other sources along. A plugin
+that is here and needs a newer version of one than is installed doesn't refuse it: the list says so, and so does that
+plugin's own row.
+
+**What a person sees later.**
+
+| When | What they see |
+| --- | --- |
+| your plugin has an update | Update, one press, as for any plugin. Where the new version newly requires a plugin or raises an `atLeast`, or no longer holds one of its plugins, the page and `pi-roam plugin update <source>` show the same list as an install and ask once; `--yes` and the agents' tool do it and say what came. Refused like an install, with your earlier version still running |
+| Update all, or `pi-roam plugin update` | updates, one after another, everything that needs no such question and says which it left, and why |
+| you moved a plugin from one repository of yours to another | your old repository's update moves it, asking, where one of its plugins names the new one in `requiresFrom`. Else it asks to remove the plugin, and the new repository's update then brings it. The new one's update alone is refused, saying to update the old one first |
+| yours is updated or added by a file (`pi.json`, the device policy) or its folder is applied | nothing comes along: nobody is there to ask. The row says "Needs 1 plugin" |
+| a plugin yours requires is missing, off or older than `atLeast` | "Needs 1 plugin" on yours. Its page says which, and for a missing one where it comes from, with Install; `pi-roam plugin list` and the agents' list say the same (`lacking`) |
+| a place on the page holds a plugin with `required: true`, and it is missing, off or at a version that doesn't serve it | the place says so ([page.md](page.md), "Another plugin that doesn't answer") |
+| they turn off or remove a plugin yours requires | the page and the command ask, naming yours; an agent is told and has to ask them. Yours keeps running and lacks it |
+| they remove yours | those it brought stay. The data of a removed plugin stays too |
+
+**What the computer needs.** npm comes with the Node that runs Pi: a Pi Roam from the installer or the Mac app brings its
+own, one installed from npm uses its Node's, whatever `npm` is on `PATH`. Only where that Node has no npm of its own are
+npm sources refused ("npm isn't available to this Pi") and git sources' dependencies left to the `npm` on `PATH`; the
+installer's and the Mac app's builds up to 202612251826 are such (`pi-roam status` says the build), until upgraded. A git
+source, or a dependency from a git repository, needs git on the computer, which Pi Roam doesn't bring: without it the
+install of a git source is refused and says how to get it.
+
+Pi Roam 1.12.0 and older don't know `requiresFrom`: they warn and install your plugin alone, so it needs no higher peer
+range of `@earendil-works/pi-roam`.
+
+The manifest is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
 bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for
 Pi Roam's reader and the scaffold's check. Its `$schema`, `pi-roam-plugin.schema.json` (generated with Pi Roam's other
 schemas, `npm run generate:schemas`), lets an editor flag what the reader refuses or warns on, but for what depends on
-where the file sits (a missing `version`, a name under `pi` or `earendil`) and its size. The manifest sits at the
+where the file sits (a missing `version`, a name under `pi` or `earendil`), its size, and in `requiresFrom` a name that
+isn't in `requires` or a source only its start looks right. The manifest sits at the
 plugin's folder (beside `package.json` in layouts A and B below, in each plugin's folder in C to E), with `README.md`,
 `CHANGELOG.md` and `docs/`; the maker `plugin.ts` sits beside the facet files (`src/` in layout B). A built-in's is
 `pi.<folder>`, with no version. Pi Roam's shipped plugins are the only ones that may take a name under `pi` or
@@ -149,34 +205,26 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   say what follows help agents read only what they need.
 - **Dependencies** are those of the nearest `package.json` at or above the plugin's facet files inside its repository:
   the repository's in A to D (one install for all its plugins), a workspace's own in E (`lint` its own, `format` the
-  top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
-  "needs install" for every plugin using a `package.json` that changed; one install of it serves them all. Pi Roam
-  never runs npm in your folder: run `npm install` there, then Apply, which takes that install as done once npm's
-  `package-lock.json` lists the same dependencies (none there: at once) and rebuilds them (a restart only for a
-  `chord.external` package installed at another version than the Pi loaded: Node keeps the one it loaded).
-- **A plugin repository's `package.json`** lists `@earendil-works/pi-roam` as a peer and a dev dependency (types and tests;
-  the running Pi's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
-  the other host packages (target §2, "Host packages"). Its `name` plays no role in Pi Roam. Its `tsconfig.json` extends
-  `@earendil-works/pi-roam/tsconfig.plugin.json` and its `biome.json` (`"root": true`) `@earendil-works/pi-roam/biome.plugin.json`:
-  Pi Roam's own compiler options and Biome rules, shipped with Pi Roam (`config/`; `test/plugin-kit.test.ts` keeps them
-  Pi Roam's). TypeScript checks another plugin's contract (a `.ts` under `node_modules`) with the importer's options, so
-  every plugin shares these. Its tests run with `--import @earendil-works/pi-roam/v1/testing/register`
-  ([testing.md](testing.md) "Commands"), which strips the types of another plugin's contract installed from npm.
-  `pi-roam plugin new <folder> --name <name> --description <text>` (or the agents' `pi__control__plugins__new`) writes
-  such a repository with its scripts, run in this order: `npm install --ignore-scripts`, `npm run format`, `npm run
-  check` (TypeScript, Biome and `pi-roam plugin check`, which holds the repository to these rules), `npm test`, `npm run
-  test:page` ([writing-plugins.md](writing-plugins.md)).
+  top's; installed once at the workspace top). A plugin with no `package.json` above it has none. One install serves
+  every plugin using that `package.json`; it is yours to run ([writing-plugins.md](writing-plugins.md) §3).
+- **A repository of its own** is what `pi-roam plugin new` writes: its `package.json` (Pi Roam a peer, the host packages
+  nowhere), its scripts, its `tsconfig.json` and `biome.json` with Pi Roam's own options, which every plugin shares, as
+  TypeScript checks another plugin's contract with the importer's: [writing-plugins.md](writing-plugins.md) §1, §2 and §8.
 - **Everything a plugin imports is its own copy, but the host packages.** A built-in plugin's contract, a file
   imported by relative path (a repository's `shared/`) or a package bundled from the dependencies is a second module
   instance in each importer, frozen at its build; an edit rebuilds every importer. So plugins share identity only
   through what the base serves: component tokens (`useComponent`), registries, named React contexts (a contract
   declares its context with `namedContext(name, fallback)`, `/v1/web`: one per name on the page, whichever copy asks;
   a plain `createContext` would be one per copy, its provider and readers never meeting), and contracts Chord binds by
-  name and version, never by object.
+  name and version, never by object. Of a built-in's contract a plugin gets what the Pi Roam it was developed with had
+  (its exact dev dependency), everything else as the running Pi has it ([writing-plugins.md](writing-plugins.md), "When
+  Pi Roam is updated under your plugin").
 - **Imports:** the base's entry points: `@earendil-works/pi-roam/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
   holds what only the base's component implementations and the page host use (the things and chrome plugins, a
-  replacement of a base token); a plugin drawing its own pages never needs it. A token's props are its own:
+  replacement of a base token); a plugin drawing its own pages never needs it. Page code asks `/v1/web` where the page
+  is (`useRoute()`, `currentAddress()`), never `location` ([page.md](page.md) "The address and links"). A token's props
+  are its own:
   `ComponentProps<typeof SheetFrame>` (React's), never a props type of the index. A built-in plugin's contract files:
   `@earendil-works/pi-roam/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
   `.web.ts`: only that facet's part):
@@ -196,8 +244,10 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   `import { PollsKind } from "@acme/polls/contract"`): the contract is copied into your plugin, and the polls plugin
   must be installed in the Pi too for anything to serve it. Never a path into another plugin's folder or the base's
   `src/`: `test/api-surface.test.ts` refuses it for the built-ins.
-- **Tests** import `/v1*`, `/v1/testing` and their own plugin's files; built-in plugins' tests also the shared helpers
-  under `apps/roam/test/`: [testing.md](testing.md), "What runs where".
+- **Tests** are in `test/`: `<name>.test.ts` for server code, workers and pure functions, `<name>.test.tsx` for a component,
+  which runs in a real Chromium on a real server. Which one a rule needs, and what makes it good and fast:
+  [testing.md](testing.md), "Which test". They import `/v1*`, `/v1/testing`, `/v1/testing/component` and their own plugin's
+  files; built-in plugins' tests also the shared helpers under `apps/roam/test/` ("What runs where: the tiers").
 - **Built-in or under test:** a folder in `apps/roam/plugins/` is built-in, loaded by every Pi and test server; a plugin
   elsewhere is loaded with `testServer({ plugins: [dir] })` (`dir` a repository: its plugins load from a root of their
   own). A built-in folder passed there is refused as a duplicate.
@@ -273,7 +323,7 @@ const DocumentKind = markdownDocumentsPlugin.thing("document", {
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `here` (per tick) | `true`: the tick's rung is read by the role at the place the thing is opened through, uncapped, where a thing from above otherwise gives at most Participant (target §11); a here tick names rungs only, no plugin role, and no tick naming a plugin role gives it, directly or through others (the role at a place below is read by its rung), and gives no member, only other ticks (nor a member through them): a flag other code reads from the caller's answer at its place (a machine's Use: Editor at the place, hands-on; `machineAccess`). Left out: `false` |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
-| `placeAtLeast` | the rung (one, or `{ people, agents }`) a caller needs at a place, beyond its Hide and Move, to Disable here or Enable here one of these things there, move one in or out, or remove one living there; refused naming the rung. A quiet place hides none of them, only their own switch does. For a thing that sets what others may do at its place (the agent to agent kind: `admin`). Left out: the place's ticks alone |
+| `placeAtLeast` | the rung (one, or `{ people, agents }`) a caller needs at a place, beyond its Hide and Move, to Disable here or Enable here one of these things there, move one in or out, or remove one living there; refused naming the rung. For a thing that sets what others may do at its place: `{ people: editor, agents: admin }` where agents make one only as Admin, or never (tool sets have it from `toolSwitches`), so an agent deletes nothing it could not have made; the agent to agent kind asks `admin`. A closed place hides these from above as every other kind's, until somebody shows one there. Left out: the place's ticks alone |
 | `override` | where things of the kind are, and which apply (the default, left out, is additive). **Additive** (documents, instructions, logins): any number per place, every one from Pi down applies (a session's agents get every instructions thing on the path, each place's by name, the nearest place last); a place below hides one it doesn't want with Disable here (`hideThing`, Hide's tick: that one is gone there and below, the rest stay; a session keeps only some of its project's rules), a quiet place hides them all. **`override: true`** (coding tools, AGENTS.md files, skills, templates, session defaults: one setting a place may change): one per place (a second make or a move into a place with one is refused, "This place already has one: edit it", and "+ New" offers none there), and the nearest one shown applies; "different here" is Override here (a nearer one, its form starting from the one in effect); Disable here on one from above hides every one of the kind from above there and below (no fallback to one further up: the kind's "nothing", worded by `thingPage`'s `hiddenLine`), showing one again brings it back |
 | `appliesOnlyBelow` | `true` only when its things shape nothing but workspaces made below their place (session defaults: read when a session is made below): none lives where no workspaces are held (a leaf, a session), so `makes` offers none there (no "+ New" row, no Override here), and a make there, a workspace made with one there and a move there are refused (`appliesOnlyBelow`, "This only applies to workspaces made below it, and this place holds none."); one from above still shows there, read only, and can be disabled |
 | `input` | what a make hands over, checked on the server; never a secret |
@@ -574,7 +624,10 @@ admin".
 **Messages** (`markdown-documents/messages.ts`). `markdownDocumentsPlugin.messages(catalog)`: the namespace is the
 plugin name; keys are names (`tooLarge`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
-Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
+Contribute `messages.translations` to `Translations`, from `web.tsx` and, for texts a page you make on the server draws,
+from `server.ts` too: `self.registry(Translations)` has there what is contributed there, and `messages.in(language)` a
+text in `createLanguage(locale, translations, report)` (`plugins/sign-in/page-language.ts` picks the locale of a request).
+Prompts, tool descriptions, logs and codes stay English. Test:
 `checkCatalog(messages)`. The built-in plugins' and the base's texts in other languages are the translations
 plugin's (`plugins/translations/`, its README's "Translating"): a change that adds or changes an English text writes
 that key's text in every language there in the same change, translated from the new English with the language's
@@ -606,7 +659,10 @@ reach an error, log or state. Tests assert the code and the key.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
 handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes live under `/x/<name>/`
 (`/x/pi.markdown-documents/save`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_pi-roam/` (and
-under the old `/_p4/` too, `install.md`, "Open"). A route
+under the old `/_p4/` too, `install.md`, "Open"). A full page of a route's shows in Pi's installed app on Android
+under the prefix `/pwa` (`/pwa/x/<name>/…`), which the route never sees and its script does: take no path from
+`location.pathname`, and give a cookie `Path=/` (without one a browser takes the page's path, prefix and all;
+[page.md](page.md) "Installable and offline"). A route
 about a thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out
@@ -614,9 +670,142 @@ releases what it opened, once.
 
 ## 6. Versions and migrations
 
+**A newer Pi Roam under your plugin:** what broke, and what to change, is in Pi Roam's own changelog, `pi:changelog`
+(`CHANGELOG.md` in its package folder), under each version's "Breaking Changes", and names that moved under "Changed". How to move: [writing-plugins.md](writing-plugins.md)
+§7.
+
 Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
 column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
 nothing is edited in place. How: [data.md](data.md).
+
+**Your contracts have users.** Other plugins are built against the version of your contract they were written with, each
+with its own copy, and run beside whatever version of yours a Pi has: the newest (§1, "The newest version wins"). So each
+release keeps serving the ones before it:
+
+- **A contract changes by its next version, made with `evolve` from the one before,** the old declarations staying in the
+  file. Shipped, it is never edited in place, and version 2 is never written anew: neither serves anyone built against
+  version 1. (One only your own plugin uses has no such users: write it anew with a higher version.)
+- **Its server names every older version it serves in `accepts`,** with a mapping for what changed. Also where you only
+  added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
+- The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
+  contract other plugins use" ([recipes.md](recipes.md)).
+- What else your contract files export (registries, components, schemas, helpers) changes by other rules: "When other
+  plugins use yours", below.
+- **Data is carried forward**, by migrations, never back: once a newer version ran, an older one refuses the store. That
+  is why no install ever goes back to an older version for a plugin that asks for one.
+
+Not served, a plugin built against version 1 doesn't work: its places on the page load for good, or, where they hold
+yours with `required: true`, say that they need another version of it ([page.md](page.md), "Another plugin that doesn't
+answer"), its server calls fail after a minute (`contract_mismatch`), and the Pi's log says which versions
+("acme.voice.voice v1 does not match the served v2"). To end an old version all the same, say so in `CHANGELOG.md` under
+a new major version. A plugin that needs something new of yours says so with `atLeast`.
+
+### When other plugins use yours
+
+How each thing your contract files export may change, once released:
+
+| What | May change by | Who notices a change in place |
+| --- | --- | --- |
+| a contract or a kind | its next version (`evolve`), the older one kept in the file unedited and named in `accepts`: recipes "I want to change a contract other plugins use", "I want to change a kind after it shipped". Other params: a contract of another name beside it, both served | Chord: whoever has the older one is refused, and the Pi's log says so |
+| an interface others' kinds implement | never: what is new goes into an interface of its own | the Pi's log: readers of the newer version no longer find kinds of the older |
+| a schema on its own | never: a new shape gets a new name | Chord, in an importer's table, once they raise their pin |
+| a registry | optional fields of an entry; else its next version, mapped both ways | nobody |
+| a component token | optional props; else a new token beside it | nobody |
+| a helper function or hook | never what one does: another name | nobody |
+| behaviour, a default, a tool's name or answer | with a changelog entry, under a new major version | nobody |
+
+**A schema** others import may be in their tables. One that changed, also by an optional field, is another definition of
+their version 1: once they raise their pin, their table doesn't open until they write a migration.
+
+```ts
+// contract.ts
+export const Line = obj({ text: str(), voice: opt(str()) });                  // released: stays as it is
+export const TimedLine = obj({ text: str(), voice: opt(str()), at: int() }); // the new shape, a name of its own
+```
+
+**A Pi schema inside your own contract or table** is part of it, and raising your Pi Roam dev dependency may change which
+one its name gives you. `pi:changelog` lists those that moved under "Changed", with the name the older one has now. Then
+your version 1 takes the older one by that name, and version 2 the new one:
+
+```ts
+const RowsV1 = keptPlugin.table("rows", {
+	version: 1,
+	columns: { id: str(), manifest: json(PluginManifestV1, { version: 1 }) }, // it said PluginManifest before the raise
+	key: ["id"],
+});
+const Rows = evolveTable(RowsV1, (t) =>
+	// It only gained an optional field: every old cell fits.
+	t.json("manifest", json(PluginManifest, { version: 2, migrate: (old) => old as PluginManifest })),
+);
+```
+
+Safer: write the fields you need yourself, and take only ids (`ThingId`, `PersonId`) from Pi.
+
+**A registry** carries live values, so Chord compares its name and version only. Rename a field of an entry and older
+plugins go on adding the old one: you read `undefined`, and nothing says so. Add optional fields, and read a missing one as
+normal. For anything else declare the next version whole (a registry has no `evolve`) and map the older one both ways:
+
+```ts
+// rc-voice/contract.server.ts
+export const SoundsV1 = voicePlugin.registry<readonly SoundV1[], readonly SoundV1[]>("sounds", { version: 1 });
+export const Sounds = voicePlugin.registry<readonly Sound[], ReadonlyMap<string, Sound>>("sounds", { version: 2 });
+// rc-voice/sounds.ts, in host.serve(Sounds, { compose, … })
+accepts: {
+	1: {
+		contribution: (old: readonly SoundV1[]) => old.map((sound) => ({ ...sound, seconds: 0 })), // what they add
+		value: (sounds) => [...sounds.values()].map(({ name, url }) => ({ name, url })), // what they read
+	},
+},
+```
+
+Leave out `contribution` and what version 1 plugins add is left out, with a line in the Pi's log; leave out `value` and
+their readers wait as for a contract you don't serve. A plugin's facet contributes to a registry once, at one version, so
+an entry is best a list. Test: `rc-voice/test/sounds.test.ts`, an old and a new plugin at once.
+
+**A component token** is matched by its name alone. A new required prop is missing wherever an older plugin draws yours,
+and a prop you no longer pass is missing in an older plugin's replacement of it. So only optional props, each side taking
+it as maybe missing. Else a new token beside the old one, both filled, and the new one draws the old one, so a plugin's
+replacement of that still shows:
+
+```tsx
+// contract.web.ts (`plugin` from "@earendil-works/pi-roam/v1/web", not "/v1")
+const voiceWeb = plugin("acme.voice");
+export const VoiceBadge = voiceWeb.component<{ readonly name: string }>("badge");  // 1.0.0: stays
+export const VoiceChip = voiceWeb.component<{ readonly voice: VoiceId }>("chip"); // 1.7.0: beside it
+// web.tsx
+self.contribute(Components, [componentOf(VoiceBadge, Badge), componentOf(VoiceChip, Chip)]);
+
+function Chip({ voice }: { readonly voice: VoiceId }) {
+	return <VoiceBadge name={nameOf(voice)} />;
+}
+```
+
+**A helper** in your contract files differs from Pi Roam's own. Pi's are always the running Pi's; yours are bundled into each
+importer as they were at its pin. Best export none. One you do export may use your contracts and registries, nothing else
+of your plugin: it runs beside every later version of it. It keeps doing what it did; something else is another name:
+
+```ts
+// contract.server.ts: what a plugin that pinned 1.5.0 calls for good
+export const soundV1 = (name: string, url: string): SoundV1 => ({ name, url });                                  // stays
+export const timedSound = (name: string, url: string, seconds: number): Sound => ({ name, url, seconds }); // new
+```
+
+**Behaviour, defaults and tool names** nobody can adapt: agents' scripts and people's habits hold them. Say what changed in
+`CHANGELOG.md` under a new major version. Nothing stops a Pi from installing it: no plugin can ask for "below 2.0.0".
+
+**Before you publish:** keep each release you made under `test/releases/<version>/`, and run its contract and a plugin of
+that time against today's server: the recipe's "Test it with the releases you made". These tests can't show a Pi schema
+that changed when you raised Pi Roam: both releases are built with the one you have installed. `pi-roam plugin check`
+doesn't compare with your last published version yet; that is planned.
+
+**When you use another plugin:**
+
+- Pin the contract you know exactly: `npm install --save-exact @acme/voice@1.6.0`, a git source by a tag or commit.
+- What is installed is another question: `requires`, and `requiresFrom` with `atLeast`, at least the version you pinned
+  (the recipe "I want my plugin to bring the plugins it needs").
+- It can still be missing, off, or newer than you know. What your `requires` names, hold on the page with `required: true`;
+  leave it out for a plugin yours can do without. An optional field of a registry's entry may be missing: a plugin older
+  than the field doesn't give it.
 
 ## 7. The shared rules
 
@@ -638,6 +827,39 @@ nothing is edited in place. How: [data.md](data.md).
   documents); so does a `made` hook for any row not keyed by its thing (it is retried, also after its thing left a
   workspace that went since).
 
+**Rows of a session or a person go with it.** A thing's rows go in its kind's `deleted`, a workspace's in
+`workspaceGone` (§3). A plugin that keeps rows by a session or a person clears them itself, in a step it contributes to
+`SessionRemoved` (`/v1/server/sessions`) and `PersonsRemoved` (`/v1/server`): nothing else does, and they would stay in
+the store for good.
+
+```ts
+// notes/server.ts, beside its store: `forgetSession` and `forgetPersons` delete the rows of the one gone (`deleteWhere`)
+contribute(host, notesPlugin.id("forget"), (self) => {
+	const notes = self.get(NotesStore, {});
+	self.contribute(SessionRemoved, async (session, ctx) => void (await notes.forgetSession({ session }, ctx)));
+	self.contribute(PersonsRemoved, async (persons, ctx) => void (await notes.forgetPersons({ persons: [...persons] }, ctx)));
+});
+```
+
+- **Archiving is not removing.** No step runs for an archived session: it can come back, and its rows with it. Never
+  clear them on your own when a session is archived.
+- **Safe to repeat:** after a step that threw, the steps run again, yours too.
+- A step runs only while its plugin does: what goes while the plugin is off gets no call later.
+- A write under way as the session goes can land after the step and bring a row back: where that can happen, look after
+  the write whether the session is still there (`plugins/agent-to-agent/removed.ts`).
+- **Its test**, on a `testServer` with `thingsStore`: rows for two sessions; archive one and bring it back, all rows are
+  there; `removeWorkspace` it, wait until its rows are gone, the other's stay
+  (`plugins/vcs/test/vcs-object.test.ts`, "stay with an archived session and go with one deleted for good"). A person: the
+  same with `AllPeople`'s `removePerson`, as the owner.
+
+**What a plugin keeps outside the stores per workspace or session** (a folder, a browser profile, a process) goes in its
+handler of workspace changes (`WorkspaceChanges`, `/v1/server`): every archive, restore and removal of workspaces, a
+session's and a project's subtree included, is queued for it in its commit and told after it, each workspace with its
+kind, in commit order, again until the handler answers. A change queued waits across restarts and while its plugin is
+off; one made while the plugin is off (or before it contributed its handler) is not queued: the plugin reads what it
+keeps at its start with `Things.archivedOf`. Recipe:
+"I want to clean up when a workspace goes away" ([recipes.md](recipes.md)); target-api §8, "Telling plugins".
+
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a
   watch). A member beside it reads its own sources or is `whileFollowed(schema)`.
@@ -650,6 +872,10 @@ nothing is edited in place. How: [data.md](data.md).
 - Per-person rows (pins, marks) are filtered by the person.
 - No `self.job` in an admitted type: work for a person lives in a local store and asks again each run.
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
+- A person's name to store or show comes from the call, `ctx.principal`, never from the principal an object's factory got:
+  one object serves all of a person's devices and lives on when they rename themselves, so its factory's name may be old.
+  Their id (`principal.person`) never changes, so the factory's is fine for it. In a person's object's routine, and in a
+  call that comes through another object's `self.get`, `ctx.principal` is that object's, so its name may be old too.
 
 **Store only placed paths.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`, an NFC name the disk
 keeps as NFD, a link) is not the machine's spelling, and two spellings of one folder compare as two. Place it on its
@@ -668,8 +894,8 @@ shared code, is read too). What else protects you: the brand (only `placedFolder
 pattern of every answer and stored location, and the rule above (no `FolderPath` in a request's schema), which no guard
 sees.
 
-**Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
-use (a list open, a worker running), in a test.
+**Reload** (what an apply does to a running facet; nobody reloads the page): what survives is in tables and documents;
+writables start over. In a test, reload every facet you touch while in use (a list open, a worker running).
 
 **An apply leaves nothing of the old code.** An apply replaces a plugin's facets while the page, the server and the
 workers run on; the old generation is collected once nothing reaches any of it, and one closure of it kept anywhere
@@ -901,6 +1127,7 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
 
 ## 13. Read next
 
+- Moving a plugin to a newer Pi Roam: `pi:changelog` (§6).
 - Design: [target-api.md](target-api.md) §2-4, §7, §8, §11, §23.
 - Chord's `docs/plugin-authoring.md`: "Values you hand to Chord", "Tables shown live", "Queries other objects read",
   "Contracts and versions"; `design.md` §10 (store), §21 (reload); `src/documents/README.md` (migrations).

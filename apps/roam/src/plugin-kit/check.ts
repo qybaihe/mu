@@ -8,14 +8,15 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
-import { changelogSince, dashedNameWarning } from "@earendil-works/pi-roam/v1";
+import { changelogSince, dashedNameWarning, type PluginName } from "@earendil-works/pi-roam/v1";
 import { KINDS } from "../app.ts";
 import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
-import { PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "../plugin-sources/versions.ts";
+import { exactVersion, PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles, type PackageFiles } from "./exports.ts";
+import { addressReads } from "./page-address.ts";
 import { PI_ROAM_KEYWORD } from "./templates.ts";
 
 /** One finding: how bad, where (relative to the repository, `/`-separated), what and the fix. */
@@ -38,7 +39,7 @@ export async function checkPluginRepository(
 		);
 	const names = new Map<string, string[]>();
 	const packages = new Map<string, Plugin[]>();
-	const manifests = new Map<Plugin, PackagedManifest>();
+	const manifests = new Map<Plugin, CheckedManifest>();
 	const locations = new Map<Plugin, PluginLocation>();
 	for (const plugin of discovery.plugins) {
 		// Read as a folder's whatever its layout: its folder's top, or `src/` for the maker.
@@ -60,6 +61,14 @@ export async function checkPluginRepository(
 		if (dirs.length > 1)
 			for (const dir of dirs)
 				findings.error(join(dir, "plugin.json"), `${name} is named by ${dirs.length} plugins: one each`);
+	for (const [plugin, { requires, sourced }] of manifests)
+		for (const name of requires)
+			if (!reservedName(name) && !names.has(name) && !sourced.has(name))
+				findings.warning(
+					join(plugin.dir, "plugin.json"),
+					`requires ${name} without saying where it comes from: an install of yours leaves it to the person; add ` +
+						`"requiresFrom": { "${name}": { "source": "npm:<package>" } } (or "git:<host>/<path>")`,
+				);
 	for (const [dir, plugins] of packages) {
 		const only = plugins.length === 1 ? manifests.get(plugins[0]!) : undefined;
 		await checkPackage(dir, plugins, locations, only, version, findings, context);
@@ -69,6 +78,13 @@ export async function checkPluginRepository(
 
 /** What a package's `package.json` repeats of its one plugin's manifest: the version and the description. */
 type PackagedManifest = { readonly version: string; readonly description: string };
+
+/** A plugin's manifest as the repository is judged by it: what its package repeats, what it requires and has a source for. */
+type CheckedManifest = PackagedManifest & {
+	readonly name: string;
+	readonly requires: readonly PluginName[];
+	readonly sourced: ReadonlySet<string>;
+};
 
 /** The findings so far, their paths relative to the repository. */
 class Findings {
@@ -103,8 +119,8 @@ class Findings {
 }
 
 /**
- * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its README and
- * CHANGELOG. Answers the manifest's name, version and description when it reads.
+ * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its
+ * README and CHANGELOG, its page code's reads of the address. Answers what the repository is judged by of the manifest when it reads.
  */
 async function checkPlugin(
 	plugin: Plugin,
@@ -112,7 +128,7 @@ async function checkPlugin(
 	version: string,
 	findings: Findings,
 	context: Context,
-): Promise<({ readonly name: string } & PackagedManifest) | undefined> {
+): Promise<CheckedManifest | undefined> {
 	const manifestPath = join(plugin.dir, "plugin.json");
 	const text = await readPluginFile(location, { kind: "manifest" }, context);
 	if (text.kind !== "text") {
@@ -135,13 +151,16 @@ async function checkPlugin(
 	const dashed = dashedNameWarning(name);
 	if (dashed !== undefined) findings.warning(manifestPath, `${dashed}; one-word parts read alike everywhere`);
 	await checkReadme(location, title, findings, context);
+	await checkPageAddress(plugin, findings, context);
 	const changelog = await readPluginFile(location, { kind: "changelog" }, context);
 	if (changelog.kind === "text" && changelogSince(changelog.text, read.manifest.version) === null)
 		findings.warning(
 			join(plugin.dir, "CHANGELOG.md"),
 			`no "## [${read.manifest.version}]" heading for plugin.json's version: add the release's entry`,
 		);
-	return { name, version: read.manifest.version, description: read.manifest.description };
+	const { description, requires, requiresFrom = [] } = read.manifest;
+	const sourced = new Set<string>(requiresFrom.map(({ plugin: each }) => each));
+	return { name, version: read.manifest.version, description, requires, sourced };
 }
 
 /** `plugin.ts` beside the facets declares the manifest's name, by A's one reader. */
@@ -162,6 +181,18 @@ async function checkMaker(location: PluginLocation, name: string, findings: Find
 		findings.error(
 			path,
 			`plugin(${quoted(declared.name)}) names another plugin than plugin.json's ${name}: make them one`,
+		);
+}
+
+/** The page code asks Pi's page for its address, never the browser: a warning per file that does. */
+async function checkPageAddress(plugin: Plugin, findings: Findings, context: Context): Promise<void> {
+	const facet = plugin.facets.web;
+	if (facet === undefined) return;
+	for (const { path, reads } of await addressReads(facet, context))
+		findings.warning(
+			path,
+			`reads ${reads.join(" and ")}: ask Pi's page where it is, useRoute() in a component, currentAddress() ` +
+				"elsewhere (both /v1/web); the browser's address can be spelled differently",
 		);
 }
 
@@ -202,7 +233,7 @@ function unread(
 
 /**
  * One effective package (`dir`, holding `plugins`): `package.json` (a trust boundary) parses and is `type: module`;
- * `@earendil-works/pi-roam` a fitting peer and a dev dependency, no host package installed (there and at a workspace's
+ * `@earendil-works/pi-roam` a fitting peer and a dev dependency at one exact version, no host package installed (there and at a workspace's
  * install top); its `exports` name files, expose no `own*.ts` and each plugin's contracts; a one-plugin package's
  * version is its manifest's (`only`); the metadata npm finds it by (`checkMetadata`); its tsconfig extends Pi Roam's
  * tsconfig base.
@@ -231,12 +262,9 @@ async function checkPackage(
 	hostDependencies(path, pkg, findings);
 	// A workspace's install top installs its own dependencies too: no host package there either.
 	const top = plugins[0]!.package!.top;
-	if (top !== dir) {
-		const topPkg = await packageJson(join(top, "package.json"), findings);
-		if (topPkg !== undefined) hostDependencies(join(top, "package.json"), topPkg, findings);
-	}
-	if (!(PI_ROAM_PACKAGE in record(pkg.devDependencies)))
-		findings.warning(path, `devDependencies has no ${PI_ROAM_PACKAGE}: its types and tests come from it`);
+	const topPkg = top === dir ? undefined : await packageJson(join(top, "package.json"), findings);
+	if (topPkg !== undefined) hostDependencies(join(top, "package.json"), topPkg, findings);
+	checkWrittenFor(path, pkg, topPkg, version, findings);
 	if (only !== undefined && pkg.version !== only.version)
 		findings.error(
 			path,
@@ -245,6 +273,28 @@ async function checkPackage(
 	checkMetadata(path, pkg, only, findings);
 	await checkExports(dir, pkg.exports, plugins, locations, findings, context);
 	await checkTsconfig(dir, findings);
+}
+
+/**
+ * A warning unless `pkg`, or the workspace's `topPkg`, develops with one exact version of Pi Roam: a Pi gives the plugin
+ * its contracts as that version had them (`release-contracts.ts`), and a range says only the lowest. Files (`file:`)
+ * stay for a plugin under development against a checkout.
+ */
+function checkWrittenFor(
+	path: string,
+	pkg: Record<string, unknown>,
+	topPkg: Record<string, unknown> | undefined,
+	version: string,
+	findings: Findings,
+): void {
+	const dev = [pkg, topPkg]
+		.map((each) => record(each?.devDependencies)[PI_ROAM_PACKAGE])
+		.find((each) => each !== undefined);
+	if (typeof dev === "string" && (exactVersion(dev) || /^(?:file|link|portal|workspace):/.test(dev))) return;
+	findings.warning(
+		path,
+		`devDependencies ${dev === undefined ? "has no" : `has ${JSON.stringify(dev)} for`} ${PI_ROAM_PACKAGE}: write the exact version you develop and test with ("${version}"). A newer Pi Roam gives the plugin that version's contracts; without it, those of the lowest version the plugin's range admits`,
+	);
 }
 
 /**

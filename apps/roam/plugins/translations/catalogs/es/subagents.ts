@@ -9,7 +9,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "es",
 	messages: {
-		kindTitle: "Subagentes",
+		kindTitle: "Herramientas de subagentes",
 		hiddenLine:
 			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no inician subagentes (los mensajes ya enviados siguen llegando).",
 		tickRead: "Ver qué interruptores están activados",
@@ -24,6 +24,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${COUNTS.format(counts)}`,
 		filter: "Filtrar por nombre",
 		groupFailed: "Fallidos",
+		failedOther: "Terminó sin respuesta",
 		groupRunning: "En ejecución",
 		groupDone: "Terminados",
 		archiveDone: "Archivar todos",

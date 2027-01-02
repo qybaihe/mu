@@ -111,7 +111,7 @@ export type RailRow =
 export type CodingRailSection = {
 	/** Its name: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly part: string;
-	/** Within its slot: Search 2 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
+	/** Within its slot: Search 2 in the header, Pinned 10, Places 50, Archive 90 in the body. Ties in plugin order. */
 	readonly order: number;
 	/** Draws the part; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly component: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
@@ -128,9 +128,9 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 
 /**
  * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Pin or
- * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Share 60, Disable here 65, Settings 90; a tie after
- * the base's), 70-89 its usual place, between Share and Settings. Archive and Delete… always end the menu, apart:
- * they have no undo.
+ * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Disable here 45, Share 60, Settings 65; a tie after
+ * the base's), 70-89 its usual place, after Share and Settings. Archive and Delete… always end the menu, apart:
+ * they have no undo. A thing's row on a place's Settings face has the items too, after its Share… and Settings.
  */
 export type RailAction = {
 	readonly id: string;

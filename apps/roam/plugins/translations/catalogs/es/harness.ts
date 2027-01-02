@@ -13,10 +13,10 @@ export const catalog = {
 		tickSwitchesUse: "Usar las herramientas activadas",
 		tickSwitchesEdit: "Activar y desactivar herramientas",
 		switchesSelection: "Selección de herramientas",
-		switchesManage: "Los agentes eligen sus propias herramientas",
+		switchesManage: "Los agentes de aquí pueden cambiar esto",
 		switchesManageLine:
-			"Donde una persona les dio permisos de administrador, los agentes pueden activar o desactivar estas herramientas, incluidas las desactivadas aquí.",
-		placesTitle: "Lugares y elementos",
+			"Da a los agentes de aquí las herramientas para hacerlo. Aun así, deben ser administradores aquí.",
+		placesTitle: "Herramientas de lugares y elementos",
 		placesNote:
 			"Los agentes pueden buscar, renombrar, mover, archivar o eliminar lugares y elementos. Pueden mostrar elementos a las personas de la sesión, hacer preguntas o solicitar un rol. Donde son administradores, pueden desactivar elementos heredados, dar roles y crear enlaces de invitación y grupos.",
 		placesAccess: "Roles y privacidad",
@@ -32,7 +32,8 @@ export const catalog = {
 		placesOpen: "Mostrar elementos a las personas",
 		placesOpenLine: "Se abren junto a la conversación.",
 		placesRename: "Renombrar",
-		placesRenameLine: "La sesión, un lugar o un elemento.",
+		placesRenameLine:
+			"La sesión, un lugar o un elemento. Las herramientas de sesiones también pueden renombrar una sesión.",
 		placesRemove: "Eliminar lugares y elementos",
 		placesRemoveLine: "Los lugares y elementos eliminados no se pueden restaurar.",
 		placesArchive: "Archivar lugares",
@@ -53,6 +54,7 @@ export const catalog = {
 		placesSetRoleExtra: "Dar roles de complemento",
 		placesUnsetRole: "Volver a los roles heredados",
 		placesSetPrivate: "Marcar lugares como Privados",
+		placesSetPrivateLine: "Con una sesión, también pueden hacerlo las herramientas de sesiones.",
 		placesPreviewPrivate: "Previsualizar Privado",
 		placesPreviewPrivateLine: "No cambia nada.",
 		placesInvite: "Crear enlaces de invitación",

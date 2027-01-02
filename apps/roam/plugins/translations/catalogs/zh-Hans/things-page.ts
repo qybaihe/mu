@@ -12,11 +12,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "zh-Hans",
 	messages: {
-		requestReviewRole: "授予角色…",
 		requestRoleTitle: (role: string) => `Agent 申请${role}角色`,
 		requestRoleBeneficiary: (asker: string) => `角色接收者：${asker}`,
 		requestRoleBeneficiaryHidden: "角色接收者：Agent（会话名称不可用）",
-		requestGiveRole: "授予角色",
 		requestRoleElectorate: "可答复者：所申请工作区的管理员（若没有管理员，则为所有者）。",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `“${place}”的${role}角色` : `${role}角色`;
@@ -277,6 +275,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${beforeHan(LIST.format(names))}仅通过此链接加入，将从此 Pi 中移除，其登录也将结束。`,
 		open: "打开",
+		settings: "设置",
 		hideHere: "在此停用",
 		kindLivesIn: (kind: string, place: string) => `${kind} · 位于${afterHan(place)}`,
 		livesIn: (place: string) => `位于${afterHan(place)}`,
@@ -402,6 +401,9 @@ export const catalog = {
 		account: "账号",
 		profile: "个人资料",
 		preferences: "偏好设置",
+		toHomeScreen: "添加到主屏幕",
+		asApp: "将 Pi 作为应用打开",
+		anotherDevice: "登录另一台设备",
 		yourAccount: "你的账号",
 		managedByNamed: (name: string) => `由${spaced(name)}管理`,
 		managedElsewhere: "由其他工作区管理",

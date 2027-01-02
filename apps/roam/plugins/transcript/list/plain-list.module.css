@@ -43,7 +43,7 @@
 }
 
 /*
- * Where the browser has no scroll anchoring (Safari before 27), the scroller stands on its end: its scroll position
+ * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
  * (`edges.ts`).
  */
@@ -69,10 +69,15 @@
 	padding-inline: var(--transcript-column-padding, 0px);
 }
 
+/* A plugin that draws nothing above a run (`RunHead` answering null) leaves no gap there. */
+.row[data-row-key^="head:"]:empty {
+	padding-block: 0;
+}
+
 /*
  * Skipped only where the browser keeps the reader's row by itself and can widen a row's clip: skipping contains a row's
  * paint, which clips a button's finger target hanging past the row (an answer's Copy and Quote on a touch screen) unless
- * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari before 27 has no anchoring, and
+ * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari has no anchoring before 27, and
  * may leave a row skipped once blank as it comes into view again (WebKit bug 321501): there no row is skipped.
  */
 @supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {
@@ -159,11 +164,26 @@
 	transform: none;
 }
 
-/* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
-.row[data-reveal-entry]:not(:has([data-reveal-border])) > * {
-	border-radius: var(--semantic-dimension-radius-small);
-	outline: 1px solid var(--semantic-color-focus-halo);
-	outline-offset: 3px;
+/*
+ * A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. The row passes whether it
+ * has one down as a value: a rule that went on past the `:has()` to the row's children would have the browser style the
+ * whole page anew for each element added anywhere, such as each word of a streaming answer. (`.row` twice: as specific as
+ * the rule was with the `:has()`.)
+ */
+.row[data-reveal-entry] {
+	--reveal-edge: 0;
+}
+
+.row[data-reveal-entry]:not(:has([data-reveal-border])) {
+	--reveal-edge: 1;
+}
+
+@container style(--reveal-edge: 1) {
+	.row.row[data-reveal-entry] > * {
+		border-radius: var(--semantic-dimension-radius-small);
+		outline: 1px solid var(--semantic-color-focus-halo);
+		outline-offset: 3px;
+	}
 }
 
 .row[data-reveal-entry] [data-reveal-border] {

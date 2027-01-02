@@ -1,7 +1,7 @@
 // The real theme control (the person's own modal route's Preferences section, over home: a kit's `PickRow`, its values
 // in a small sheet on a phone): device appearance, saved overrides and updates across a person's sign-ins; the control's run at a
-// phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
-// `theme.stand-ins.test.tsx`).
+// phone's width with the computed colour scheme and a real reload (the desktop's, in component tests:
+// `theme.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -21,8 +21,15 @@ const html = "document.documentElement";
 /** The value the theme's row shows (its end's first part). */
 const shown = `document.querySelector(${JSON.stringify(trigger)})?.lastElementChild?.firstElementChild?.textContent`;
 
-/** Picks `value` from the theme's control's list, closed again. */
+/** The theme this browser keeps for its next start, written once the person's preference answered. */
+const kept = `localStorage.getItem(${JSON.stringify(REMEMBERED_THEME)})`;
+
+/**
+ * Picks `value` from the theme's control's list, closed again. The control shows before the preference answered, and a
+ * pick made then is refused.
+ */
 async function pick(page: OpenedPage, value: "system" | "light" | "dark") {
+	await page.browser.wait(`${kept} !== null`);
 	await page.browser.click(trigger);
 	await page.browser.click(`[data-pick-option="${value}"]`);
 	await page.browser.wait(`document.querySelector("[data-pick-option]") === null`);
@@ -79,7 +86,6 @@ describe("personal theme", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				const kept = `localStorage.getItem(${JSON.stringify(REMEMBERED_THEME)})`;
 				await page.open(THEME);
 				await pick(page, "dark");
 				await browser.wait(`${kept} === "dark"`);

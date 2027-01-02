@@ -1,13 +1,16 @@
 // Images as references on the feed (a window of 50 entries with screenshots in it weighs 38 MB).
-// An entry with no image and no context edits is sent as the same object; one with images is mapped once per entry, so
-// a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
-// their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as
-// its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks that keep their place
-// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got.
+// An entry with nothing to change (no image, mention, system message or context edit) is sent as the same object; any
+// other is mapped once, so a commit costs one identity comparison per unchanged entry, and a view whose entries or
+// queue didn't change reuses their last mapping whole. What is never drawn stays off the feed: context edits are left
+// out, a queued write goes as its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks
+// that keep their place (`saidParts` reads by position) and say what they held, so the page's context estimate counts
+// what the model got. A system message goes without its text, saying what it held the same way: the prompt holds the
+// agent's instructions and files read where it works, more than a reader of the transcript sees (Session Info shows it
+// to who has Configure).
 
 import { invalid, type JsonValue, mapShared } from "@earendil-works/pi-roam/v1";
 import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
-import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/worker";
+import { type ConversationView, type EntryRecord, getSystemMessageText } from "@earendil-works/pi-roam/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";
 
@@ -71,14 +74,14 @@ function shownInbox(inbox: Inbox): Inbox {
 }
 
 /**
- * `entry` with its images as references, its mentions' expansions emptied and no context edits: `entry` itself when it
- * has none of them.
+ * `entry` with its images as references, its mentions' expansions and system messages emptied and no context edits:
+ * `entry` itself when it has none of them.
  */
 export function shownEntry(entry: EntryRecord): JsonValue {
 	const emptied = expansions(entry);
-	const model = emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied);
+	const model = withoutPrompts(emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied));
 	const images = model?.some((message) => hasImage(message.content as Content)) === true;
-	if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;
+	if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;
 	const { edits: _edits, ...kept } = entry;
 	const shown = !images
 		? { ...kept, model }
@@ -110,7 +113,8 @@ function expansions(entry: { readonly kind: string; readonly data?: unknown } | 
 
 /**
  * A mention's expansion block as the feed sends it: empty text in its place, with what it held for the page's context
- * estimate (the transcript's `conversation-figures.ts` reads `emptied`): a text's characters, or an image.
+ * estimate (the transcript's `conversation-figures.ts` reads `emptied`): a text's characters, or an image. An emptied
+ * system message says its characters in the same field.
  */
 type Emptied = {
 	readonly type: "text";
@@ -125,6 +129,16 @@ function emptied(part: { readonly type: string }): Emptied {
 			? ({ type: "image" } as const)
 			: ({ type: "text", chars: (part as { readonly text?: string }).text?.length ?? 0 } as const);
 	return { type: "text", text: "", emptied: held };
+}
+
+/** `model` with each system message's text gone, its characters said (see `Emptied`): `model` itself when it has none. */
+function withoutPrompts(model: EntryRecord["model"]): EntryRecord["model"] {
+	if (!model?.some((message) => message.role === "system")) return model;
+	return model.map((message) => {
+		if (message.role !== "system") return message;
+		const { content: _content, sections: _sections, ...kept } = message;
+		return { ...kept, content: "", emptied: { type: "text", chars: getSystemMessageText(message).length } };
+	});
 }
 
 /** `model` (an input's: its user message first) with the last `blocks` blocks of its message emptied. */

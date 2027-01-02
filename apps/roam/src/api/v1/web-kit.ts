@@ -64,6 +64,7 @@ export {
 	usePrivatePreview,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
+export type { PluginTextsIndex } from "../../things/plugin-texts.ts";
 export { recommendedAt } from "../../things/recommended.ts";
 export {
 	AskElevation,
@@ -91,7 +92,6 @@ export type {
 // A plugin as the page shows it, by its manifest: held once per plugin a list shows, translated, with its icon.
 export {
 	type ManifestWords,
-	type PluginTextsIndex,
 	pluginIcon,
 	type ShownPlugin,
 	usePluginInfo,
@@ -171,7 +171,15 @@ export {
 } from "./web/key-events.ts";
 export { useModalRouteHref } from "./web/links.ts";
 export type { Pending } from "./web/pending-key.ts";
-export { type AppChoice, closeModalRoute, openModalRoute, pageOf, type Route, useRoute } from "./web/route.ts";
+export {
+	type AppChoice,
+	closeModalRoute,
+	mayTakeFocus,
+	openModalRoute,
+	pageOf,
+	type Route,
+	useRoute,
+} from "./web/route.ts";
 export {
 	commandsAt,
 	type HandledCommand,

@@ -101,6 +101,8 @@ describe("the entry points", () => {
 			"GroupId",
 			"GroupMember",
 			"GroupView",
+			"HOME_SCREEN_PATH",
+			"HOME_SCREEN_START",
 			"HostFailures",
 			"INVITE_PATH",
 			"InheritedRole",
@@ -148,6 +150,7 @@ describe("the entry points", () => {
 			"PAGE_SIGN_IN_STORAGE",
 			"PI_WORKSPACE",
 			"PLACED_PATH_PATTERN",
+			"PREFERRED_PROVIDER_IDS",
 			"PageError",
 			"PageErrorKind",
 			"Party",
@@ -171,13 +174,16 @@ describe("the entry points", () => {
 			"PluginInfoRow",
 			"PluginManifest",
 			"PluginManifestFields",
+			"PluginManifestV1",
 			"PluginMarks",
 			"PluginName",
+			"PluginNeed",
 			"PluginOnOff",
 			"PluginOrigin",
 			"PluginPath",
 			"PluginRow",
 			"PluginRowKey",
+			"PluginRowV1",
 			"PluginSourceKey",
 			"PluginSwitch",
 			"PluginText",
@@ -289,6 +295,7 @@ describe("the entry points", () => {
 			"collectedByKey",
 			"collectedByPlugin",
 			"compareNames",
+			"compareProviders",
 			"configReportLines",
 			"configSourceText",
 			"contribute",
@@ -315,6 +322,7 @@ describe("the entry points", () => {
 			"isFullPath",
 			"isLoopback",
 			"isPlainStep",
+			"isPreferredProvider",
 			"keyText",
 			"kindNameOf",
 			"kindOfAgent",
@@ -454,6 +462,7 @@ describe("the entry points", () => {
 			"WorkerRefusals",
 			"WorkerRunnerWraps",
 			"WorkerRunners",
+			"WorkspaceChanges",
 			"WorkspaceKindOf",
 			"abortWhenLost",
 			"acceptHostKey",
@@ -551,6 +560,7 @@ describe("the entry points", () => {
 			"unmarkStaged",
 			"uploadSession",
 			"validateMcpServerConfig",
+			"versionAtLeast",
 			"waitForLoopbackSignIn",
 			"workerControl",
 			"workerMessage",
@@ -629,6 +639,10 @@ describe("the entry points", () => {
 		]);
 	});
 
+	it("`/v1/web` has the page's address as `/v1/web/kit` has it: one function, not a second one that could differ", () => {
+		assert.equal(web.useRoute, kit.useRoute);
+	});
+
 	it("`/v1/web`: Chord's React bindings, the icons, and Pi Roam's own names", () => {
 		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
 		// provider is Chord React's, which the base's page host renders under; its store watcher the base's own. Its settle
@@ -650,6 +664,7 @@ describe("the entry points", () => {
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
 		assert.deepEqual(names.filter(isIcon), [
 			"AddIcon",
+			"AddToHomeScreenIcon",
 			"AppsIcon",
 			"ArchiveIcon",
 			"ArrowBackIcon",
@@ -809,6 +824,7 @@ describe("the entry points", () => {
 				"command",
 				"componentOf",
 				"createPortal",
+				"currentAddress",
 				"groupRows",
 				"groupView",
 				"homePath",
@@ -868,8 +884,10 @@ describe("the entry points", () => {
 				"usePopup",
 				"usePreHold",
 				"usePublicHref",
+				"useRegistryHold",
 				"useRequest",
 				"useRolePlaces",
+				"useRoute",
 				"useScreenId",
 				"useSelection",
 				"useSheet",
@@ -885,10 +903,10 @@ describe("the entry points", () => {
 	});
 
 	it("`/v1/web/kit`: what only the base's component implementations and the page host use, apart from the author's index", () => {
-		// Nothing is in both: a name is the author's or the kit's.
+		// A name is the author's or the kit's, but for the one that was the kit's until 1.12.0: plugins import it there.
 		assert.deepEqual(
 			Object.keys(kit).filter((name) => name in web),
-			[],
+			["useRoute"],
 		);
 		assert.deepEqual(Object.keys(kit).sort(), [
 			"AskElevation",
@@ -925,6 +943,7 @@ describe("the entry points", () => {
 			"isModifierKey",
 			"isTextField",
 			"keyLabel",
+			"mayTakeFocus",
 			"modalRouteView",
 			"openModalRoute",
 			"pageOf",
@@ -976,7 +995,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry, an agent's request", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -988,9 +1007,11 @@ describe("the entry points", () => {
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
 			"TEST_PLACES",
+			"agentAsks",
 			"builtInPlugin",
 			"callAnswer",
 			"callsAnswer",
+			"caseServer",
 			"hotSwapProbe",
 			"ids",
 			"kindServer",
@@ -1019,43 +1040,29 @@ describe("the entry points", () => {
 		]);
 	});
 
-	// M2b recheck (Astra must 8, Opus): the stand-ins' seed types are most of this entry's names, and types leave no
-	// trace at run time (nor can this file import the entry: its register readies jsdom first), so its names are read
+	// Most of its names are types, which leave no trace at run time, and only a page can load it: so its names are read
 	// from its source, type names with them, and checked against target-api's list of them.
-	it("`/v1/testing/page`: page stand-ins, their seeds' and recordings' types, as target-api lists them", () => {
-		const names = pageTestingNames();
-		const runtime = ["insertText", "pageStandIns", "standIn", "standInRows", "standInValue"];
+	it("`/v1/testing/component`: a component test's page, as target-api lists it", () => {
+		const names = componentTestingNames();
+		const runtime = ["closePage", "componentPage"];
 		const types = [
-			"ElementSize",
+			"CaseWorld",
+			"ComponentPage",
+			"ComponentPageOptions",
+			"HeldCall",
+			"MouseButton",
 			"Move",
-			"PageStandIns",
-			"PageStandInsOptions",
-			"PlaceTick",
+			"PageCall",
+			"PageCalls",
+			"PageFrames",
+			"Point",
+			"Remote",
 			"SentFrame",
 			"SentHold",
-			"StandIn",
-			"StandInAgent",
-			"StandInAnswers",
-			"StandInBehavior",
-			"StandInCall",
-			"StandInFacts",
-			"StandInFrames",
-			"StandInGroup",
-			"StandInLink",
-			"StandInList",
-			"StandInPiPerson",
-			"StandInPlace",
-			"StandInPreference",
-			"StandInRows",
-			"StandInSelection",
-			"StandInShareRow",
-			"StandInThing",
-			"StandInThingArgs",
-			"StandInValue",
-			"Standing",
+			"User",
 		];
 		assert.deepEqual(names, { runtime, types });
-		const listed = targetApiNames("/v1/testing/page");
+		const listed = targetApiNames("/v1/testing/component");
 		assert.deepEqual([...listed.all].sort(), [...runtime, ...types].sort(), "target-api's names");
 		assert.deepEqual([...listed.runtime].sort(), runtime, "target-api's runtime names");
 	});
@@ -1075,10 +1082,11 @@ describe("the entry points", () => {
 });
 
 /**
- * `/v1/testing/page`'s exported names from its source (`src/api/v1/testing-page.ts`), values and types apart, sorted.
+ * `/v1/testing/component`'s exported names from its source (`src/api/v1/testing-component.ts`), values and types apart,
+ * sorted.
  */
-function pageTestingNames(): { readonly runtime: string[]; readonly types: string[] } {
-	const path = fileURLToPath(new URL("../src/api/v1/testing-page.ts", import.meta.url));
+function componentTestingNames(): { readonly runtime: string[]; readonly types: string[] } {
+	const path = fileURLToPath(new URL("../src/api/v1/testing-component.ts", import.meta.url));
 	const ast = parseAst(readFileSync(path, "utf8"), { lang: "ts" }, path);
 	const runtime: string[] = [];
 	const types: string[] = [];

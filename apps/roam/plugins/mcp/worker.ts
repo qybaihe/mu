@@ -28,19 +28,23 @@ import {
 import { createMcpToolName, type ToolNamespace, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { MachineFetches, MachineProcesses } from "@earendil-works/pi-roam/v1/worker/environments";
 import {
+	againAll,
 	againWhen,
 	type CodeModeTool,
 	type HarnessPart,
 	type HeldThing,
 	HeldThings,
+	managedHeld,
 	type OpenHarness,
 	SessionHarness,
+	switchedTools,
+	switchesTools,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AGENT_TOOLS } from "./agent-tools.ts";
+import { SERVERS, serverTools } from "./agent-tools.ts";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
-import { McpServerKind, type McpTool } from "./contract.ts";
+import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind, type McpTool } from "./contract.ts";
 import { McpFileAuth } from "./file-auth.ts";
 import { serveFileReport } from "./file-report.ts";
 import { FileServers } from "./file-servers.ts";
@@ -108,9 +112,15 @@ export default defineFacet((host, self) => {
 		const namespaces = [...servers.flatMap(pendingNamespace), ...fromFiles.pending];
 		return { tools, namespaces, again, ready: (context) => files.ready(context) };
 	});
-	// The kinds' own tools: the server's (make, read, configure, reconnect, ask_sign_in) beside its servers' tools, the
-	// mcp.json switches' (make, read, set).
-	thingTools(self, McpServerKind, AGENT_TOOLS);
+	// The tools that set servers up, through the MCP server tools in effect (the servers' own tools, above, don't go with
+	// them), and the mcp.json switches' (make, read, set).
+	switchedTools(self, McpServerToolsKind, serverTools, SERVERS);
+	switchesTools(self, McpServerToolsKind, {
+		namespace: SERVERS,
+		makes: "a server",
+		names: MCP_SERVER_SWITCHES,
+		seed: "MCP server tools",
+	});
 	thingTools(self, McpFilesKind, FILES_TOOLS);
 	thingHarness(self, McpFilesKind, (things) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
@@ -125,11 +135,10 @@ export default defineFacet((host, self) => {
 						signIns: read.signIns.value,
 					},
 		);
-		return read === undefined
-			? {}
-			: {
-					again: againWhen<unknown, unknown>([read.machineFile, read.projectFile, read.signIns], (value) => value),
-				};
+		const managed = managedHeld(things);
+		if (read === undefined || managed.again === undefined) return managed;
+		const changed = againWhen<unknown, unknown>([read.machineFile, read.projectFile, read.signIns], (value) => value);
+		return { ...managed, again: againAll(managed.again, changed) };
 	});
 	serveFileReport(host, files);
 	// The machine part's starter from an object of its own: a worker without the environments plugin (a test's) still

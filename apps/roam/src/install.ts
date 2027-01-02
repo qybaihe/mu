@@ -2,10 +2,11 @@
 // This module lies in one of three places: `src/` of a checkout, `dist/main.js` (the command's bundle), or `dist/src/`
 // (compiled one by one with the API, which `/v1/testing` imports); `filesOf` finds Pi Roam's root from each.
 
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AppApi, HostResolution } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
+import { releaseContracts } from "./release-contracts.ts";
 import type { Checkout } from "./start-check.ts";
 
 /** Pi Roam's files. */
@@ -143,8 +144,9 @@ export const CHECKOUT = FILES.checkout;
  */
 export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	dir: REAL_ROOT,
-	modules: ["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"],
+	modules: ["server", "worker", "web", "web/kit", "testing", "testing/component", "testing/register"],
 	conditions: ["source"],
+	releaseOf: releaseContracts(join(REAL_ROOT, "moved.json")),
 };
 
 /** Pi Roam's API as plugin builds take it (`PLUGIN_API_FILES`). */
@@ -153,4 +155,14 @@ export const PLUGIN_API: AppApi = { ...API, files: PLUGIN_API_FILES };
 /** Pi Roam's version: its `package.json`'s. */
 export function version(): string {
 	return (JSON.parse(readFileSync(join(FILES.root, "package.json"), "utf8")) as { version: string }).version;
+}
+
+/**
+ * Which build this install is: its commit's minute in UTC (docs/install.md "The pieces"), as `scripts/install-pieces.ts`
+ * wrote it beside `package.json` (`build.json`: `{ "build": "202612211633" }`). `null` in a checkout and in an install
+ * from npm, which its version names.
+ */
+export function build(): string | null {
+	const file = join(FILES.root, "build.json");
+	return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { build: string }).build : null;
 }

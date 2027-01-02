@@ -40,7 +40,8 @@ The switches are behind code mode, in `pi__tools__coding`:
   the coding tools are in effect, the agents there don't get `make`, `config`, `switch` and `configure` (a call is
   refused) until a person switches it on again.
 - `configure({ thing, maxLines?, maxBytes? })`: the values given, the others kept (Edit: Admin for agents).
-  `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. Answers
+  `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. A script's
+  `tools.bash()` gets at least 1 MiB before it cuts, whatever they are (more when `maxBytes` is higher). Answers
   `{ maxLines, maxBytes }`.
 
 A coding tools thing's id comes from `pi__things__workspace__things` (`thing`) or a make's answer.
@@ -55,8 +56,8 @@ Open a call in Steps to see its code. Long blocks show the first 12 lines, or th
 **Show all** expands the block; the same button returns to the first or last lines. Copy always takes the full block.
 
 Coding tools show in a place's Settings: a short note and one switch per tool ("Read files",
-"Write files", "Edit files", "Run commands", the last noting it can also change files), then "Agents pick their own
-tools" (`manage`: off, the agents can't make, read, switch or configure these), then "Output lines" and "Output size"
+"Write files", "Edit files", "Run commands", the last noting it can also change files), then "Agents in here can
+change this" (`manage`: off, the agents can't make, read, switch or configure these), then "Output lines" and "Output size"
 (the most a read or a command returns). Each change to an existing configuration saves its own field at once.
 Override here starts its checkboxes from the configuration in effect and submits the selection with Make.
 Disable here on the one from above leaves the agents there and below with no coding tools at all.

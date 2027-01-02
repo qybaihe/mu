@@ -4,7 +4,7 @@
 
 import { obj } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
-import type { ForwardStatus } from "@earendil-works/pi-roam/v1/ports";
+import type { ForwardId, ForwardStatus } from "@earendil-works/pi-roam/v1/ports";
 import type { ForwardCarrier } from "@earendil-works/pi-roam/v1/server/ports";
 import { testPortsPlugin } from "./plugin.ts";
 
@@ -32,5 +32,15 @@ export const Bare = testPortsPlugin.thing("bare", {
  */
 export type TestCarrier = ForwardCarrier & {
 	setStatus(machine: MachineId, status: ForwardStatus): void;
+	/** Takes `forward`'s addresses away, as before a carrier knows them. */
+	withoutAddress(machine: MachineId, forward: ForwardId): void;
 	holdAnswers(): () => void;
 };
+
+/**
+ * `errors` without the terminals part's: a box's Settings draw every plugin's part, and a box has no daemon to keep
+ * terminals.
+ */
+export function withoutTerminals(errors: readonly unknown[]): readonly unknown[] {
+	return errors.filter((error) => !JSON.stringify(error).includes("pi.terminals.kept-rows"));
+}

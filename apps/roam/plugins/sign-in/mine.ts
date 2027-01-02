@@ -1,11 +1,13 @@
 // `MySignIns` on the server: a person's own sign-ins, served from `SignIns`' rows of that person, and their device
 // links (`device-link.ts`). One object per person, held by every device of theirs: nothing in it is one device's.
 
-import { type FacetHost, forbidden, mapShared, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, forbidden, invalid, mapShared, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import { type SignInProvider, SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
 import { DeviceLinks, deviceLinkOrigin, deviceLinkUrl } from "./device-link.ts";
+import { messages } from "./messages.ts";
+import { mayLink } from "./providers.ts";
 
 /** Serves `MySignIns` on `host`. */
 export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
@@ -32,6 +34,15 @@ export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 			more: (ctx) => list.more(ctx),
 			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
 			linkDevice: async ({ origin }, ctx) => {
+				// The calling sign-in, not the object's principal: one object serves every sign-in of the person. A
+				// principal that names none came from no provider (another authenticator's), so none refuses it.
+				const caller = ctx.principal;
+				const signIn = caller?.kind === "person" ? caller.signIn : undefined;
+				if (signIn !== undefined && !mayLink(await signIns.providerOf(signIn, ctx), providers.value)) {
+					throw invalid("args", "sign-in: this sign-in makes no links for other devices", {
+						message: messages.message("linkNotHere"),
+					});
+				}
 				// Where the link opens is decided first: a page that can't have one leaves the previous link as it was.
 				const hosted = addresses.value.find((address) => address.kind === "host")?.origin;
 				const at = deviceLinkOrigin(origin, router.value.hosts, hosted);

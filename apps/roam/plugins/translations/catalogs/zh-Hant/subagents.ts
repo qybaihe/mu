@@ -8,7 +8,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "zh-Hant",
 	messages: {
-		kindTitle: "子 Agent",
+		kindTitle: "子 Agent 工具",
 		hiddenLine: "此處已停用：此處及下層的 Agent 不會啟動子 Agent（已傳送的訊息仍會送達）。",
 		tickRead: "查看哪些開關已開啟",
 		tickUse: "啟動子 Agent 並向其傳送訊息",
@@ -22,6 +22,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}：${counts.join("，")}`,
 		filter: "依名稱篩選",
 		groupFailed: "失敗",
+		failedOther: "已結束，但沒有回覆",
 		groupRunning: "執行中",
 		groupDone: "已完成",
 		archiveDone: "全部封存",

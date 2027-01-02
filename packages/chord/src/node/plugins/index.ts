@@ -6,7 +6,15 @@
 
 export { esbuildBuild } from "../esbuild.ts";
 export type { BaseInputs } from "./base-inputs.ts";
-export { type AppApi, type BuildInput, type BuildOptions, type BuiltFacet, buildFacet } from "./build.ts";
+export {
+	type ApiRelease,
+	type AppApi,
+	type BuildInput,
+	type BuildOptions,
+	type BuiltFacet,
+	buildFacet,
+	type PackageManifest,
+} from "./build.ts";
 export { type CachedScript, CodeCache } from "./code-cache.ts";
 export {
 	type Discovery,
@@ -19,6 +27,7 @@ export {
 	type PluginChoice,
 	type PluginRoot,
 	type PluginsDiscovery,
+	packageHashOf,
 	type ShadowedPlugin,
 } from "./discover.ts";
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";
@@ -48,6 +57,7 @@ export {
 	type RolloutStep,
 } from "./plugins.ts";
 export {
+	buildFailure,
 	createPluginRuntime,
 	PluginError,
 	type PluginRuntime,

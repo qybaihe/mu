@@ -4,7 +4,8 @@
 // name (`Host: p4.example.com`) and needs it here. The plugin seeds one in Pi. Read for everyone at Viewer; changing
 // the names is Admin's (people and agents): a name added exposes the Pi there.
 
-import { arr, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
+import { admin, arr, editor, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
+import { MANAGED } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 
@@ -33,9 +34,11 @@ export const HostsChange = obj({ add: opt(Hosts), remove: opt(Hosts) });
 /**
  * The public address: its host names (`hosts`), the host names other plugins allow (`others`: what the HTTP server
  * admits beside them, sorted), and the change of its own.
+ * Version 1: plugins written for 1.12.0 get it as `PublicAddressKind` (`moved.json`).
  */
-export const PublicAddressKind = publicAddressPlugin.thing("address", {
+export const PublicAddressKindV1 = publicAddressPlugin.thing("address", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Public address", input: {} },
 	input: obj({}),
 	state: { hosts: Hosts, others: arr(str()) },
@@ -49,6 +52,14 @@ export const PublicAddressKind = publicAddressPlugin.thing("address", {
 		edit: { label: messages.message("tickEdit"), gives: ["read", "change"] },
 	},
 });
+
+/** The public address (`PublicAddressKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const PublicAddressKind = PublicAddressKindV1.evolve((e) =>
+	e
+		.addMembers(MANAGED)
+		.changeTick("read", { gives: ["hosts", "others", "disabled"] })
+		.changeTick("edit", { gives: ["read", "change", "switchTool"] }),
+);
 
 /** A public address's id. */
 export type PublicAddressId = IdOf<typeof PublicAddressKind>;

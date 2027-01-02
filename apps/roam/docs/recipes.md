@@ -2,19 +2,21 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is eight small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is thirteen small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
-Read on a machine reach), `rc-ops` (server code and people driving a real
-server) and `rc-approvals` (a gate a person answers: bash rules and approvals). Every block below is an excerpt from those checked files,
+Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
+server), `rc-dice` (tools for the agents, a switch per tool), `rc-approvals` (a gate a person answers: bash rules
+and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed), `rc-voice`
+(a contract other plugins use, over three versions) and `rc-clock` (a page of its own a phone installs as an app). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
-(`rc-pad` has none of its own: its tests are the base's, named in its section).
+(what tests `rc-pad`'s text is the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`,
-`acme.approvals`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
+`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`, `acme.voice`, `acme.clock`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`, `voicePlugin`, `clockPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -312,7 +314,7 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
   (target-api §4, "A text per thing").
 
-Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.stand-ins.test.tsx`), two
+Test: the editor in a component test (`test/text-editor.component.test.tsx`), two
 browsers typing at once (`test/text-editor.test.ts`), the server side through real holds
 (`test/things/thing-text.test.ts`). Read more: target-api §4, "A text per thing".
 
@@ -860,8 +862,7 @@ See: target [§3 "Events"](target-api.md#3-things-definething),
 
 A kind has one version, its Chord contract's (members and ticks together). The next version is `Kind.evolve(edits,
 data?)`: Chord's member and tick edits, and the things layer's data that changes with it (`for` and `atLeast` of a new
-tick). Its plugin then serves the newest kind; older holders keep working through `accepts` where a member
-they know changed.
+tick). Its plugin then serves the newest kind, and the older versions its server's `accepts` names.
 
 ```ts
 // rc-tally/contract-v2.ts
@@ -879,7 +880,9 @@ export const TallyKind = TallyKindV1.evolve(
 ```
 
 - Tick rows follow the history: a renamed tick reads under its new name, a removed one counts for nothing.
-- Renaming a member or changing its type needs `accepts` for the older version in `thingServer`; adding one doesn't.
+- **Plugins built against version 1 are served only if your server says so:** `accepts: { 1: {} }` in `thingServer`
+  beside `implement`, also where you only added a member, as here. A member you renamed or whose type changed gets its
+  mapping there: [`data.md`](data.md), "A kind's next version".
 
 Test: `rc-tally/test/contract-v2.test.ts`.
 
@@ -1096,6 +1099,262 @@ anywhere); `plugins/files/test/place-folders.test.ts` (the sources followed: one
 See: [`plugins.md`](plugins.md) §3, "No access check"; the recipe above, "I want a tick read at the place my thing
 is opened through".
 
+### I want my plugin to bring the plugins it needs
+
+A plugin that can't work without another one names it in `plugin.json`'s `requires`; `requiresFrom` says where it comes
+from, so whoever installs yours gets it too, with one yes:
+
+```json
+{
+  "name": "acme.creature",
+  "version": "1.0.0",
+  "title": "Creature",
+  "description": "Draws a creature on the desktop that talks.",
+  "requires": ["pi.harness", "acme.desktop", "acme.voice"],
+  "requiresFrom": {
+    "acme.desktop": { "source": "git:github.com/acme/desktop" },
+    "acme.voice": { "source": "npm:@acme/voice", "atLeast": "1.2.0" }
+  }
+}
+```
+
+- **Require it, or only use its contract?** Require a plugin whose running code yours can't work without: an object it
+  calls, a component it draws inside, a registry it waits on. A contract you import (`@acme/voice/contract`) is a
+  dependency in `package.json`, copied into your plugin: for its types, a contribution to its registry, or a feature
+  yours can do without, that is all you need, and nothing is installed for it. One you require you usually import too:
+  then name it in both. The two files spell a git repository differently:
+
+| `plugin.json`, `requiresFrom` (what is installed) | `package.json`, `dependencies` (the contract you import) |
+| --- | --- |
+| `"source": "git:github.com/acme/desktop", "atLeast": "1.2.0"`, the newest | `"@acme/desktop": "github:acme/desktop#v1.2.0"`, the version you built against |
+| `"source": "npm:@acme/voice", "atLeast": "1.2.0"` | `"@acme/voice": "1.2.0"` |
+
+- **On the page, hold what you require with `required: true`.** It can still be missing, off or too old: somebody
+  turned it off or removed it. The place then says so, and what helps, instead of loading for good:
+
+  ```tsx
+  import { Voice } from "@acme/voice/contract";
+  import { ErrorLine, NotAvailable, useHeld } from "@earendil-works/pi-roam/v1/web";
+
+  function LastSaid() {
+  	const voice = useHeld(Voice, {}, ["last"], { required: true });
+  	switch (voice.kind) {
+  		case "loading":
+  			return null;
+  		case "unavailable":
+  			return <NotAvailable />; // not for this person
+  		case "failed":
+  			return <ErrorLine text={voice.error} />; // "This needs Voice, which is turned off. …"
+  		case "ready":
+  			return <p>{voice.held.data.last.text}</p>;
+  	}
+  }
+  ```
+
+  A registry you wait on: `useRegistryHold(Sounds)`, which says it by itself. Of a plugin you don't require, leave the
+  option out: the hold stays `loading`, `useRegistry` and `useComponent(MapView)` answer `undefined`, and your place goes
+  without. The words and when they come: [`page.md`](page.md), "Another plugin that doesn't answer". Server code that
+  asks for a plugin that isn't there waits, and fails after a minute.
+- **`source`** is its npm package or git repository, or a branch of it (`git:github.com/acme/desktop@next`), without a
+  version: the newest is installed, for every plugin that uses it.
+- **`atLeast`** is at least the release whose contract you import: built against 1.6.0's contract, your plugin asks for
+  its version 3, which a 1.5.0 doesn't serve, also where you use only what 1.5.0 had. Newer still where you need what a
+  later release does. A full version (`1.6.0`), of its `plugin.json`; raise it whenever you raise the one in
+  `package.json`. Leave it out only where you import nothing of it and any will do.
+- **Pi Roam's own plugins** (`pi.harness`) get no entry: every Pi has them, and your package's peer range of
+  `@earendil-works/pi-roam` says which versions do.
+- The required plugin's own `requiresFrom` counts too, so name only what yours uses itself.
+- **`package.json`** is any plugin's, nothing in it says this: `examples/hello/package.json` in Pi Roam's folder is a
+  complete one. It needs no `files`; with one, list `plugin.json` and every source file, or the package is no plugin.
+- `pi-roam plugin check` warns about a plugin you require without a source.
+
+**Try it before you publish**, in a Pi of its own (`pi-roam start --pi try`, then `--pi try` on each command):
+
+- *Working together*, with nothing pushed: a required plugin can't come from a folder, but one that is here is kept,
+  wherever it came from. So install its folder first, then yours: `pi-roam plugin install ./voice --pi try`, `pi-roam
+  plugin install ./creature --pi try`.
+- *Being brought along* needs its source to be reachable: push the required plugin (a private repository will do, where
+  git on your machine can read it) and name the branch: `git:github.com/acme/voice@try`. Your own stays a folder. The
+  install prints yours, then "comes with it, version …:" and each other plugin, and asks "Install? [y/N]"; `n` installs
+  nothing. To see it again, `pi-roam plugin remove` them first (their data stays).
+- *An update that brings something*: install yours from a branch too, push a version that requires more, then `pi-roam
+  plugin update <source> --pi try`. An Apply of a folder brings nothing along.
+- *In your tests*: `testServer({ plugins: [ROOT, "node_modules/@acme/voice"] })`, and in a component test the line
+  `// roam-test: plugins node_modules/@acme/voice` after its head comment. A plugin you require is a dependency in
+  `package.json` there too (a dev dependency where you don't import it): [`testing.md`](testing.md), "A plugin that
+  requires another".
+
+If others use a contract of yours, your releases have to keep serving it: the next recipe.
+
+See: [`plugins.md`](plugins.md) §1, "What an install brings along" (what is kept, updated or refused).
+
+### I want to change a contract other plugins use
+
+Another plugin calls yours through a contract it copied when it was built, and runs beside whatever version of yours a
+Pi has. So your newest server serves every version you released. The voice: version 1 speaks a text; version 2 gives
+`speak` an optional argument and adds `speakAll`; version 3 drops `speak` and says more in its state `last`, and nobody
+built against an older one notices.
+
+```ts
+// rc-voice/contract.ts
+import { arr, evolve, int, method, obj, opt, Server, str } from "@earendil-works/pi-roam/v1";
+import { voicePlugin } from "./plugin.ts";
+
+/** How long speaking takes. */
+const Spoken = obj({ seconds: int() });
+
+/** Released with 1.0.0. `last`: what was spoken last. */
+export const VoiceV1 = voicePlugin.remote("voice", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	state: { last: str() },
+	methods: { speak: method(obj({ text: str() }), Spoken) },
+});
+
+/** A text to speak, in a voice of its own if it has one. */
+export const Line = obj({ text: str(), voice: opt(str()) });
+
+/** Released with 1.5.0: `speak` takes an optional `voice`; `speakAll` is new. */
+export const VoiceV2 = evolve(VoiceV1, (e) =>
+	e.args("speak", Line).addMethod("speakAll", obj({ lines: arr(Line) }), Spoken),
+);
+
+/** Released with 1.6.0: `speak` is gone, `speakAll` does it; `last` says the voice too. */
+export const VoiceV3 = evolve(VoiceV2, (e) => e.removeMethod("speak").state("last", Line));
+
+/** The newest: what a plugin written now imports. */
+export const Voice = VoiceV3;
+```
+
+The server serves the newest, and names each older version in `accepts` with what changed since. As 1.5.0 released it:
+
+```ts
+// rc-voice/test/releases/1.5.0/server.ts
+export default defineFacet((host) => {
+	host.serve(
+		VoiceV2,
+		(_params, _principal, self) => {
+			const last = self.writable("");
+			return {
+				last: self.derive([last], ([text]) => text),
+				speak: async (line) => {
+					last.set(line.text);
+					return speakLines([line]);
+				},
+				speakAll: async ({ lines }) => {
+					last.set(lines.at(-1)?.text ?? "");
+					return speakLines(lines);
+				},
+			};
+		},
+		// Version 1's arguments as version 2 takes them: the same, `voice` left out. `speakAll` is new: nothing to map.
+		{ accepts: { 1: { methods: { speak: { args: (old) => old } } } } },
+	);
+});
+```
+
+and as 1.6.0 does. An object's function gets its params, who holds it and `self`, what it is made of (its values, stores,
+other objects); with an `admission`, what `admit` answered comes before `self`:
+
+```ts
+// rc-voice/server.ts
+export default defineFacet((host) => {
+	serveSounds(host); // its registry, over two versions: rc-voice/sounds.ts
+	host.serve(
+		VoiceV3,
+		// Its params, who holds it, and `self`, what it is made of.
+		(_params, _principal, self) => {
+			const last = self.writable<Static<typeof Line>>({ text: "" });
+			return {
+				last: self.derive([last], ([line]) => line),
+				speakAll: async ({ lines }) => {
+					last.set(lines.at(-1) ?? { text: "" });
+					return speakLines(lines);
+				},
+			};
+		},
+		{
+			accepts: {
+				// `speak` is gone from version 3: a caller built against an older one gets it through `speakAll`. `call`
+				// takes that version's arguments and answers its result; `current` is what the function above returned.
+				1: {
+					state: { last: (current) => current.text },
+					methods: { speak: { call: ({ text }, ctx, current) => current.speakAll({ lines: [{ text }] }, ctx) } },
+				},
+				2: {
+					state: { last: (current) => current.text },
+					methods: { speak: { call: (line, ctx, current) => current.speakAll({ lines: [line] }, ctx) } },
+				},
+			},
+		},
+	);
+});
+```
+
+- **An older version stays served for as long as `accepts` names it**, and each entry maps from that version straight to
+  the newest: with version 4 you add an entry for 3 and look at 1 and 2 again. The types say what an entry must map. The
+  edits and their mappings: [`data.md`](data.md), "A contract's version".
+- **Your plugin's version:** a minor one (1.5.0, 1.6.0) while every released version of the contract is served, also when
+  a method went. A major one when an entry leaves `accepts`: that ends it for those built against it.
+- **`local` or `remote`?** When in doubt, `local`: only server code of other plugins calls it, in `contract.server.ts`;
+  it can hand over functions and live queries, and no page can reach it. A `remote` where pages or agents' tools (a
+  session's worker) call it too; its arguments and results are data.
+- **Who may hold a `remote`:** without `admit`, everybody signed in, a guest with a role in one session too, and every
+  session's agents. The voice may be that open; one that reads files, spends money or shows what is someone's may not.
+  Declare an `admission` and answer it with `admit` in `host.serve`: owners alone, recipe "I want an object only owners
+  hold"; by what someone may do at a place, recipes "I want my plugin to work on a machine for a person" and "I want to
+  check a caller's ticks from server code".
+- **Calling it:** in server code `const voice = await ctx.get(Voice, {})`, then `voice.speakAll({ lines }, ctx)`; on a
+  page `useHeld(Voice, {}, [], { required: true })` where the caller requires your plugin (the recipe above).
+- **Another kind of contract:** a `local` changes the same way (`evolve`, `accepts` in `host.serve`). A thing's kind does
+  with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface with
+  `evolveInterface`: [`target-api.md`](target-api.md#7-interfaces-one-contract-many-kinds) §7, "Versioning". A
+  registry is declared anew with the next `version`, and its `host.serve` maps both ways, `accepts: { 1: { contribution:
+  (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components, schemas and helper code:
+  [`plugins.md`](plugins.md) §6, "When other plugins use yours".
+- **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
+  release, so write it anew with a higher `version`.
+
+**Test it with the releases you made.** Keep an older one whole under `test/releases/<version>/` (`git archive v1.5.0`,
+less its own tests): nothing loads it, as a repository is one plugin, its top folder, unless `chord.plugins` says
+otherwise. A caller built against version 1
+goes on through the update, on the same reference:
+
+```ts
+// rc-voice/test/versions.test.ts
+it("goes on serving a caller of version 1 while it is updated under it", async () => {
+	const t = await testServer({}, context);
+	try {
+		// Installed as 1.5.0 was, then updated as a person does: its files replaced, one apply.
+		const installed = join(t.userRoot, "voice");
+		await cp(RELEASE, installed, { recursive: true });
+		await t.apply(context);
+		await t.host.root(async (ctx) => {
+			const voice = await ctx.get(VoiceV1Then, {});
+			assert.deepEqual(await voice.speak({ text: "good morning" }, ctx), { seconds: 2 });
+			await rm(installed, { recursive: true });
+			await cp(ROOT, installed, { recursive: true, filter: (path) => !path.startsWith(join(ROOT, "test")) });
+			const { stopped, record } = await t.apply(context);
+			assert.equal(stopped, undefined);
+			assert.ok(record.steps.every(({ hosts }) => hosts.every((host) => host.kind !== "failed")));
+			assert.deepEqual(await voice.speak({ text: "still here" }, ctx), { seconds: 2 }, "the same reference");
+			await until(voice.last, (text) => text === "still here", within("its last text", ctx));
+			assert.deepEqual(await (await ctx.get(VoiceV3, {})).speakAll({ lines: [{ text: "new" }] }, ctx), {
+				seconds: 1,
+			});
+		}, context);
+	} finally {
+		await t.close(context);
+	}
+});
+```
+
+Test: `rc-voice/test/versions.test.ts` (also each version's caller against the newest server).
+
+See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving) and "When other
+plugins use yours" (everything a contract file exports besides contracts).
+
 ---
 
 ## Workspaces and apps
@@ -1175,7 +1434,8 @@ opens with it (Opens with, holding below) or the address names it (`?app=`: Swit
 reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
 Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
-can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
+can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). An icon of its own on a
+phone's home screen takes a page of its own, not an app: [an app on a phone](#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
 a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen
 per level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -1325,7 +1585,8 @@ self.contribute(SessionParts, [
   drags it. An entry that only opens at something (the File pane, at a file)
   takes `opens: "open"`: not in the menu; `placement` `"below"` opens it the first time under the transcript,
   `"grouped"` with its own other tabs, else in a pane of its own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
-  `tabTitle`, the file's name); left out, one tab whose piece moves.
+  `tabTitle`, the file's name), and each pick from "+" another tab, at the piece its shape gives for no value; left out,
+  one tab whose piece moves.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,
   move with `route.go` (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone one
@@ -1392,8 +1653,12 @@ self.contribute(Components, [componentOf(Transcript, TerseTranscript, { replaces
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
 - A preference of your own: contribute a watchable that holds the entry only while it is on.
-- What renders inside any transcript is `toolCard` and `entryRenderer` ([a card for a
-  tool](#i-want-a-card-for-my-tool)).
+- For less than the whole transcript, change a part of it, in any transcript: [a card for a
+  tool](#i-want-a-card-for-my-tool) (`toolCard`), [your own entries](#i-want-to-draw-my-entry-kind-in-the-transcript)
+  (`entryRenderer`), [above each run of the agent](#i-want-to-show-who-is-speaking-or-something-else-above-each-run-of-the-agent)
+  (`RunHead`), [under a message](#i-want-something-under-a-message-a-link-to-it-what-it-cost) (`MessageFoot`), [the
+  agent's steps](#i-want-the-agents-steps-shown-in-the-chat-not-only-one-line) (`RunLine`), the row under an answer
+  (`AnswerFoot`). A transcript of your own places these itself.
 
 See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is a component").
 
@@ -1534,13 +1799,13 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on every row unless you limit it with
-`appliesTo`. For a kind's own items, use `actions` in its `CodingRailRows` entry.
+Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on every row of the sidebar, and in the ⋯ of
+a thing's row in a place's Settings, unless you limit it with `appliesTo`. For a kind's own items, use `actions` in its `CodingRailRows` entry.
 
 Set `order` to place your item among the base items. The usual slots are 70-89. A tie puts your item after the
 base item. The roles rules decide which base items appear. Their slots are Pin or Unpin (sessions) 2, Open in 10,
-New 20, Rename 30, Move 40, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
-come last, apart from the other items because neither can be undone.
+New 20, Rename 30, Move 40, Disable here 45, Share 60 and Settings 65, so at 70-89 your item follows Share and
+Settings, as in a tab's menu. Archive and Delete… always come last, apart from the other items because neither can be undone.
 
 On a desktop, open the row's menu with a right click, ⋯ or Shift+F10 on a focused row. On a phone, use ⋯ only.
 
@@ -1561,14 +1826,152 @@ export const OPEN_BOARD: RailAction = {
 - `run` gets the row, a context and `links`, the rail's `useLinks().open` (`run` is no component: no hook of its own);
   a refusal it throws shows above the menu's items, the menu staying open.
 - The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
+- An item on what is open in a tab, not on a rail row: [a tab's menu](#i-want-my-item-in-a-tabs-menu).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
+### I want my item in a tab's menu
+
+Every tab has a menu of its own: on a desktop by a right click on the tab, and under ⋯ beside the pane's "+" for the
+tab that pane shows, below its name; on a phone by the ⋯ of its row in the sheet of tabs.
+A thing or a place shown by itself, in no session's tab, has the same menu under a ⋯ in the title bar.
+Contribute to `TabMenuActions` (`/v1/web/layout`) to have an item there, above Close. Its shape is a rail item's, but it
+gets the tab:
+
+```ts
+// rc-pad/tab-item.ts
+export const OPEN_ALONE: TabMenuAction = {
+	id: padPlugin.id("open-alone"),
+	title: messages.message("openAlone"),
+	order: 50,
+	icon: OpenInFullIcon,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === PadKind.name,
+	run: async (tab, _ctx, links) => {
+		if (tab.kind === "thing") links.open(tab.target, { kind: "view", view: PadView });
+	},
+};
+```
+```tsx
+// rc-pad/web.tsx
+import { TabMenuActions } from "@earendil-works/pi-roam/v1/web/layout";
+import { OPEN_ALONE } from "./tab-item.ts";
+
+	self.contribute(TabMenuActions, [OPEN_ALONE]);
+```
+
+- `tab` says what the tab shows (`TabShows`), by its `kind`: a `thing` (`target`, `thingKind`), a `workspace` (`target`,
+  `workspaceKind`; a session's Chat is its session), or a plugin's side view, a `part` (no `target`; below). Its `host`
+  is the session it is open in, `{ kind: "session", session }`, or another host's workspace. For any thing or place
+  alike: `appliesTo: (tab) => tab.target !== undefined`.
+- It is the tab whose menu is open, often not the one in use. Never ask the address which one is meant.
+- More kinds of `tab` and of `host` may come. Test for the ones you take, as above; where you switch on `kind`, give a
+  `default` that does nothing, so a new kind is none of yours.
+- `order` is among the items of all plugins; the coding app's own, Share… (1) and Settings (2), come first. Ties come in
+  plugin order. `appliesTo` runs while the page draws: answer from
+  `tab` alone. One that throws is reported once and its item isn't offered. An item that doesn't apply isn't there, and
+  a tab showing a thing the reader can't see has none.
+- `run` is called in the press itself, so what a browser allows only in a press (its install prompt) works as its first
+  call. Done, the menu closes; a refusal it throws shows above the items, the menu staying open.
+
+**An item for an open file, or another side view.** `part` names the view, by its token's `part`; `piece` is what it has
+open, the segments of its address, decoded already. An open file is a tab of `FilePane` (`FilesPane` is the tree beside
+it), its piece the machine, then the path, which `segmentsPath` (`/v1`) puts together again, on Windows too: don't join
+the segments yourself, a `\` or `%` in a name is still written `%5C` or `%25` in them.
+
+```ts
+import { segmentsPath } from "@earendil-works/pi-roam/v1";
+import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
+
+  appliesTo: (tab) => tab.kind === "part" && tab.part === FilePane.part,
+  run: async (tab, ctx) => {
+    if (tab.kind !== "part") return;
+    const [machine, ...names] = tab.piece; // ["01a2…", "home", "ann", "notes.md"]
+    const path = segmentsPath(names);      // "/home/ann/notes.md"; undefined: no full path
+    if (machine === undefined || path === undefined) return;
+    // … tab.host is the session it is open in
+  },
+```
+
+**An item that calls your own thing.** `run` is no component: it has no hook and gets no host. A page hold, which is
+there on every page, keeps the page's host for it; `run` then gets the thing, calls it with the `ctx` it is given, and
+lets it go. What it throws people read in the menu: give it a message of your catalog, or they read the error's English.
+(Page code calls only through `useAction`, [page.md](page.md) says; an item's `run` is the exception, as a rail item's:
+the menu runs it through its own, which is where `ctx` comes from.)
+
+```ts
+// rc-tally/tab-item.ts
+let page: Host | undefined;
+
+/** The page hold keeping it; draws nothing. */
+export function TallyPageHost() {
+	const host = useHost();
+	useLayoutEffect(() => {
+		page = host;
+		return () => {
+			page = undefined;
+		};
+	}, [host]);
+	return null;
+}
+
+export const COUNT_ONE: TabMenuAction = {
+	id: tallyPlugin.id("count-one"),
+	title: messages.message("countOne"),
+	order: 50,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === TallyKind.name,
+	run: async (tab, ctx) => {
+		if (tab.kind !== "thing" || page === undefined) return;
+		const { workspace, thing } = tab.target;
+		const tally = await page.get(TallyKind.contract, { workspace, thing }, ctx);
+		try {
+			const write = withTicks(tally, "write");
+			if (write === undefined)
+				throw forbidden(`tally: no Count on ${thing}`, { message: messages.message("readOnly") });
+			await write.add({ by: 1 }, ctx);
+		} finally {
+			tally.release();
+		}
+	},
+};
+```
+```tsx
+// rc-tally/web.tsx
+	self.contribute(TabMenuActions, [COUNT_ONE]);
+	pageHold(self, TallyPageHost);
+```
+
+**A sheet of your own** opens once the menu has closed, so that two never lie on each other: let `run` end and open it
+right after. It lives in a page hold too:
+
+```tsx
+  run: async (tab) => {
+    setTimeout(() => window.dispatchEvent(new CustomEvent("acme.install.open", { detail: tab.target })));
+  },
+```
+
+**On an older Pi Roam too.** 1.12.0 and before have no `TabMenuActions`. Your plugin is built by the Pi it runs on, where
+importing a name that isn't there fails the whole page part. Import the module instead and look: a missing name is
+`undefined` then, nothing is contributed and nothing reported. Types may be imported as always. Everything else this
+recipe uses is in 1.12.0 (`FilePane`, `segmentsPath`, `pageHold`, `useHost`, `withTicks`, `forbidden`).
+
+```tsx
+import * as layout from "@earendil-works/pi-roam/v1/web/layout";
+
+if (layout.TabMenuActions !== undefined) self.contribute(layout.TabMenuActions, [OPEN_ALONE]);
+```
+
+**You place `PaneLayout` in an app of your own?** Say what each pane shows (`Pane.shows`), and its tabs get every
+plugin's items; without it they have none.
+
+Test: `docs/recipes/rc-pad/test/tab-item.test.tsx`, `docs/recipes/rc-tally/test/tab-item.test.tsx`; the menus, `apps/roam/plugins/layout/test/tab-menu.test.tsx`; a
+plugin's sheet after one, `apps/roam/test/plugins/tab-menu/web.tsx`. See: target
+[§21](target-api.md#the-pane-grid) ("The pane grid").
+
 ### I want my own group in the coding rail
 
-Contribute your group to `CodingRailSections` (`/v1/web/coding`) at `slot: "body"`, named by its `part` and drawn by
-its `component`. The rail draws groups by `order`. The coding plugin gives Pinned order 10 and Places (the tree) order
-50. Set `order` to put your group above, between or below those two.
+Contribute your group to `CodingRailSections` (`/v1/web/coding`) at `slot: "body"`, named by its `part` and drawn by its
+`component`. The rail draws groups by `order`. The coding plugin gives Pinned order 10, Places (the tree) order 50 and
+Archive order 90. Set `order` to put your group above, between or below them.
 
 The rail draws `title` above your group even when the group draws nothing. If your group can be empty, omit `title`
 and draw the label yourself, as Pinned does. Draw nothing while the group is empty.
@@ -2221,8 +2624,101 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
   page: every archived workspace below that a restore brings back, newest first, each with its `parent`).
 - No confirm: Restore undoes it. `removeWorkspace({ workspace })` removes it for good, and that is the one to confirm.
 - An archive is refused while a make in the subtree hasn't run its `made` ("still being set up").
+- A plugin keeping something per workspace or session learns of archives, restores and removals through
+  `WorkspaceChanges`: "I want to clean up when a workspace goes away", below.
 
 See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
+
+### I want to clean up when a workspace goes away
+
+A plugin keeping something per workspace or session outside the things store (a session's browser profile, a cache
+folder, a process) contributes a handler to `WorkspaceChanges` (`/v1/server`): every commit that archives, restores or
+removes workspaces queues its change for the handler, told after the commit with each workspace's kind (a session's
+subtree too). What went while the plugin was off it reads at its start with `Things.archivedOf`. A kind's own rows need
+none of this: they go in its `deleted` and `workspaceGone` hooks, a session's rows in `SessionRemoved` ("Rows of a
+session or a person go with it", [plugins.md](plugins.md) §7).
+
+```ts
+// rc-scratch/server.ts
+import { mkdir, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { type Ctx, contribute, defineFacet, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, Things, WorkspaceChanges } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { scratchPlugin } from "./plugin.ts";
+
+	contribute(host, scratchPlugin.id("cleanup"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const remove = (workspace: WorkspaceId) =>
+			rm(join(rootOf(runtime.value.cacheDir), workspace), { recursive: true, force: true });
+		// Contributed before the pass reads: a session going meanwhile is the handler's.
+		self.contribute(WorkspaceChanges, {
+			owner: scratchPlugin.name,
+			changed: async ({ change, workspaces }) => {
+				// Archived can come back: only what is made again goes. A restored session makes its folder at its next use.
+				if (change === "restored") return;
+				for (const { workspace, kind } of workspaces) if (kind === SessionWorkspace.name) await remove(workspace);
+			},
+		});
+		// Once at each start; a pass that throws runs again after the backoff.
+		self.onLive((ctx) => removeGone(rootOf(runtime.value.cacheDir), remove, ctx));
+	});
+
+/** The plugin's folder in cache directory `cacheDir`: one folder per session, named by its id. */
+function rootOf(cacheDir: string): string {
+	return join(cacheDir, "acme.scratch");
+}
+
+/**
+ * Removes the folders in `root` of sessions archived or removed while the plugin was off: one read of all of them
+ * (`archivedOf` leaves out an id of no workspace, a removed one).
+ */
+async function removeGone(
+	root: string,
+	remove: (workspace: WorkspaceId) => Promise<void>,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	await mkdir(root, { recursive: true });
+	// The folders this plugin named by their sessions' ids.
+	const workspaces = (await readdir(root)) as WorkspaceId[];
+	if (workspaces.length === 0) return;
+	const standing = await (await ctx.get(Things, {})).archivedOf({ workspaces }, ctx);
+	const live = new Set(standing.filter(({ archived }) => !archived).map(({ workspace }) => workspace));
+	for (const workspace of workspaces) if (!live.has(workspace)) await remove(workspace);
+}
+```
+
+- **Where it lives:** `ServerRuntime` (`/v1/server`) gives the Pi's folders: `cacheDir` for what can be made again
+  (this scratch folder), `dataDir` for what a person would lose (a browser profile they signed in to). Name a folder by
+  its workspace's id: a UUID, a safe file name.
+- **What it is told:** `changed(change, ctx)`, `change` being `{ change, top, workspaces }`: `"archived"`,
+  `"restored"` or `"removed"`, `top` the workspace the call named, `workspaces` each changed one with its `kind`
+  (`SessionWorkspace.name` for a session), `top` first. An archive of a project names it and every live session in
+  it; a removal tells each workspace as its sweep clears it, deepest first; more than 500 come in several changes.
+  `ctx` is the server's, a scoped root of its own per call (what you get with it is released at the call's end): use
+  it for `ctx.get`, and heed its abort.
+- **In order, at least once, safe to repeat:** a handler gets its changes one at a time in commit order, after the
+  commit. One that throws gets the same change again with backoff, each failure reported; changes queued while its
+  plugin is off or the server down wait for it. A crash right after it answered tells it again. A change is told only
+  for the workspaces it still holds for (an archive's not restored since, a restore's not archived again), so a late
+  one never tells a state that's over.
+- **Work outside Pi:** stop a process of the session's in the handler too; the session's own worker stops by itself.
+- **`owner` is your plugin's declared name** (`<plugin>Plugin.name`): the queue is kept under it across restarts, so
+  it must not change.
+- **Off at the commit, nothing queued:** read what you keep with `Things.archivedOf` at your start (`self.onLive`: at
+  every start of your plugin's server objects, a server start, an apply of your plugin, its switch turned on), after
+  contributing the handler, so nothing falls between. `archivedOf` takes any number of ids and leaves out an id of no
+  workspace (a removed one, a folder name that is none). Two races stay, each costing only something made again: a
+  session restored between the read and the removal loses its folder; a folder made for a session whose make hasn't
+  committed yet reads as none.
+- **Archived is not removed:** a restore brings the session back as it was. Clear at `"archived"` only what can be
+  made again; keep what a person would lose.
+- **Its test**, on a `testServer` with your plugin: make the thing a session keeps, archive and remove the session
+  (as server code, on the parent's `Workspace`: `archiveWorkspace`, `removeWorkspace`) and wait until it is gone; for
+  the catch-up, make one for a session archived and one removed already, `t.restart`, and wait until both are gone
+  while a live session's stays (`rc-scratch/test/server.test.ts`).
+
+See: target [§8 "Telling plugins"](target-api.md#telling-plugins), [§19](target-api.md#19-registries-and-extension-points-per-host).
 
 ---
 
@@ -2232,7 +2728,9 @@ See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
 
 `useThings(workspace, { kind?, from? })` lists the things living in a workspace or coming down to it that the reader is
 let in on, whole and live, nearest last; the page sorts them by name to show them (`compareNames`). Every screen
-asking the same list shares one.
+asking the same list shares one. It lists that one workspace: for what is in the
+sessions and projects below it too, see "I want every document in a project, with those of its sessions and the
+projects below it".
 
 ```tsx
 // rc-team/team-board.tsx
@@ -2323,6 +2821,178 @@ const DocumentLink = memo(function DocumentLink({ row, href }: { readonly row: T
   the view outright and leave the app. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
 
 See: target [§14](target-api.md#14-lists-finding-things).
+
+### I want every document in a project, with those of its sessions and the projects below it
+
+`useThings` lists one workspace. A Selection lists rows across everything below one, live and a page at a time: a
+plugin says in its contract which kinds, how deep, which of them and in what order, registers it on the server
+(`serveSelections`) and shows it with `useSelection`. The server gives each reader the rows they may open and no other,
+and keeps them so: a role given or taken, a move, an archive changes the list by itself. Here it is a view of teams; for
+coding projects (a project may hold projects, there is no folder kind), name `Project` (`/v1/coding`) in the view's
+`kinds`, or leave `kinds` out for every workspace.
+
+```ts
+// rc-team/contract.ts
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { teamPlugin } from "./plugin.ts";
+
+/** Every document of a team (`acme.team.documents`), a view of teams. */
+export const DocumentsView = teamPlugin.view("documents");
+
+/** Every document of a workspace and of everything below it, sessions too, the newest first. */
+export const TeamDocuments = teamPlugin.selection("documents", {
+  kinds: [DocumentKind],
+  depth: "everything",
+  sort: [{ by: "madeAt", dir: "desc" }],
+});
+```
+```ts
+// rc-team/server.ts (shortened)
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { serveSelections } from "@earendil-works/pi-roam/v1/server";
+import { TeamDocuments, TeamSessions } from "./contract.ts";
+
+export default defineFacet((host) => {
+  serveSelections(host, [TeamSessions, TeamDocuments]);
+});
+```
+```tsx
+// rc-team/documents.tsx
+import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
+import type { SelectionRow, ThingId } from "@earendil-works/pi-roam/v1";
+import {
+  ErrorLine,
+  useAction,
+  useLinks,
+  useMessages,
+  useSelection,
+  useTargetNames,
+  type WorkspaceViewProps,
+} from "@earendil-works/pi-roam/v1/web";
+import { memo } from "react";
+import { TeamDocuments } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
+
+/** Every document in `workspace` and below it. */
+export function Documents({ workspace }: WorkspaceViewProps) {
+  const documents = useSelection(TeamDocuments, { workspace });
+  // The places' names, asked once for all the rows shown.
+  const names = useTargetNames({
+    workspaces: documents.kind === "ready" ? documents.rows.map(({ parent }) => parent) : [],
+  });
+  const links = useLinks();
+  const action = useAction();
+  const { t } = useMessages(messages);
+  if (documents.kind === "loading") return <Text>{t("loading")}</Text>;
+  if (documents.kind === "unavailable") return <Unavailable why={documents.why} />;
+  if (documents.kind === "failed") return <ErrorLine text={documents.error} />;
+  return (
+    <Stack gap="xSmall" data-team-documents="">
+      {documents.rows.length === 0 && <Text>{t("noDocuments")}</Text>}
+      {documents.rows.map((row) => (
+        <DocumentRow
+          key={row.row}
+          row={row}
+          place={names.workspaces.get(row.parent)?.name}
+          href={links.href({ kind: "thing", workspace: row.parent, thing: row.row })}
+        />
+      ))}
+      {documents.moreAfter && (
+        <Button
+          hierarchy="tertiary"
+          pending={action.pending}
+          onClick={() => action.run((ctx) => documents.more(ctx))}
+        >
+          {t("more")}
+        </Button>
+      )}
+      <ErrorLine text={action.error} />
+    </Stack>
+  );
+}
+
+/** One document: a link to it, its place's name beside it once known. */
+const DocumentRow = memo(function DocumentRow(props: {
+  readonly row: SelectionRow<ThingId>;
+  readonly place: string | undefined;
+  readonly href: string;
+}) {
+  return (
+    <Stack direction="row" gap="small">
+      <ButtonLink hierarchy="tertiary" data-team-document={props.row.row} href={props.href}>
+        {props.row.name}
+      </ButtonLink>
+      {props.place !== undefined && <Text>{props.place}</Text>}
+    </Stack>
+  );
+});
+```
+```tsx
+// rc-team/web.tsx (shortened)
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { workspaceView } from "@earendil-works/pi-roam/v1/web";
+import { DocumentsView, Team } from "./contract.ts";
+import { Documents } from "./documents.tsx";
+import { messages } from "./messages.ts";
+
+export default defineFacet((_host, self) => {
+  workspaceView(self, {
+    id: DocumentsView,
+    title: messages.message("documents"),
+    component: Documents,
+    kinds: [Team],
+  });
+});
+```
+
+- **`kinds`** takes kinds' tokens, of things and of workspaces (`SessionWorkspace`), `{ implementing: Interface }`, or
+  `"all"`. **`depth`:** `"here"` is right in the workspace, `"below"` also in the workspaces below it but not inside
+  sessions, `"everything"` inside sessions too.
+- **`sort`** takes `madeAt`, `touchedAt`, a mark or a summary's field, then at most one of `name`, `kind` and `where` (by
+  place). **`touchedAt` is not "last changed":** it is when the kind's own plugin last said a row was active
+  (`setRowFacts`), and its making until then. Sessions say so; documents don't, so nothing sorts them by their last edit. A
+  kind of your own does with one `setRowFacts(things, Kind, { row, touchedAt }, ctx)` after each change.
+- **`where`** narrows it (`touchedWithin(ms)`, `marked(Mark, value)`, `unread(Mark, field)`, `attention(...)`, `anyOf`,
+  `allOf`, from `/v1`). All of it is fixed in the contract: a page names a Selection and never sends one, so another
+  filter is another Selection.
+- **Who sees what is not yours to check.** Whoever is present in the workspace holds the list. It has the things their
+  role gives them at least one tick of (`atLeast` in the kind's contract): a kind only Editors read is in no Viewer's list.
+  A thing shared with them alone is in it, also from a place they aren't present in.
+- **A row** has `row` (the thing's id), `name`, `kind`, `parent` (the workspace it is in), `touchedAt` (when a document
+  was made, as above; there is no `madeAt` on it), `summary` and `marks`; it holds nothing of the thing's own data. Link
+  it by its ids; never hold a thing per row.
+- **Where each one is:** `useTargetNames`, asked once for all the rows, names the workspace a row is in and no path to it (a
+  document's page has the path in its crumbs). It has a name for every row, also for a place the reader can't open:
+  what they may open leads there. One is missing only while it loads.
+- **How people get to it.** Registering a view offers it on the workspace; it opens where nothing else is asked for
+  only if it comes first ("I want a view for a workspace"). Link it (`useLinks().href({ kind: "workspace", workspace },
+  { kind: "view", view: DocumentsView })`); in the coding app, which draws a project itself, add a menu item to its rail:
+  "I want a menu item on the coding rail's rows". A view asked for by its address has no app around it.
+- The page asks for more with `documents.more(ctx)` while `documents.moreAfter`; there is no count of all of them.
+- A session's agents hold no Selection. Server code does, and sees every row: `ctx.get(SelectionList, { screen,
+  selection: TeamDocuments.name, workspace })`.
+
+Tested as a reader holds it, on a real server and with `/v1/testing` alone, so in a plugin of any repository
+(`rc-team/test/documents.test.ts`):
+
+```ts
+// rc-team/test/documents.test.ts (shortened)
+const ann = await person(t, { name: "Ann", in: [acme], role: "viewer" }, context);
+await t.host.root(
+  async (ctx) => {
+    const params = { screen: "test", selection: TeamDocuments.name, workspace: acme };
+    const { list } = await ctx.get(SelectionList, params);
+    (await list.watch(ctx)).start(async () => {});
+    await until(list, ({ rows }) => rows.length === 2, within("the two she may open", ctx));
+  },
+  context,
+  { principal: ann },
+);
+```
+
+See: target [§14](target-api.md#14-lists-finding-things) ("Selections"); a list of sessions with their unread marks: "I want a
+list that shows a mark it doesn't filter by".
 
 ### I want the workspaces below, or the reader's topmost ones
 
@@ -2696,7 +3366,8 @@ Read on the agent thing gives `AgentConversation`'s `view` (Durable's conversati
 entries, live, and the conversation's documents) and `entries({ minEntry?, maxEntry?, order?, limit })`, pages of at
 most 100 entries before what a view holds. Entries are Durable's `EntryRecord`s: `kind` (`pi.user`, `pi.assistant`, a
 plugin's own), `model` (the messages they add to the model's context) and `data`; images come as references
-(`image(ref)` gives the bytes).
+(`image(ref)` gives the bytes). A system message comes without its text (`content` empty, no `sections`),
+`emptied.chars` saying how long it was, its tools as they are: the prompt is for who has Configure, in Session Info.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -2871,19 +3542,195 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 ## The agent
 
-### I want an agent tool for my kind
+### I want to give agents tools
 
-`thingTools(self, Kind, { description, tools: (objects) => [...], hooks? })` gives the session's agents tools to act
-on things of the kind (`workspaceTools` for a workspace kind). Nothing is held for them: each tool opens what it acts
-on for its call, as the agents, with the tick it needs there (`getThingWith`). The tools are behind code mode, each
-named by its verb and installed under the kind's agent form (`acme__tally__tally__add`); each declares
-`structuredOutputSchema` and returns `structuredOutput` (`answered`); the model looks them up with
-`api("acme__tally__tally")` and calls them from scripts.
+The agents' tools come from a **set**: a thing with a switch per tool. Your plugin declares its kind with
+`toolSwitches`, and one is seeded at Global with every tool on. A person finds it under Settings → Things → Agent tools, switches
+single tools off, sets it differently for a project (Override here) or takes it out there (Disable here); in a closed
+place there is none until someone puts one in. So a place has only the tools that should be active there, and none of
+that is yours to write: one call per facet. The names `make`, `config`, `switch` and `manage` belong to the set: a tool of
+yours named so is left out, as one named by its verb alone is (`roll`). The Plugins page doesn't tell you; the server's log
+does, and so does the output of the plugin's own test, which calls each tool by its whole name and fails without it. The
+whole plugin (`rc-dice`), beside its `plugin.ts`:
 
 ```ts
+// rc-dice/contract.ts
+import { type IdOf, str } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+import { dicePlugin } from "./plugin.ts";
+
+/** The switches, each its tool's last part (`acme__dice__tools__roll`), in the order Settings shows them. */
+export const DICE_SWITCHES = ["roll", "pick"] as const;
+
+/** The dice tools: which of them are off, who switches them, and the one in Pi. */
+export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(DICE_SWITCHES, "Dice tools"));
+
+/** A dice tools thing's id. */
+export type DiceToolsId = IdOf<typeof DiceToolsKind>;
+export const DiceToolsId = str<DiceToolsId>();
+```
+```ts
+// rc-dice/server.ts
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+import { dicePlugin } from "./plugin.ts";
+
+/** The switches off, per dice tools thing. */
+const DiceSwitches = dicePlugin.thingValue(DiceToolsKind, "switches", switchesValue(DICE_SWITCHES));
+
+export default defineFacet((host) => {
+  serveToolSwitches(host, DiceToolsKind, DICE_SWITCHES, DiceSwitches);
+});
+```
+```ts
+// rc-dice/worker.ts
+import { agentTool, arr, defineFacet, int, obj, opt, str } from "@earendil-works/pi-roam/v1";
+import { answered, defineTool, switchedTools, switchesTools } from "@earendil-works/pi-roam/v1/worker/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+
+export default defineFacet((_host, self) => {
+  switchedTools(self, DiceToolsKind, [roll(), pick()]);
+  switchesTools(self, DiceToolsKind, {
+    // The namespace's one line in every request: what the agent decides by whether to look the tools up.
+    description: "Dice: roll dice, pick one of several at random.",
+    names: DICE_SWITCHES,
+    seed: "Dice tools",
+  });
+});
+
+/** acme__dice__tools__roll: rolls dice. */
+function roll() {
+  return defineTool({
+    name: agentTool(DiceToolsKind.name, "roll"), // the whole name; its last part is its switch
+    description:
+      "Rolls a die with `sides` sides (6 unless said) `times` times (once unless said). Answers `{ rolls }`.",
+    parameters: obj({ sides: opt(int({ min: 2, max: 1_000 })), times: opt(int({ min: 1, max: 100 })) }),
+    structuredOutputSchema: obj({ rolls: arr(int()) }),
+    replay: "safe", // changes nothing: a restart may roll again
+    execute: async ({ sides = 6, times = 1 }) =>
+      answered({ rolls: Array.from({ length: times }, () => 1 + Math.floor(Math.random() * sides)) }),
+  });
+}
+
+/** acme__dice__tools__pick: picks one of several texts. */
+function pick() {
+  return defineTool({
+    name: agentTool(DiceToolsKind.name, "pick"),
+    description: "Picks one of the texts in `from` at random. Answers `{ picked }`.",
+    parameters: obj({ from: arr(str(), { min: 1, max: 1_000 }) }),
+    structuredOutputSchema: obj({ picked: str() }),
+    replay: "safe",
+    execute: async ({ from }) => answered({ picked: from[Math.floor(Math.random() * from.length)]! }),
+  });
+}
+```
+```tsx
+// rc-dice/web.tsx
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { BuildIcon, CheckRow } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export default defineFacet((_host, self) => {
+  switchesPage(self, DiceToolsKind, {
+    title: messages.message("toolsTitle"),
+    icon: BuildIcon,
+    makeRow: CheckRow,
+    note: messages.message("toolsNote"),
+    hiddenLine: messages.message("toolsHidden"),
+    switches: DICE_SWITCHES,
+    labels: {
+      roll: { label: messages.message("toolRoll") },
+      pick: { label: messages.message("toolPick") },
+    },
+  });
+  self.contribute(Translations, messages.translations);
+});
+```
+```ts
+// rc-dice/messages.ts
+import { dicePlugin } from "./plugin.ts";
+
+export const messages = dicePlugin.messages({
+  en: {
+    toolsTitle: "Dice tools",
+    toolsNote: "Agents can roll dice and pick at random.",
+    toolsHidden: "Disabled here: agents here and below get no dice tools.",
+    toolRoll: "Roll dice",
+    toolPick: "Pick one of several",
+  },
+});
+```
+```json
+// rc-dice/plugin.json: the set is the harness's block
+  "requires": ["pi.harness"]
+```
+
+- **A tool's `name` is whole**: `agentTool(DiceToolsKind.name, "roll")`, `acme__dice__tools__roll`. Its last part is its
+  switch, so it stands in `DICE_SWITCHES`. A bare `"roll"` is refused and reported in the session's log, and the agent
+  doesn't get it.
+- The agents call the tools from scripts (code mode). Every request carries only the namespace's one line,
+  `description`: it decides whether the agent looks further. How to use a tool goes in the tool's `description`, so it
+  goes away with its switch; `instructions` (beside `description`) holds only what every tool needs.
+- `switchesTools` adds the set's own `make`, `config` and `switch`, for an agent a person made Admin. "Agents in here can
+  change this", the last row on the page, takes them away.
+- Disable here takes the tools, not the things from sight: people work with your things as before, and agents still see
+  them listed (`pi__things__workspace__things`). What nobody should see there is a matter of roles.
+- Never give tools with `thingTools` or an always-installed extension: every session would have them, and no place could
+  take them out.
+- A tool that needs your server calls an object of yours for the call:
+  `chord(async (ctx) => (await ctx.get(Contract, params)).method(args, ctx), context)`
+  ([`harness.md`](harness.md) "Tools").
+- Tools over things of your kind: the next recipe. A tool added after the plugin shipped is a new version of the kind and
+  of its switches ([`harness.md`](harness.md) "Agent tools").
+
+Test it with an agent on a faux model: the seeded set, held by the session's worker, then a script.
+
+```ts
+// rc-dice/test/harness.test.ts
+beforeEach(async () => {
+  t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+  h = await testHarness(t, { plugins: [ROOT] }, context);
+  const { thing } = await t.host.get(OneThing, { kind: DiceToolsKind.name }, context);
+  // The seeded thing of the kind asked for.
+  dice = (await until(thing, (id) => id !== "", within("the dice tools", context))) as DiceToolsId;
+  // The session's worker holds the set a moment after it opens; from then on the agent has its tools.
+  await h.held(dice, (held) => held.granted.has("use"), within("the dice tools held", context));
+});
+```
+
+`rc-dice/test/harness.test.ts` is the whole file: a tool goes with its switch, all of them with the set. See:
+[an agent tool's test](#i-want-to-test-an-agent-tool), [`harness.md`](harness.md) "The rule", "Agent tools".
+
+### I want an agent tool for my kind
+
+Tools that act on things of your kind come from a set too ([the recipe before](#i-want-to-give-agents-tools)): the set
+says which tools a place's agents have, each thing's ticks what they may do with it. Nothing is held for them: each
+tool opens what it acts on for its call, as the agents, with the tick it needs there (`getThingWith`). They are named
+under your kind (`acme__tally__tally__add`), so you give `switchedTools` that namespace, and the set's own tools go in it
+too: one line in every request for both. Each declares `structuredOutputSchema` and returns `structuredOutput`
+(`answered`); the model looks them up with `api("acme__tally__tally")` and calls them from scripts.
+
+```ts
+// rc-tally/contract.ts
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+
+/** The switches of the agents' tools over tallies, each its tool's last part (`acme__tally__tally__add`). */
+export const TALLY_SWITCHES = ["read", "add", "make"] as const;
+
+/**
+ * The tally tools: the set a place's agents get the tools over tallies from, a switch per tool. Which tallies they may
+ * read and count with them is each tally's Read and Count.
+ */
+export const TallyToolsKind = tallyPlugin.thing("tools", toolSwitches(TALLY_SWITCHES, "Tally tools"));
+```
+```ts
 // rc-tally/worker.ts
-import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { chord, defineSignal, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { agentKind, agentTool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
   answered,
   defineTool,
@@ -2891,17 +3738,23 @@ import {
   MAKER_NOTE,
   makeAsAgents,
   type SessionObjects,
-  thingTools,
+  switchedTools,
+  switchesTools,
   WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
-import { tallyPlugin } from "./plugin.ts";
+import { ADD_TOOL, TALLY_SWITCHES, TallyId, TallyKind, TallyToolsKind } from "./contract.ts";
+
+/** The tools' namespace, the tally kind's: its one line in every request. */
+const TALLIES = { name: agentKind(TallyKind.name), description: "Tallies: numbers people count up, with goals." };
 
 export default defineFacet((_host, self) => {
-  thingTools(self, TallyKind, {
-    description: "Tallies: numbers people count up, with goals.",
-    tools: ({ here }) => [make(here), read(), add()],
-    hooks: BIG_COUNTS, // the big-count gate, installed with the tools: [a gate](#i-want-a-gate-on-my-kinds-tool)
+  switchedTools(self, TallyToolsKind, ({ here }) => [read(), add(), make(here)], TALLIES);
+  // The set's own make, config and switch, listed in the same namespace: no second line in every request.
+  switchesTools(self, TallyToolsKind, {
+    namespace: TALLIES,
+    makes: "a tally", // two tools named `make` stand there: the set's own says "…, not a tally"
+    names: TALLY_SWITCHES,
+    seed: "Tally tools",
   });
 });
 
@@ -2911,7 +3764,7 @@ const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a m
 /** acme__tally__tally__add: counts a tally up. */
 function add() {
   return defineTool({
-    name: "add",
+    name: ADD_TOOL, // agentTool(TallyKind.name, "add"): whole, its last part its switch
     description:
       `Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
       "Answers `{ count }`.",
@@ -2931,7 +3784,7 @@ function add() {
 /** acme__tally__tally__make: a tally in the session, or in `workspace`. */
 function make(here: SessionObjects["here"]) {
   return defineTool({
-    name: "make",
+    name: agentTool(TallyKind.name, "make"),
     description:
       `Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
       `Answers \`{ tally }\`. ${MAKER_NOTE}`,
@@ -2949,11 +3802,13 @@ function make(here: SessionObjects["here"]) {
 }
 ```
 
+- The server and page parts of the set are `rc-dice`'s: `serveToolSwitches` in `rc-tally/server.ts`, `switchesPage` in
+  `rc-tally/web.tsx`. People's own ways to make and change a tally never depend on the set.
 - No list tool: the agent finds tallies with `pi__things__workspace__things({ kind: "acme__tally__tally" })`.
-- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form). `getThingWith(Kind, thing, tick,
-  ctx)` opens the thing for the call with that tick, or refuses with what the agents may do and the fix; a make tool
-  takes its input by rest-spread (an argument left out is absent, never `undefined`): [`harness.md`](harness.md)
-  "Tools".
+- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form, written whole in a set).
+  `getThingWith(Kind, thing, tick, ctx)` opens the thing for the call with that tick, or refuses with what the agents
+  may do and the fix; a make tool takes its input by rest-spread (an argument left out is absent, never `undefined`):
+  [`harness.md`](harness.md) "Tools".
 - Each description names where every id comes from (`tally` from `pi__things__workspace__things` or a make's answer,
   `workspace` from `pi__things__workspace__workspaces`).
 - Text that depends on the things (a section naming each tally's count) is shaping: keep a `thingHarness` part for it
@@ -2964,17 +3819,20 @@ Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
 
 ### I want my workspace kind made by agents
 
-`workspaceTools(self, WorkspaceKind, { description, tools: ({ here }) => [make(here)] })`: the make tool goes through
-`makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
+A `make` tool in a set ([tools for the agents](#i-want-to-give-agents-tools)), named under the workspace kind. It goes
+through `makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
 (a session holds no workspaces: "s1 is a session, which holds no workspaces").
 
 ```ts
-// coding/worker.ts: the project kind made by agents
-workspaceTools(self, Project, {
-  description: "Projects: a folder on a machine that its sessions start in.",
-  tools: ({ here }) => [make(here)],
+// coding/worker.ts: the project kind made by agents, while the project tools in effect have `make` on
+switchedTools(self, ProjectToolsKind, ({ here }) => [make(here)], PROJECTS);
+switchesTools(self, ProjectToolsKind, {
+  namespace: PROJECTS, // { name: agentKind(Project.name), description: "Projects: …" }
+  makes: "a project",
+  names: PROJECT_SWITCHES, // ["make"]
+  seed: "Project tools",
 });
-// in make(here): `workspace` is required; the rest is the kind's input, passed on as given
+// in make(here), named agentTool(Project.name, "make"): `workspace` is required; the rest is the kind's input, passed on as given
 execute: async ({ workspace, name, ...input }, _api, context) =>
   answered({
     workspace: await chord((ctx) => makeWorkspaceAsAgents(here, workspace, Project, { name, input }, ctx), context),
@@ -3020,9 +3878,10 @@ See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thi
 ### I want a gate on my kind's tool
 
 A gate is a Durable `beforeTool` hook: it passes a call (`undefined`), blocks it (`{ block }`) or parks it
-(`{ sleep: { signals } }`) until an answer comes. An acting kind's gate goes on its tools' declaration (`hooks`) and is
-installed with the tools, whether or not a thing of the kind is held; it matches a call by the tool's installed name
-(`agentTool(Kind.name, verb)`), never the bare verb. (A shaping part's `hooks` differ: they apply only while a thing
+(`{ sleep: { signals } }`) until an answer comes. The gate on your kind's tools goes on the kind (`thingTools`, with no
+tools of its own: they come from the set) and is always installed, whatever set gives the tool and whether or not a
+thing of the kind is held; it matches a call by the tool's installed name (`agentTool(Kind.name, verb)`), never the bare
+verb. (A shaping part's `hooks` differ: they apply only while a thing
 of the kind is held, [`harness.md`](harness.md) "Hooks while held".)
 
 ```ts
@@ -3039,11 +3898,9 @@ import { ADD_TOOL, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-  thingTools(self, TallyKind, {
-    description: "Tallies: numbers people count up, with goals.",
-    tools: ({ here }) => [make(here), read(), add()],
-    hooks: BIG_COUNTS, // installed with the tools, with no tally held
-  });
+  // … switchedTools and switchesTools, as above
+  // The gate, on the kind: whichever set gives `add`.
+  thingTools(self, TallyKind, { description: TALLIES.description, tools: () => [], hooks: BIG_COUNTS });
 });
 
 /**
@@ -3075,11 +3932,11 @@ const BIG_COUNTS = [
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
   To ask a person, raise a request from the call: [the next recipe](#i-want-a-person-to-approve-an-agents-tool-call).
 - Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
-  the last tally goes (it is the tools', not a part's).
+  the last tally goes (it is the kind's, not a part's).
 
 Test it: a hook is a function. Take it from the kind's declaration as the worker facet registers it (`KindTools`:
 `entry.hooks[0].handlers`) and call its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`,
-"come with the big-count gate").
+"the tally kind's gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
@@ -3115,13 +3972,16 @@ import {
   contribute,
   defineFacet,
   type JsonValue,
+  type NativeWatchable,
   type RequestId,
   type SessionId,
   SessionRequestWrites,
+  until,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
   chord,
+  defineExtension,
   hook,
   RequestSettled,
   type RequestSettledValue,
@@ -3130,10 +3990,10 @@ import {
   WorkerRuntime,
   withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { againAll, againWhen, HarnessPlugins, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BashApproval, RulesKind } from "./contract.ts";
 import { approvalsPlugin } from "./plugin.ts";
-import { decide, parseRules, type Rules } from "./rules.ts";
+import { type Decision, decide, parseRules, type Rules } from "./rules.ts";
 
 /** The tool the gate is on: Durable's bash, the same name in a script's nested calls. */
 const BASH = "bash";
@@ -3153,8 +4013,35 @@ type Asked = { readonly request: RequestId; readonly command: string };
 /** The memo of a call's task holding its `Asked`. */
 const ASKED = approvalsPlugin.id("asked");
 
-/** The gate on session `session`'s bash calls under `rules` (one parsed text per rules thing held). */
-function gate(session: SessionId, rules: readonly Rules[]) {
+export default defineFacet((host) => {
+  // The gate reads `WorkerRuntime` (the session's id): a registry is read from an object's `self`.
+  contribute(host, approvalsPlugin.id("gate"), (self) => {
+    const session = self.registry(WorkerRuntime).value.session;
+    /** The rules held now, one parsed text per rules thing; not known (`undefined`) until the part was first called. */
+    const held = self.writable<readonly Rules[] | undefined>(undefined);
+    self.contribute(HarnessPlugins, [
+      defineExtension({ name: approvalsPlugin.id("gate"), hooks: [gate(session, held)] }),
+    ]);
+    // The part only says which rules are held. It is called also with none.
+    thingHarness(self, RulesKind, (things) => {
+      const readable = things.flatMap((thing) => {
+        const read = withTicks(thing.ref, "read");
+        return read === undefined ? [] : [read];
+      });
+      held.set(readable.map((read) => parseRules(read.rules.value)));
+      if (readable.length === 0) return {};
+      return {
+        // A hook that does nothing, new with each change of the rules: an install wakes the parked calls.
+        hooks: [hook(ToolTask, {})],
+        // Each text as it is: a change calls the part again with the new rules.
+        again: againAll(...readable.map((read) => againWhen([read.rules], (text) => text))),
+      };
+    });
+  });
+});
+
+/** The gate on session `session`'s bash calls, by the rules held at each pass (`held`). */
+function gate(session: SessionId, held: NativeWatchable<readonly Rules[] | undefined>) {
   return hook(ToolTask, {
     beforeTool: async (call, api, context) => {
       if (call.name !== BASH) return undefined;
@@ -3162,7 +4049,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
       const asked = await api.memo<Asked>(ASKED, context);
       if (asked !== undefined && asked.command !== command)
         return { block: "The command changed after a person was asked about it." };
-      const decision = decide(rules, command);
+      // A plugin just reloaded waits a moment here: not known yet is not "no rules".
+      const rules = (await until(held, (now) => now !== undefined, context)) ?? [];
+      const decision = rules.length === 0 && asked !== undefined ? GONE : decide(rules, command);
       if (decision.verdict !== "ask") {
         // Decided without the answer (the rules changed while it waited): the question goes.
         if (asked !== undefined) await withdraw(session, asked.request, context);
@@ -3193,6 +4082,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
   });
 }
 
+/** What decides a call a person was asked about once no rules are held any more: still their answer. */
+const GONE: Decision = { verdict: "ask", because: "the rules that asked are gone" };
+
 /** Whether a settlement says run it: resolved with a yes. */
 function approved({ status, result }: RequestSettledValue): boolean {
   return status === "resolved" && isAllow(result);
@@ -3220,19 +4112,24 @@ function isAllow(result: JsonValue | undefined): boolean {
   refused, and one too long to show whole is never asked about.
 - A call decided without the answer (the rules changed while it waited) withdraws its request: nobody is left asked
   about a command that already ran or was refused.
+- **Install a gate that asks a person always** (`HarnessPlugins`), and read what it decides by at each pass. As a hook of
+  the rules kind's part it would go with the last rules thing (disabled, deleted, its place closed), and the call it
+  parked would wake and run with nobody's answer. Here such a call waits on: only a yes runs it. The part only says which
+  rules are held, and gives a hook that does nothing, new with each change, because an install wakes the parked calls.
 - Things delivers the settlement to the worker once its parts are back (after a restart too), so the woken call finds
-  its gate installed. A gate whose plugin is gone is gone: a call it parked runs without it, as a removed gate's does.
+  its gate installed. A gate whose plugin is turned off is gone: a call it parked runs without it.
+- `placeAtLeast: admin` on the rules kind: else a session's agent, Editor there, deletes the rules it is held by.
 - `RequestSettled` carries the status and a resolved request's result (here `{ allow }`): a "No" resolves, a decline
   declines; both refuse.
 - `notice: false` is the type's when the request is raised: a type gone or changed by the settlement decides nothing.
   Raise it at the session (the default): its wake goes with the session.
-- A part's gate (`thingHarness`, here the rules kind's part, installed while its rules are held) gates another
-  plugin's tool (the coding tools' bash); a kind's own gate (`thingTools({ hooks })`, the previous recipe) its tools.
+- An always-installed gate may gate any plugin's tool (here the coding tools' bash); a kind's own gate
+  (`thingTools({ hooks })`, the previous recipe) its tools.
 - A request raised by server code instead (no call to wake) is followed with `RequestOutcomeOf` (`/v1/server`).
 
 Test it end to end: a real server with real workers and the test model calling bash
 (`rc-approvals/test/e2e.test.ts`: allowed, approved, answered no, declined, denied, approved across a server
-restart, and run once the rules allow it while it waits, its question withdrawn).
+restart, run once the rules allow it while it waits, its question withdrawn, and never run because the rules went).
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 [§13](target-api.md#13-requests-and-the-inbox) "Deliver".
@@ -3246,7 +4143,9 @@ See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 `thingPage` registers the kind's title, icon, views and Settings part, and whether the kind is configuration; each view
 names what it reads (`read`) and gets the thing as the person reads it (`held`: those members' values in `held.data`,
 what each granted tick lets them do in `held.can`) and its piece of the address (`route`). A view declares its piece's shape (`RouteShape`) and changes it
-with `route.go` (a history step) or `route.replace`; it never writes the address.
+with `route.go` (a history step) or `route.replace`; it never writes the address. Nor does it read it off `location`:
+what shows beside or outside a view asks `useRoute()`, code outside React `currentAddress()` (`/v1/web`; `pi:page`, "The
+address and links").
 
 ```tsx
 // rc-tally/web.tsx
@@ -3406,18 +4305,77 @@ import { Sessions } from "./sessions.tsx";
 
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
   offered on its kind (`kinds`), those on every kind, Settings.
+- So a view beside a kind's own is one people get to by a link (`useLinks().href({ kind: "workspace", workspace }, { kind:
+  "view", view })`), as the workspace's Opens with (its Settings), or, where the coding app draws the workspace, by a menu
+  item ("I want a menu item on the coding rail's rows").
 - `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
 - View ids: `<plugin>Plugin.view(name)` made once in `contract.ts`, `<plugin>.<name>` (`VIEW_ID_PATTERN`: a plugin
   name's characters).
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
+### I want my app on Home: a tile
+
+No app shows on Home by itself: Home draws Coding's tile, then one for every plugin that adds a `tile` part, in plugin
+order. The part draws nothing. It tells Home a title in the reader's language, an icon on the brand's pixel grid, the address it
+opens, and `null` where this reader should see none. The icon (`PixelGlyph`) is five rows high and as many columns wide as you say:
+each cell its row and column, counted from 0, and one of the logo's colors, `coral`, `yellow`, `blue` or `cyan`. Without a tile people reach an app
+through ⌘K's Switch app, or where a place opens with it.
+
+```tsx
+// rc-team/web.tsx
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { TeamsTile } from "./home-tile.tsx";
+import { teamPlugin } from "./plugin.ts";
+
+  homePart(self, { slot: "tile", part: teamPlugin.id("tile"), component: TeamsTile });
+```
+```tsx
+// rc-team/home-tile.tsx
+import { homePath, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { HomeTileProps, PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
+import { useLayoutEffect } from "react";
+import { TeamsHomeApp } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** Two people on the brand's pixel grid: each cell its row, column and color. */
+const PEOPLE: PixelGlyph = {
+  columns: 5,
+  cells: [
+    [0, 1, "coral"],
+    [0, 3, "blue"],
+    [2, 0, "coral"],
+    [2, 1, "coral"],
+    [2, 3, "blue"],
+    [2, 4, "blue"],
+  ],
+};
+
+/** Tells Home the tile before the page paints, and draws nothing itself (`onTile(null)`: no tile for this reader). */
+export function TeamsTile({ onTile }: HomeTileProps) {
+  const { t } = useMessages(messages);
+  const title = t("home");
+  useLayoutEffect(() => {
+    onTile({ title, glyph: PEOPLE, path: homePath([], TeamsHomeApp) });
+  }, [onTile, title]);
+  return null;
+}
+```
+
+- `useLayoutEffect`, not `useEffect`: the tile is there with the page, not after it.
+- A tile that depends on something (a role, a setting): any hook works in the part. Tell `null` until you know and while the
+  answer is no; Home takes the tile in or out at each call.
+- The home plugin needn't be in `plugin.json`'s `requires`: without it there is no Home, and the part goes nowhere.
+
+See: the home plugin's README (`pi.home` in the docs tools), "What it adds"; a tile only owners see: `ShowAroundTile` in
+`plugins/onboarding/show-around.tsx`.
+
 ### I want an app for home
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app in
 Preferences under This Pi), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
-at its first start), so a new app shows there as a tile and in Switch app (unless it registers `listed: false`), and
-draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
+at its first start), so a new app shows in Switch app (unless it registers `listed: false`), on Home only with [a
+tile](#i-want-my-app-on-home-a-tile), and draws home itself only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
 also draws anywhere the address names it.
 
 ```tsx
@@ -3446,6 +4404,212 @@ export function TeamsHome({ path }: AppProps) {
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
+
+### I want my plugin to be an app on a phone, beside Pi
+
+An icon of its own on the home screen, a window and an entry of its own in recent apps: an [installed app](names.md#the-words)
+of a page your plugin serves itself, with a web app manifest. The page is plain HTML you answer, not a view of Pi's page.
+
+```ts
+// rc-clock/plugin.ts
+import { plugin } from "@earendil-works/pi-roam/v1";
+
+/** The maker of the plugin's names. */
+export const clockPlugin = plugin("acme.clock");
+
+/** Where the clock's page is, and all that belongs to it: the app's scope, so it ends in a slash. */
+export const CLOCK_PATH = clockPlugin.route("app/");
+```
+
+```ts
+// rc-clock/server.ts
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http } from "@earendil-works/pi-roam/v1/server";
+import { clockPage } from "./clock-page.ts";
+import { ICON } from "./icon.ts";
+import { CLOCK_PATH, clockPlugin } from "./plugin.ts";
+
+/** The app as a browser installs it: its identity, its start and its scope are all the plugin's own path. */
+const MANIFEST = JSON.stringify({
+	id: CLOCK_PATH,
+	start_url: CLOCK_PATH,
+	scope: CLOCK_PATH,
+	name: "Clock",
+	display: "standalone",
+	background_color: "#1b1b1b",
+	theme_color: "#1b1b1b",
+	icons: ["any", "maskable"].map((purpose) => ({
+		src: `${CLOCK_PATH}icon.png`,
+		sizes: "512x512",
+		type: "image/png",
+		purpose,
+	})),
+});
+
+export default defineFacet((host) => {
+	contribute(host, clockPlugin.id("page"), (self) => {
+		self.contribute(Http, {
+			routes: {
+				[`GET ${CLOCK_PATH}`]: {
+					public: true,
+					page: true,
+					handler: async ({ nonce }) => ({ kind: "html", body: clockPage(nonce) }),
+				},
+				[`GET ${CLOCK_PATH}manifest.webmanifest`]: {
+					public: true,
+					handler: async () => ({
+						kind: "html",
+						body: MANIFEST,
+						headers: { "Content-Type": "application/manifest+json" },
+					}),
+				},
+				[`GET ${CLOCK_PATH}icon.png`]: {
+					public: true,
+					handler: async () => ({
+						kind: "bytes",
+						mime: "image/png",
+						inline: true,
+						size: ICON.length,
+						read: async (offset, length) => ICON.subarray(offset, offset + length),
+					}),
+				},
+			},
+		});
+	});
+});
+```
+
+The page names the manifest in its head. It shows its own Install button once the browser offers one, and says what to do
+where none comes:
+
+```ts
+// rc-clock/clock-page.ts
+/** The page, its script allowed by the response's `nonce`. */
+export function clockPage(nonce: string): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clock</title>
+<link rel="manifest" href="${CLOCK_PATH}manifest.webmanifest">
+<link rel="apple-touch-icon" href="${CLOCK_PATH}icon.png">
+<link rel="stylesheet" href="/tokens.css">
+</head>
+<body>
+<h1 id="time"></h1>
+<p id="how"></p>
+<button id="install" hidden></button>
+<script nonce="${nonce}">
+const own = ${JSON.stringify(CLOCK_PATH)};
+const isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const texts = {
+	en: { install: "Install", app: "To install the clock: ⋮ at the top, Open in Chrome browser.", ios: "To install the clock: Share, Add to Home Screen." },
+	de: { install: "Installieren", app: "Uhr installieren: oben auf ⋮, In Chrome öffnen.", ios: "Uhr installieren: Teilen, Zum Home-Bildschirm." },
+};
+const t = texts[navigator.language.startsWith("de") ? "de" : "en"];
+const by = (id) => document.getElementById(id);
+const tick = () => { by("time").textContent = new Date().toLocaleTimeString(); };
+tick();
+setInterval(tick, 1000);
+// Android: Chrome opened from Pi's app keeps the address that app's window had, under Pi's prefix: back to its own.
+if (!isApp && location.pathname !== own) history.replaceState(null, "", own + location.search);
+// Opened in a new window of Pi's app on Android (?install): no prompt comes there, Chrome's menu leads on.
+if (isApp && location.search === "?install") by("how").textContent = t.app;
+if (!isApp && /iPhone|iPad/.test(navigator.userAgent)) by("how").textContent = t.ios;
+addEventListener("beforeinstallprompt", (event) => {
+	event.preventDefault();
+	by("install").textContent = t.install;
+	by("install").hidden = false;
+	by("install").onclick = () => event.prompt();
+});
+addEventListener("appinstalled", () => { by("install").hidden = true; });
+</script>
+</body>
+</html>
+`;
+}
+```
+
+And a way there from Pi, in a new window:
+
+```tsx
+// rc-clock/web.tsx
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { messages } from "./messages.ts";
+import { CLOCK_PATH } from "./plugin.ts";
+
+export default defineFacet((_host, self) => {
+	pageHold(self, ClockLink);
+	self.contribute(Translations, messages.translations);
+});
+
+/** The link to the clock's page. */
+export function ClockLink() {
+	const { t } = useMessages(messages);
+	return (
+		<TitleBarItem>
+			<ButtonLink
+				hierarchy="tertiary"
+				href={`${CLOCK_PATH}?install`}
+				target="_blank"
+				rel="noopener"
+				data-clock-link=""
+			>
+				{t("clock")}
+			</ButtonLink>
+		</TitleBarItem>
+	);
+}
+```
+
+Everywhere:
+
+- **`id`, `start_url` and `scope` are all under `/x/<plugin>/`,** the scope ending in a slash. Several apps of one plugin
+  each get a path of their own, none inside another's. Never `/` or `/pwa/`: those are Pi's. The `id` is who the app is to
+  the device: keep it for good; the rest may change.
+- **The manifest, the icon and the page are `public`,** the page also `page: true`: browsers fetch the first two without the
+  person's sign-in. Put nothing secret in them (Google's servers make Android's app from the manifest). What the page
+  shows of this Pi it asks for with the person's sign-in, as Pi's page does. Android needs a PNG of at least 192 pixels.
+- **Installing is done in the browser,** not in Pi's own app. On an Android phone: in a tab of Chrome, your button. On an
+  iPhone: in Safari, Share, Add to Home Screen (the app has storage of its own, so the person signs in once more there).
+  On a desktop: your button in a tab of Chrome or Edge, but while Pi's own app is installed there the browser offers
+  nothing by itself, and a person installs your page from the browser's menu.
+
+On Android there is more to know, since Pi's own app there lives under `/pwa/` to leave room for yours
+([page.md](page.md) "Installable and offline"); everywhere else its scope is the whole Pi, and none of this applies:
+
+- **Installing from Pi's app.** Its window never offers it by itself, and a link there stays in it. What works is a link
+  with `target="_blank"`: your page opens outside Pi's scope, a bar at the top, and under its ⋮ are "Open in Chrome
+  browser" (your button shows there) and "Add to Home screen". `intent:` and `googlechrome:` links stay in the window.
+- **In Pi's app your page is at `/pwa/x/<plugin>/…`.** Your routes never see the prefix; your script does, in
+  `location.pathname`. Write addresses out (`/x/<plugin>/…`) or relative, as you like: links, forms, `location` and your
+  routes' redirects stay in Pi's window. A link to anything else of the server's (`/icons/…`, `/_pi-roam/…`) leaves it.
+- **The bar shows** in a new window (`target="_blank"`, `window.open`), when a person comes Back to your page from another
+  site, and once Android ended the app for a page that moved itself out with `history.pushState("/x/<plugin>/…")`: push
+  relative addresses, which stay under the prefix.
+- **In a tab under the prefix** (Chrome's "Open in Chrome browser" takes the address along) put your own address back
+  with `history.replaceState`, as above: a load would stay under it.
+- **A cookie a route sets** needs `Path=/`: without one a browser takes the page's path, prefix and all.
+- **A route asked for by a page there** sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for a top-level load: don't
+  refuse those.
+- **Notifications of a worker of your own** come from Pi's app, and a press opens it, only where the worker and the address
+  are under the prefix: in Pi's app register `/pwa/x/<plugin>/worker.js` and open `/pwa/at/w/<id>`. Registered under
+  `/x/<plugin>/` they are Chrome's, unseen where Android doesn't allow Chrome to notify, and a press opens a tab. Ask for
+  the permission in Pi's app: in a tab beside the installed app it is denied unasked. `location.pathname` starting with
+  `/pwa/` tells the app's window (the one reason to read it), the worker its `registration.scope`. Look the worker up
+  under the prefix too (`getRegistration`), check the `scope` of what that answers (without yours it is Pi's own worker,
+  also for a moment after `register`: keep what `register` answers), and end the subscription and the worker a phone
+  still has under `/x/<plugin>/`, else each notification comes twice.
+- Chrome 157 and newer may say "already installed" in its menu after Pi's app moved to `/pwa/`, until Pi's app was opened
+  once more. The page's own button comes at once.
+
+Test: `rc-clock/test/server.test.ts`.
+
+See: [page.md](page.md) "Installable and offline".
 
 ### I want it right on a phone and a desktop
 
@@ -3720,8 +4884,10 @@ language can only put it last. `running` follows `describe`'s shape with its own
 summary joins its tools' parts with the transcript's `joined` message and never changes their case: a part's message
 takes `place` (`first`, `later`) where its language writes it differently there (English capitalizes the first).
 
-- `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
-  `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
+- `call.status` is the call's state, live from its slot, then from its result. Going on: `pending` (not started, or
+  still being written), `running`, `parked` (it sleeps or waits, for an approval say, and goes on after). Over: `done`
+  (without an error), `error` (it failed: its `output`, else its `diagnostics`, say why), `interrupted` (a restart cut
+  it: count it as failed) and `cancelled` (stopped, no failure). `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
 - `hasResult` and `result` draw something made for the reader after the turn (a file, a forward with its link), never
   the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
@@ -3778,6 +4944,261 @@ import { TallyNote } from "./contract.ts";
 Test: `apps/roam/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
 [§18](target-api.md#18-reusing-built-ins).
 
+### I want to show who is speaking, or something else, above each run of the agent
+
+A name, a picture or a model above what the agent does and says goes in `RunHead` (`/v1/web/transcript`): a row of its
+own before the first thing the agent does or says after a message to it, while it works and after a reload alike. Without a
+plugin there is no such row. Contribute your component from your web facet:
+
+```tsx
+// rc-runs/web.tsx
+import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import { RunHead } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Speaker } from "./run-head.tsx";
+
+  self.contribute(Components, [componentOf(RunHead, Speaker, { replaces: true })]);
+```
+```tsx
+// rc-runs/run-head.tsx
+import { Text } from "@earendil-works/elanor-react";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
+import type { RunHeadProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { messages } from "./messages.ts";
+
+/**
+ * The name of the agent whose conversation this is; nothing (and no gap) while it loads. "Agent" for one whose name the
+ * reader can't have (an archived subagent, a refused or failed hold): the same failure above every run would say less.
+ */
+export function Speaker({ session, conversation }: RunHeadProps) {
+  const { t } = useMessages(messages);
+  const listed = usePaneConversations(session); // one hold of the session's agents, shared by every run's head
+  if (listed.kind === "loading") return null;
+  const speaker =
+    listed.kind === "ready" ? listed.conversations.find((each) => each.conversation === conversation) : undefined;
+  const name = speaker === undefined ? t("other") : speaker.kind === "main" ? t("main") : speaker.name;
+  return <Text data-runs-speaker="">{name}</Text>;
+}
+```
+
+- A head stands above what the agent does or says first after a message to it (also one it takes while it works, though
+  its run goes on), after a finished answer it goes on from without a message, after a reset ("New context") or a handoff
+  ("Context handed off"), and at the conversation's start. `after` is that message's, answer's or marker's committed
+  entry, `undefined` at the start. A message people send each other in chat mode begins none, nor does a compaction or a
+  stopped or failed answer.
+  In a fork, a run after an entry older than the fork is its origin's.
+- A run whose start isn't loaded has no head until the reader scrolls up to it: never count runs by their heads.
+- Answer `null` for a run you have nothing to say about: it leaves no gap. What you draw has the rows' own room
+  around it, so it needs no margins.
+- Every run on screen draws one: hold one object for the conversation or the session (as `usePaneConversations` does),
+  never one per run. For a hold refused or failed, draw words that are true without it, as here: `NotAvailable` or an
+  `ErrorLine` ([page.md](page.md) "Holds: read, data, can") would say the same failure once per run.
+- One plugin fills the place: a second one's component is reported and not drawn.
+
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the place itself,
+`apps/roam/plugins/transcript/test/plugin-parts.test.tsx`. See: [ui-extension-points.md](ui-extension-points.md)
+"Sessions, the transcript and the composer".
+
+### I want something under a message: a link to it, what it cost
+
+What a plugin says about a message goes in `MessageFoot` (`/v1/web/transcript`), below the bubble of every stored
+message, whoever sent it: a person's to the agent or, in chat mode, to the people, another agent's, a plugin's. Without a
+plugin nothing is there. Under an answer of the agent stands `AnswerFoot` instead.
+
+```tsx
+// rc-runs/web.tsx
+import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import { MessageFoot } from "@earendil-works/pi-roam/v1/web/transcript";
+import { MessageLink } from "./message-link.tsx";
+
+  self.contribute(Components, [componentOf(MessageFoot, MessageLink, { replaces: true })]);
+```
+```tsx
+// rc-runs/message-link.tsx
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type MessageFootProps, TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
+import { messages } from "./messages.ts";
+
+/**
+ * The link to message `entry` where a person wrote it, by the app that draws sessions; nothing under an agent's or a
+ * plugin's message, or where no app gives links to messages.
+ */
+export function MessageLink({ session, conversation, entry, author }: MessageFootProps) {
+  const { t } = useMessages(messages);
+  if (author?.kind !== "person") return null;
+  return (
+    <TranscriptEntryLink session={session} conversation={conversation} entry={entry}>
+      {(href) => (
+        <ButtonLink data-runs-link={entry} density="compact" hierarchy="tertiary" href={href}>
+          {t("link")}
+        </ButtonLink>
+      )}
+    </TranscriptEntryLink>
+  );
+}
+```
+
+- `author` is who sent the message (`InputAuthor`, `/v1/harness`), by its `kind`: a `person` (`person`, their id, and
+  `name`, their name then), another session's `agent`, a `subagent`'s report, an agent of this session (`conversation`) or a
+  `plugin`'s code. A chat mode message's is the person who wrote it. It is `undefined` for Durable's own message (a hook
+  that has the agent go on) and for a message of another plugin's entry kind, which the chat shows as "Someone"'s. The
+  reader's own is a `person` whose id is `useMe()`'s. It is the same object at every render: a `memo` may take it.
+- You don't get the message's words. What your plugin keeps about messages (what one cost) it keeps in one object per
+  conversation and looks up by `entry`. Every foot calls the same `useHeld`, and the page holds one reference for all of
+  them, because the params are the same; an `entry` among them would make an object on the server for every message drawn:
+
+  ```tsx
+  // MessageCosts: an object of your plugin's own, its state `costs`, a list of { entry, dollars }
+  const hold = useHeld(MessageCosts, { session, conversation, entry }, ["dollars"]); // wrong: one per message
+  const hold = useHeld(MessageCosts, { session, conversation }, ["costs"]); // right: one for all of them
+  const cost = hold.kind === "ready" ? hold.held.data.costs.find((each) => each.entry === entry) : undefined;
+  return cost === undefined ? null : <small>{formatNumber(cost.dollars)}</small>; // also while it loads, or refused
+  ```
+- It stands on the bubble's side (the reader's own at the end), as wide as it is; `align-self: stretch` gives it the
+  row's whole width. The space above it is yours to set. Answer `null` for a message you have nothing to say about.
+- A message queued or on its way has none: it has no entry yet.
+- One plugin fills the place: a second one's component is reported and not drawn.
+
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the place itself,
+`apps/roam/plugins/transcript/test/plugin-parts.test.tsx`. See: [ui-extension-points.md](ui-extension-points.md)
+"Sessions, the transcript and the composer".
+
+### I want the agent's steps shown in the chat, not only one line
+
+The agent's work between two texts, its tool calls and thinking, is one line in the chat ("Ran 2 commands · 4 steps"),
+its steps in the Steps view. To draw it another way (its steps unfolded, live counts, a running command's output) replace
+`RunLine` (`/v1/web/transcript`). You get the run to follow, live and once it is over, and the built-in line as
+`children`:
+
+```tsx
+// rc-runs/web.tsx
+import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import { RunLine } from "@earendil-works/pi-roam/v1/web/transcript";
+import { RunSteps } from "./run-steps.tsx";
+
+  self.contribute(Components, [componentOf(RunLine, RunSteps, { replaces: true })]);
+```
+```tsx
+// rc-runs/run-steps.tsx
+import { Button } from "@earendil-works/elanor-react";
+import type { MessageData, TableItem } from "@earendil-works/pi-roam/v1";
+import { useMessages, useMessageText, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import {
+  type RunLineProps,
+  type RunStep,
+  type ToolCardEntry,
+  ToolCards,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { memo, useSyncExternalStore } from "react";
+import { messages } from "./messages.ts";
+import styles from "./run-steps.module.css";
+import { runsWeb } from "./web-plugin.ts";
+
+/** Whether a run's steps show, by run. A page slot: the chat lets go of rows far away, and their state with them. */
+const StepsShown = runsWeb.pageSlot<boolean>("steps-shown", { initial: true });
+
+/** The run's line, which still opens the Steps view, over its steps. */
+export function RunSteps({ session, conversation, run, root, children }: RunLineProps) {
+  const { steps } = useSyncExternalStore(run.subscribe, run.get);
+  const first = steps[0]; // it names the run, the same once the run is over; none before the first step
+  return (
+    <section ref={root}>
+      {children}
+      {first === undefined ? null : <Steps run={`${session}/${conversation}/${first.step}`} steps={steps} />}
+    </section>
+  );
+}
+
+/** The steps of `run` and the button that hides them. */
+function Steps({ run, steps }: { readonly run: string; readonly steps: readonly RunStep[] }) {
+  const { t } = useMessages(messages);
+  const [shown, setShown] = usePageSlot(StepsShown, run);
+  return (
+    <>
+      <Button aria-expanded={shown} density="compact" hierarchy="tertiary" onClick={() => setShown(!shown)}>
+        {shown ? t("hideSteps") : t("showSteps")}
+      </Button>
+      {shown ? (
+        <ol className={styles.steps}>
+          {steps.map((step) => (
+            <Step key={step.step} step={step} />
+          ))}
+        </ol>
+      ) : null}
+    </>
+  );
+}
+
+/** One step. A memo: a step's object stays while nothing of it changes, so a streamed word draws one step again. */
+const Step = memo(function Step({ step }: { readonly step: RunStep }) {
+  const cards = useRegistry(ToolCards);
+  const text = useMessageText();
+  return <li data-runs-step={step.kind}>{wordsOf(step, cards, text)}</li>;
+});
+
+/** A thought's or a note's own words; a call in its tool's card's words, the present ones until it is over. */
+function wordsOf(
+  step: RunStep,
+  cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
+  text: (message: MessageData) => string,
+): string {
+  if (step.kind !== "call") return step.text;
+  const { call } = step;
+  const card = cards?.get(call.name)?.value.card;
+  const goesOn = call.status === "pending" || call.status === "running" || call.status === "parked";
+  const label = (goesOn ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
+  if (label === undefined) return call.name;
+  const verb = text(label.verb);
+  // A verb given the object says it where the reader's language wants it; any other is followed by it.
+  return label.object === undefined || label.verb.params.includes(label.object) ? verb : `${verb} ${label.object}`;
+}
+```
+
+- `useSyncExternalStore(run.subscribe, run.get)` follows the run: `working` (the agent works on it now), `steps` so far
+  in order, `startedAt` and `endedAt` (while it works, its newest step's time so far). It changes at most once a frame. A
+  step's object stays while nothing of it changes, so a `memo` per step draws only the step that did.
+- A step is one of two shapes (`RunStep`):
+
+  ```ts
+  type RunStep =
+    | { kind: "call"; step: string; call: ToolCall; streaming: boolean }
+    | { kind: "thought" | "note"; step: string; text: string; streaming: boolean };
+  ```
+
+  `step` names it, the same while it is written and once it is stored. `streaming`: the model is still writing it, a
+  call its arguments (no tool runs yet). A `note` is a text of the agent's that calls follow, only at the reader's detail
+  level "Answers only"; at any other it is an answer in the chat between two runs.
+- `call` is the `ToolCall` a tool's card gets: `name` is the installed name (`pi__markdown_documents__document__edit`,
+  `ADD_TOOL`), the key of its card in `ToolCards`; `status` one of seven ([a card for my tool](#i-want-a-card-for-my-tool)
+  lists them); `output` what it printed so far, then its result's.
+- A script's calls of other tools are no steps: the script is one step (`codemode`), they are its `call.calls`, each with its
+  own `name`, `status` and `args`.
+- To open the Steps view at a step: `useSessionSide()?.open(StepsPane, { conversation, run: steps[0]!.step, step:
+  step.step })` (`/v1/web/transcript`); a run is named by its first step.
+- State of a run (hidden, unfolded) goes in a page slot, never `useState`: the chat draws the rows near the reader and
+  unmounts the rest. Its key is the run's first step, with the session and the conversation: a thought's `step` is only
+  unique in its conversation. The first step keeps its `step` as the live run is stored. Another step becomes the first when
+  the loaded entries began in the middle of the run and the page with its beginning arrives, or when the reader picks
+  another detail level: the run then starts over at the slot's `initial`.
+- **Put `root` on the outermost element you draw.** By it the transcript marks an answer of only thinking as read and
+  fades the waiting line into the answer that takes its place: without it a session can stay unread.
+- `children` rolls through the steps and opens the Steps view at a press. Drop it for a look of your own, or keep it, and
+  then always at the same place in what you draw: moved, it is mounted anew and rolls no more.
+- `children` also tells screen readers, politely, what the agent begins with ("Working") and the run's summary as it ends.
+  Without it nothing says that: call Elanor's `announce(words, element)` in an effect when `working` changes while your
+  line shows, and as it mounts working; never for a run that was over when it mounted, nor by making the steps a live
+  region (every step would be read).
+- `steps` is empty before the first step ("Working…"): draw something for it, or `children`.
+- The reader's detail level (their settings) decides what is a run's: at "With thinking" stored thoughts are rows of their
+  own, at "Every step" stored calls are too. One still being written is a step of the run at every level and leaves it as
+  it is stored, so `steps` can get shorter. A call whose result shows in the chat ends one line and the next call starts
+  another.
+
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the run,
+`apps/roam/plugins/transcript/test/run-source.test.ts`. See: [ui-extension-points.md](ui-extension-points.md)
+"Sessions, the transcript and the composer".
+
 ### I want to put an input in front of a session's agent from server code
 
 A webhook (CI finished), a reminder, a widget's send: server code places an input in the session's main conversation
@@ -3821,7 +5242,7 @@ entryRenderer(self, CiRun, ({ entry }) => <a href={entry.data.url}>{`Run ${entry
   own `pi.harness.input`, drawn as a message.
 
 Test: `apps/roam/plugins/sessions/test/session-control.test.ts`; the drawn message,
-`apps/roam/plugins/transcript/test/transcript-view.stand-ins.test.tsx`, "draws a drawn input". See: target
+`apps/roam/plugins/transcript/test/transcript-view.component.test.tsx`, "draws a drawn input as its author's message". See: target
 [§6](target-api.md#who-sent-an-input), "Inputs from server code".
 
 ### I want my kind to be mentionable
@@ -4029,100 +5450,77 @@ describe("counting", () => {
 
 See: [`testing.md`](testing.md).
 
-### I want to test my page components fast
+### I want to test my page components
 
-Page stand-ins (`/v1/testing/page`) render your page code, unchanged, in jsdom on a real page host against a server
-you seed: milliseconds a case. Test files are `*.test.tsx`, run with the register loaded first:
-`node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test ./test/counter-view.test.tsx` (a plugin
-outside Pi Roam installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, Pi Roam's optional peers).
+A component test runs your page code in a page of a real browser on a real Pi with your plugin loaded: about 0.3 s a case,
+once the page and the Pi are up. Test files are `*.test.tsx`, run with the register loaded first:
+`node --conditions=source --import @earendil-works/pi-roam/v1/testing/register --test ./test/counter-view.test.tsx` (a
+plugin outside Pi Roam leaves `--conditions=source` out and installs `@testing-library/dom`, Pi Roam's optional peer). It
+needs Chrome or Chromium; `CHROMIUM_BIN` names one it doesn't find by itself.
 
 ```tsx
 // rc-counter/test/counter-view.test.tsx
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
+import { it } from "node:test";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { CounterKind, CounterView } from "../contract.ts";
-import counterWeb from "../web.tsx";
 
-const pi = ids.workspace("pi");
-const counter = ids.thing("c1", CounterKind);
-
-/** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
-function Page() {
-  return <PageView current page={usePageView()} />;
-}
-
-let page: PageStandIns;
-beforeEach(async () => {
-  // The count the stand-in shows: the test sets it, as the counter's server would.
-  const count = standInValue<number>(0);
-  page = await pageStandIns(
-    {
-      tree: {
-        workspace: pi,
-        kind: ids.kind("pi.things.pi"),
-        name: "Root",
-        things: [{ thing: counter, kind: CounterKind.name, name: "Visits", ticks: ["read", "write"] }],
-      },
-      // The counter's server, as the test plays it: the count, and +1 adding one.
-      serve: [
-        standIn(CounterKind, ({ self }) => ({
-          count: () => count.watch(self),
-          increment: async () => {
-            count.set(count.value + 1);
-            return null;
-          },
-        })),
-      ],
-      builtIns: ["things"],
-      facets: [{ name: "rc-counter", facet: counterWeb }],
-      address: `/w/${pi}/t/${counter}?view=${CounterView}`,
-    },
-    context,
-  );
-  page.render(<Page />);
-});
-afterEach(() => page.close(context));
-
-it("counts with Write, shows the count with Read alone, and is gone without a tick", async () => {
+it("counts with Write, shows the count with Read alone, and is gone without a role", async () => {
+  const page = await componentPage({ as: "participant" });
+  const counter = await page.make(CounterKind, { name: "Visits" });
+  page.show(counter, CounterView);
   await page.user.click(await page.screen.findByRole("button", { name: "+1" }));
   await page.screen.findByText("1");
-  // The grant changes live: Read alone draws the count, no +1.
-  page.behavior.setTicks(counter, ["read"]);
+  // What the person may do changes live: a Viewer sees the count, no +1.
+  await page.setRole("viewer");
   await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "+1" }) === null));
-  page.behavior.setTicks(counter, []);
+  await page.screen.findByText("1");
+  await page.setRole("none");
   await waitFor(() => assert.ok(page.screen.queryByText("1") === null));
-  assert.deepEqual(page.errors, []);
+});
+
+it("says why +1 was refused, on the kit's error line", async () => {
+  const page = await componentPage({ as: "participant" });
+  page.show(await page.make(CounterKind), CounterView);
+  const button = await page.screen.findByRole("button", { name: "+1" });
+  page.calls.refuse(CounterKind, "increment", new Error("The counter is full."));
+  await page.user.click(button);
+  await waitFor(() =>
+    assert.match(
+      document.querySelector("[data-error-line]")?.textContent ?? "",
+      /The counter is full\./,
+      "its words",
+    ),
+  );
+  assert.equal(document.querySelector("[data-counter-count]")?.textContent, "0", "nothing counted");
 });
 ```
 
-- `render` draws under React's StrictMode, always: every component renders twice and every mount is replayed, so a
-  write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
-- `tree` is Pi and the places below with the person's ticks, facts, marks and things; `behavior` changes them live
-  (`setTicks(thing, ["read"])`: a grant change, re-admitted as on a real server; `setFacts`, `setMark`, `addChild`,
-  `setRows`, …).
-- Your kind's object is a `standIn`: you play its server, with `standInValue` and `standInRows` (a list's rows) you set.
-- `builtIns` loads built-in plugins' real page facets (`things` draws `PageView`, sheets and rows; `layout` the panes);
-  `components` stands in for other plugins' tokens.
-- Assert `page.log.moves` (each history step with its address), `page.log.calls`, `page.rendered("MyRow")` (renders by
-  key) and `page.errors` empty.
+- Each case opens one page of its own: `componentPage` makes a person with a role (`as`, an Editor unless said) in a place
+  named Team, signed in; `page.setRole` changes the role live, as an Admin would.
+- Your kind's server is the real one: `page.make(Kind, { name, input })` makes a thing in Team, `page.things` writes and
+  reads any other row as server code, `page.host.get(...)` calls an object as the page's person.
+- `page.show(thing, view)` opens a thing's address and draws it as the page's frame does; `page.render(<Part />)` draws a
+  part alone. It renders under React's StrictMode, always: every component renders twice and every mount is replayed, so
+  a write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
+- `page.user` is a person's mouse and keyboard; it waits until what it presses is there, enabled and still.
+- Wait for the state itself (`page.screen.findByText`, `waitFor`), never for a time. Before saying that something isn't
+  shown, `await page.loaded()`: the page then has all it asked for, and has drawn it.
+- `page.calls.hold(Kind, "increment")` holds a call back so the case sees the page while it is out; `refuse` fails it.
+- Assert `page.moves` (each history step with its address), `page.calls.log` and `page.rendered("MyRow")` (renders by key).
+  What the page reports, an error or a warning, fails the case by itself.
 - Assert on text or `null`, never with an element as an operand of `assert.equal`, `deepEqual` and their kin:
-  `assert.ok(page.screen.queryByText("1") === null, "gone")`, `assert.equal(row?.textContent, "1")`. A failing
-  `assert.equal(element, null, "gone")` doesn't fail: Node builds its diff (also with a message given) over the
-  element's React fiber, which reaches the whole page, and takes the machine's memory (testing.md "Footguns").
-- Keep a browser test (`openPage`) for the look at both widths, light and dark, and for layout and the real history.
+  `assert.ok(page.screen.queryByText("1") === null, "gone")` (testing.md "Footguns").
+- Keep a page test (`openPage`) for the whole page: its look at both widths, light and dark, a reload, two people at once.
 
-See: [`testing.md`](testing.md) "The page, stand-ins".
+See: [`testing.md`](testing.md) "Component tests in a browser".
 
 ### I want to test an agent tool
 
 A kind's tools act as the session's agents through a real worker: test them with `testHarness` (below), a script per
-case. The declaration itself (its tools' names, its hooks) is read from the worker facet's `KindTools` contribution
-(`kindServer(...).worker(session).contributions(KindTools)`), and a hook is called directly. A shaping part is built
+case. A gate is read from the worker facet's `KindTools` contribution
+(`kindServer(...).worker(session).contributions(KindTools)`), and its hook is called directly. A shaping part is built
 with `kindServer.giving` (real references held as the session's agent; `runTool` runs a tool, `toolNames` lists
 them).
 
@@ -4135,8 +5533,9 @@ them).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
-waits for one), an acting kind's never are (a tally or a document made there is used at once). `h.respond` sets the
+The agent works in `h.workspace`, a real session made for it; the sets of tools in effect there and a shaping kind's
+things are held (`h.held` waits for one: do so before a script calls a set's tools), what the tools act on never is (a
+tally or a document made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -4145,15 +5544,18 @@ model's next answers (a `codemode` call runs a script), `h.ask` sends an input a
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
   TEST_MODEL_PROVIDER,
   type TestHarness,
   type TestServer,
   testHarness,
   testServer,
+  within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { TallyToolsKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -4163,6 +5565,10 @@ beforeEach(async () => {
   // The test model provider gives the agent its faux model; the harness's worker loads the tally's worker facet.
   t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
   h = await testHarness(t, { plugins: [ROOT] }, context);
+  // The agents' tools come from the tally tools seeded in Pi, which the session's worker holds a moment later.
+  const { thing } = await t.host.get(OneThing, { kind: TallyToolsKind.name }, context);
+  const tools = await until(thing, (id) => id !== "", within("the tally tools", context));
+  await h.held(tools, (held) => held.granted.has("use"), within("the tally tools held", context));
 });
 afterEach(async () => {
   // The server closes also when the harness's close throws (that failure still fails the case).
