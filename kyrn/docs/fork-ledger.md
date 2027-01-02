@@ -468,8 +468,8 @@ A `// mu:` comment next to a change in code says the same thing in place.
   - `.github/workflows/windows-tests.yml`
   - `scripts/merge-update-info.mjs`
   - `scripts/merge-update-info.test.mjs`
-- **Why**: mu's CI checks the harness (pi and mu's judgment layer) and the desktop app on every push and pull request. `desktop.yml` builds, signs and releases the desktop app for six platforms and merges each system's update feed with `merge-update-info.mjs`; `npm.yml` builds, smoke-tests and publishes `mu-agent`; `site.yml` builds and deploys mu's site; and the Windows workflows run mu's tests and permission round trip on Windows.
-- **In a merge**: In `ci.yml`, keep mu's `harness` and `desktop` jobs in place of upstream's `build-check` and `test` jobs, and take upstream's changes to the jobs mu keeps, such as `mcp-conformance`. The other files are mu's alone.
+- **Why**: mu's CI checks the harness (pi and mu's judgment layer) and the desktop app on every push and pull request. mu does not ship Pi Roam (`apps/roam`), so `ci.yml` does not call upstream's `pi-roam-tests.yml` on pushes: its 32-shard plugin suite pins upstream's pi-ai provider list, OAuth error texts and shipped model catalog, which mu changes on purpose (M24, M5, M6), so it fails on mu's intended state (main run 53295110580 failed 4 shards while every mu check passed). `pi-roam-tests.yml` itself stays as upstream has it (with M5's and M46's changes), so it can still be started by hand and merges cleanly. `desktop.yml` builds, signs and releases the desktop app for six platforms and merges each system's update feed with `merge-update-info.mjs`; `npm.yml` builds, smoke-tests and publishes `mu-agent`; `site.yml` builds and deploys mu's site; and the Windows workflows run mu's tests and permission round trip on Windows.
+- **In a merge**: In `ci.yml`, keep mu's `harness` and `desktop` jobs in place of upstream's `build-check` and `test` jobs, keep upstream's `pi-roam-tests` job out, and take upstream's changes to the jobs mu keeps, such as `mcp-conformance`. Take upstream's changes to `pi-roam-tests.yml` itself. The other files are mu's alone.
 
 ### M44 The weekly pi upstream sync
 
