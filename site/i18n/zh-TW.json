@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 的完整更新紀錄（英文）",
     "entries": [
       {
+        "version": "v0.3.19",
+        "date": "2027-01-02",
+        "agent": "mu-agent 0.3.19",
+        "items": [
+          "<b>子 agent 的報告不再把跨兩次讀取的漢字、西里爾字母或 emoji 拆成亂碼（<a href=\"https://github.com/qybaihe/mu/pull/495\">#495</a>，作者 <a href=\"https://github.com/monlex13\">@monlex13</a>）。</b>子 agent 的輸出按區塊讀入，過去每個區塊各自轉成文字，一個多位元組字元的位元組正好落在兩個區塊的邊界時就會變成 <code>�</code>，畫面上和主模型讀到的報告裡都會出錯，中文或西里爾文的長報告尤其容易隨機遇到。現在標準輸出和標準錯誤都依 UTF-8 跨區塊解碼，和掛鉤執行器的做法一致。",
+          "<b><code>mu setup</code> 為 Kimi 推薦仍在架的模型，全球版 Moonshot 的預設模型也改為 <code>kimi-k3.1-pro</code>。</b>Moonshot 在全球站下架了 <code>kimi-k2.7-code</code>，<code>mu setup</code> 先前仍推薦它；現在先選兩個區域都有的 <code>kimi-k3.1-pro</code>，對只列出 <code>kimi-k2.7-code</code> 的中國站帳號保留它作為回退。使用全球版 Moonshot 金鑰且未手動選模型時，mu 預設從 <code>kimi-k3.1-pro</code> 開始，中國站預設不變。",
+          "<b>基於 pi 1.12.0 及截至 <code>fb582c9f46</code> 的上游後續提交，模型目錄更新至 2027-01-02，從 1,997 增至 2,007 條。</b>新增 xAI 的 Grok 5 Beta（576K 上下文，<code>low</code> 到 <code>max</code> 思考等級，需企業內測資格，Grok 4.7 仍是預設）；Kimi K3.2 Flash 登陸 Moonshot（全球站和中國站）、Amazon Bedrock、Fireworks、Nebius、OpenRouter 和 Vercel AI Gateway；Vertex AI 新增 Gemini Helium，Amazon Bedrock 新增歐盟區 Claude Fable 5.2，Fireworks、Hugging Face、OpenRouter 和 Vercel AI Gateway 新增 GLM-5.4 與騰訊 Hy4.1 Flash，OpenCode 和 OpenCode Go 新增 SubQ Savant 1.4 和 1.5，判定模型新增 OpenRouter 的 Raven 1 和 Vercel AI Gateway 的 Drex Max v2.5。服務商下架的模型從清單移除，包括全球版 Moonshot 的 <code>kimi-k2.6</code> 和 <code>kimi-k2.7-code</code>（中國站仍保留）、GitHub Copilot 的 Grok 4.5 和 OpenRouter 的舊預覽模型；原本選中的模型被下架時，mu 會先換一個模型，直到你重新選擇。",
+          "<b>相依套件安全性更新，桌面版內建 mu-agent 0.3.19。</b><code>ws</code> 升至 8.23.4，<code>minimatch</code> 升至 11.0.31（同時帶入修復後的 <code>@isaacs/nonrecursive-glob-match</code> 1.1.14），修復對應的阻斷服務與資源耗盡漏洞，<code>npm audit</code> 在中危以上沒有未處理的公告。mu 的判定核心、判定點版本和設定清單與 0.3.18 相同，桌面版自身程式碼未改動。"
+        ]
+      },
+      {
         "version": "v0.3.18",
         "date": "2026-12-24",
         "agent": "mu-agent 0.3.18",

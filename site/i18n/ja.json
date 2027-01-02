@@ -307,6 +307,17 @@
     "full_agent": "mu-agent の詳しい変更履歴（英語）",
     "entries": [
       {
+        "version": "v0.3.19",
+        "date": "2027-01-02",
+        "agent": "mu-agent 0.3.19",
+        "items": [
+          "<b>サブエージェントの報告で、2 回の読み取りに分かれた漢字・キリル文字・絵文字が文字化けしなくなりました（<a href=\"https://github.com/qybaihe/mu/pull/495\">#495</a>、<a href=\"https://github.com/monlex13\">@monlex13</a> による）。</b>サブエージェントの出力はチャンク単位で読み取られ、これまではチャンクごとに個別に文字列へ変換していたため、マルチバイト文字のバイト列が 2 つのチャンクにまたがると <code>�</code> になっていました。画面上とメインモデルが読む報告の両方に影響し、中国語やキリル文字の長い報告で不規則に起きていました。標準出力と標準エラーの両方を、フックランナーと同じく UTF-8 でチャンクをまたいでデコードするようにしました。",
+          "<b><code>mu setup</code> の Kimi 推奨モデルを提供中のモデルに直し、グローバル版 Moonshot の既定モデルも <code>kimi-k3.1-pro</code> に変えました。</b>Moonshot がグローバル向けに <code>kimi-k2.7-code</code> の提供を終了した後も、<code>mu setup</code> はそれを推奨していました。今後は両地域で提供されている <code>kimi-k3.1-pro</code> を先に選び、<code>kimi-k2.7-code</code> しかない中国向けアカウントではそちらに切り替えます。グローバル版 Moonshot のキーでモデルを選んでいない場合も <code>kimi-k3.1-pro</code> から始まり、中国向けの既定は変わりません。",
+          "<b>pi 1.12.0 と <code>fb582c9f46</code> までの上流変更を取り込み、モデル一覧を 2027-01-02 時点の 1,997 件から 2,007 件へ更新しました。</b>xAI の Grok 5 Beta（コンテキスト 576K、思考レベル <code>low</code>〜<code>max</code>、エンタープライズベータ権限が必要。既定は Grok 4.7 のまま）、Kimi K3.2 Flash（Moonshot グローバル・中国、Amazon Bedrock、Fireworks、Nebius、OpenRouter、Vercel AI Gateway）、Vertex AI の Gemini Helium、Amazon Bedrock EU の Claude Fable 5.2、GLM-5.4 と Tencent Hy4.1 Flash（Fireworks、Hugging Face、OpenRouter、Vercel AI Gateway）、OpenCode と OpenCode Go の SubQ Savant 1.4 / 1.5、判定モデルの Raven 1（OpenRouter）と Drex Max v2.5（Vercel AI Gateway）を追加しました。提供終了したモデルは一覧から外れます（グローバル版 Moonshot の <code>kimi-k2.6</code> と <code>kimi-k2.7-code</code>（中国向けには残ります）、GitHub Copilot の Grok 4.5、OpenRouter の旧プレビューなど）。使っていたモデルが外れた場合は、選び直すまで別のモデルを使います。",
+          "<b>依存パッケージのセキュリティ更新。デスクトップアプリは mu-agent 0.3.19 を内蔵しています。</b><code>ws</code> を 8.23.4、<code>minimatch</code> を 11.0.31（修正済みの <code>@isaacs/nonrecursive-glob-match</code> 1.1.14 を含む）へ上げ、サービス拒否とリソース枯渇の脆弱性を解消しました。mu の判定カーネル、デシジョンポイントのバージョン、設定マニフェストは 0.3.18 と同じで、デスクトップアプリ自体のコードは変わっていません。"
+        ]
+      },
+      {
         "version": "v0.3.18",
         "date": "2026-12-24",
         "agent": "mu-agent 0.3.18",

@@ -307,6 +307,17 @@
     "full_agent": "mu-agent 전체 변경 기록(영어)",
     "entries": [
       {
+        "version": "v0.3.19",
+        "date": "2027-01-02",
+        "agent": "mu-agent 0.3.19",
+        "items": [
+          "<b>하위 에이전트 보고서에서 두 번의 읽기에 걸친 한자, 키릴 문자, 이모지가 깨지지 않아요(<a href=\"https://github.com/qybaihe/mu/pull/495\">#495</a>, 기여: <a href=\"https://github.com/monlex13\">@monlex13</a>).</b> 하위 에이전트의 출력은 덩어리 단위로 읽히는데, 지금까지는 덩어리마다 따로 문자열로 바꿔서 여러 바이트 문자의 바이트가 두 덩어리에 나뉘면 <code>�</code>로 바뀌었어요. 화면과 메인 모델이 읽는 보고서 모두에 나타났고, 중국어나 키릴 문자로 된 긴 보고서에서 무작위로 생겼어요. 이제 표준 출력과 표준 오류 모두 훅 실행기와 같이 UTF-8로 덩어리 경계를 넘어 디코딩해요.",
+          "<b><code>mu setup</code>의 Kimi 추천 모델을 아직 제공되는 모델로 고치고, 글로벌 Moonshot 기본 모델도 <code>kimi-k3.1-pro</code>로 바꿨어요.</b> Moonshot이 글로벌에서 <code>kimi-k2.7-code</code>를 내린 뒤에도 <code>mu setup</code>은 이 모델을 추천했어요. 이제 두 지역 모두에 있는 <code>kimi-k3.1-pro</code>를 먼저 쓰고, <code>kimi-k2.7-code</code>만 있는 중국 계정에서는 그 모델로 넘어가요. 글로벌 Moonshot 키를 쓰면서 모델을 고르지 않았을 때도 <code>kimi-k3.1-pro</code>로 시작하며, 중국 기본값은 그대로예요.",
+          "<b>pi 1.12.0과 <code>fb582c9f46</code>까지의 업스트림 변경을 반영하고, 모델 목록을 2027-01-02 기준 1,997개에서 2,007개로 늘렸어요.</b> xAI의 Grok 5 Beta(576K 컨텍스트, <code>low</code>~<code>max</code> 추론 수준, 엔터프라이즈 베타 권한 필요, 기본은 Grok 4.7 유지), Kimi K3.2 Flash(Moonshot 글로벌·중국, Amazon Bedrock, Fireworks, Nebius, OpenRouter, Vercel AI Gateway), Vertex AI의 Gemini Helium, Amazon Bedrock EU의 Claude Fable 5.2, GLM-5.4와 Tencent Hy4.1 Flash(Fireworks, Hugging Face, OpenRouter, Vercel AI Gateway), OpenCode와 OpenCode Go의 SubQ Savant 1.4·1.5, 판정 모델 Raven 1(OpenRouter)과 Drex Max v2.5(Vercel AI Gateway)가 추가됐어요. 제공이 끝난 모델은 목록에서 빠져요(글로벌 Moonshot의 <code>kimi-k2.6</code>·<code>kimi-k2.7-code</code>(중국에는 남아 있어요), GitHub Copilot의 Grok 4.5, OpenRouter의 예전 프리뷰 등). 쓰던 모델이 빠지면 다시 고를 때까지 다른 모델을 써요.",
+          "<b>의존성 보안 업데이트. 데스크톱 앱은 mu-agent 0.3.19를 담고 있어요.</b> <code>ws</code>를 8.23.4로, <code>minimatch</code>를 11.0.31로(수정된 <code>@isaacs/nonrecursive-glob-match</code> 1.1.14 포함) 올려 서비스 거부와 자원 고갈 취약점을 해결했어요. mu의 판정 커널, 결정 지점 버전, 설정 매니페스트는 0.3.18과 같고 데스크톱 앱 자체 코드는 바뀌지 않았어요."
+        ]
+      },
+      {
         "version": "v0.3.18",
         "date": "2026-12-24",
         "agent": "mu-agent 0.3.18",

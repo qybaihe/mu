@@ -4,6 +4,25 @@ What changed in each release of mu: the desktop app and the `mu` command line to
 
 ## [Unreleased]
 
+## [0.3.19] - 2027-01-02
+
+**In 0.3.19 subagent reports keep Chinese, Cyrillic and emoji characters intact instead of garbling them, the model list adds Grok 5 Beta, Kimi K3.2 Flash, Gemini Helium on Vertex AI, GLM-5.4 and Tencent Hy4.1 Flash, and `mu setup` starts Kimi keys on Kimi K3.1 Pro.** Dependencies `ws` and `minimatch` get security updates. mu is built on pi 1.12.0 plus upstream changes after it through `fb582c9f46`. The desktop app's own code is unchanged from 0.3.18. The desktop app carries mu-agent 0.3.19.
+
+### Added
+
+- **Grok 5 Beta.** xAI's `grok-5-beta` joins the model list with text and image input, a 576K context window and reasoning levels from `low` to `max`. It needs xAI enterprise beta access; Grok 4.7 stays the default xAI model.
+- **A refreshed model list (2027-01-02).** The catalog grows from 1,997 to 2,007 entries. Kimi K3.2 Flash joins Moonshot AI (global and China), Amazon Bedrock, Fireworks, Nebius, OpenRouter and the Vercel AI Gateway. Gemini Helium comes to Vertex AI, Claude Fable 5.2 to Amazon Bedrock in the EU, and GLM-5.4 and Tencent Hy4.1 Flash to Fireworks, Hugging Face, OpenRouter and the Vercel AI Gateway. OpenCode and OpenCode Go add SubQ Savant 1.4 and 1.5, and decision models for `mu judge` and extensions add LangChain's Raven 1 on OpenRouter and Nace's Drex Max v2.5 on the Vercel AI Gateway. Models their providers retired leave the list, including Moonshot AI's global `kimi-k2.6` and `kimi-k2.7-code` (still listed on Moonshot China), GitHub Copilot's Grok 4.5 and legacy OpenRouter previews; where one was your model, mu uses another until you choose again.
+
+### Changed
+
+- **Built on pi 1.12.0 plus post-1.12.0 upstream changes and the 2027-01-02 model catalog.** `ws` (8.23.4) and `minimatch` (11.0.31, with `@isaacs/nonrecursive-glob-match` 1.1.14) are updated for security advisories. mu's judgment kernel, decision points and settings manifests are unchanged from 0.3.18.
+- **Global Moonshot default model.** With a global Moonshot AI key and no model chosen, mu now starts on Kimi K3.1 Pro instead of `kimi-k2.7-code`, which Moonshot delisted outside China. Moonshot China keeps its default.
+
+### Fixed
+
+- **Subagent reports keep multi-byte characters** ([#495](https://github.com/qybaihe/mu/pull/495) by [@monlex13](https://github.com/monlex13)). A subagent's output arrives in chunks, and a Chinese, Cyrillic or emoji character whose bytes fell across two chunks turned into `�` both on screen and in the report the main model read. Long reports in those languages hit this at random. Both output streams now decode across chunk boundaries.
+- **`mu setup` starts Kimi on a listed model.** After Moonshot delisted `kimi-k2.7-code` outside China, `mu setup` still recommended it for Kimi keys. It now starts on `kimi-k3.1-pro`, which both regions list, and falls back to `kimi-k2.7-code` for Moonshot China accounts that list only that one.
+
 ## [0.3.18] - 2026-12-24
 
 **In 0.3.18 mu adds a fourth permission mode, Judge + auto-allow (`judge-auto` / 判定放行), lifecycle hooks in `mu.json` that run Claude Code and Gemini CLI hook scripts, and headless flags for CI (`--permission-mode`, `--max-turns`, `--max-budget-usd`, `--output-schema`).** Judge + auto-allow runs a step the judge is unsure of instead of stopping to ask, while anything the judge calls beyond or unrelated to your request still asks. Hooks let your own commands watch a session, add context or block a tool call. For scripts and CI, `mu -p` can now set a permission mode, stop at a turn or spend limit and write a validated JSON result. The pi base (1.11.0 plus upstream through `24110871cb`) and the model catalog (2026-12-23) are the same as 0.3.17. The desktop app carries mu-agent 0.3.18, and its permission pickers, onboarding and Settings add Judge + auto-allow in all 13 languages.
