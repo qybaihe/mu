@@ -107,7 +107,9 @@ export const SETUP_SERVICES: readonly SetupService[] = [
 		// platform.moonshot.cn issues keys for the first address, platform.moonshot.ai for the second.
 		baseUrls: ["https://api.moonshot.cn/v1", "https://api.moonshot.ai/v1"],
 		api: "openai-completions",
-		models: ["kimi-k2.7-code"],
+		// Both regions list kimi-k3.1-pro, pi's global default since 1.12.0 delisted kimi-k2.7-code outside China;
+		// kimi-k2.7-code stays for .cn accounts that list only it.
+		models: ["kimi-k3.1-pro", "kimi-k2.7-code"],
 		// 48 letters and digits, but not SiliconFlow's 48 lowercase letters nor an OpenAI key (its T3BlbkFJ).
 		keyShape: /^sk-(?![a-z]{48}$)(?![A-Za-z0-9]*T3BlbkFJ)[A-Za-z0-9]{48}$/,
 		// platform.moonshot.cn/console/api-keys redirects here.

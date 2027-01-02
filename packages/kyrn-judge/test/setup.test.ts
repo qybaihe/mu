@@ -169,7 +169,10 @@ describe("the services table", () => {
 				// The key is checked where pi sends the service's API.
 				expect(pi.baseUrl(provider, service.api), service.id).toBe(service.baseUrls[index]);
 				// The model the table names first is the one pi starts the provider on, over that API at that address.
-				expect(namedModel(service), service.id).toBe(preferred[provider]);
+				// Kimi's two regions are the exception since pi 1.12.0: moonshotai starts on kimi-k3.1-pro (the table's
+				// first) and moonshotai-cn on kimi-k2.7-code (its second).
+				if (service.id === "kimi") expect(service.models, provider).toContain(preferred[provider]);
+				else expect(namedModel(service), service.id).toBe(preferred[provider]);
 				const start = runtime.getModels(provider).find((model) => model.id === namedModel(service));
 				expect(start?.api, service.id).toBe(service.api);
 				expect(start?.baseUrl, service.id).toBe(service.baseUrls[index]);
