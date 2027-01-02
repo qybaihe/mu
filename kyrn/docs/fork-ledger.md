@@ -392,7 +392,7 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Files**
   - `packages/ai/CHANGELOG.md`
   - `packages/coding-agent/CHANGELOG.md`
-- **Why**: The Unreleased sections of the ai and coding-agent CHANGELOGs carry a line for each mu change to the package, next to upstream's: M3 in ai, and M3, M18, M21, M22, M23 and M50 in coding-agent.
+- **Why**: The Unreleased sections of the ai and coding-agent CHANGELOGs carry a line for each mu change to the package, next to upstream's: M3 in ai, and M3, M18, M21, M22, M23, M50 and M57 in coding-agent.
 - **In a merge**: Take upstream's CHANGELOG and put mu's lines back in the section they were in.
 
 ### M37 mu's README, contributor guide and security policy
@@ -569,12 +569,14 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Why**: Upstream's `28e57fcbe` (ERNDL-1297) counts statement compiles with `DatabaseSync.setAuthorizer`, assuming the authorizer fires only when a statement is prepared. Node 24.22 bundles SQLite 3.54.1, which adds `setAuthorizer` and also re-prepares a cached `SELECT ... WHERE col = ? ORDER BY ...` on a non-unique index inside `sqlite3_step()`, firing the authorizer on every run even with zero `prepare()` calls. That makes the D83 compile-count tests fail on Node 24.22 although `NodeSqliteExecutor` caches the statement. `compileCounting()` prepares `SELECT`s with `= +?` (the same unary-plus rule as `BOUND_LIMIT`), which produces the identical plan without re-preparing, so the authorizer counts only real compiles.
 - **In a merge**: Keep the `database.prepare` wrapper in `compileCounting()`. Reverting `BOUND_LIMIT` to `LIMIT ?` must still fail these tests. Drop this entry once upstream's helper handles SQLite 3.54.1.
 
-### M53 ws is pinned at 8.23.2 until upstream raises miniflare's pin
+### M53 ws is pinned at 8.23.4 until upstream raises miniflare's pin
 
 - **Files**
   - `package.json`
-- **Why**: `ws` before 8.23.0 has GHSA-37g9-w4hg-h9qr (memory exhaustion through unbounded automatic pong responses), which `scripts/npm-audit.mjs` fails on. Upstream now pins `ws` at 8.23.2 in p2, p4 and chord, so those workspace manifests match upstream; `miniflare` still pins `ws` at `8.23.1` exactly, which resolves the root `node_modules/ws` to 8.23.1 without an override. The root `overrides` pin `ws` at 8.23.2 so every resolved copy is 8.23.2.
-- **In a merge**: Take whichever side has the newer `ws` version; if a workspace's exact direct pin still needs the bump, keep it in agreement with the override and listed here. Once every resolved `ws` (including `miniflare`'s transitive pin) is at that version or newer without the override, drop the override and retire this entry.
+  - `apps/roam/package.json`
+  - `packages/chord/package.json`
+- **Why**: `ws` before 8.23.4 has GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 (denial of service through unaborted decompression and frame parsing), and before 8.23.0 GHSA-37g9-w4hg-h9qr, which `scripts/npm-audit.mjs` fails on. Upstream pins `ws` at 8.23.2 in roam and chord, and `miniflare` pins `8.23.1` exactly, which resolves the root `node_modules/ws` below 8.23.4 without an override. The root `overrides` pin `ws` at 8.23.4, and both workspace manifests name 8.23.4 too, because npm leaves a workspace's exact direct pin at its own version when an override conflicts with it.
+- **In a merge**: Take whichever side has the newer `ws` version, keeping the root override and both workspace pins in agreement, then refresh the lockfile (M47). Once every resolved `ws` (including `miniflare`'s transitive pin) is at that version or newer without the override, drop the override and retire this entry.
 
 ### M54 The root vitest run includes mu's judgment layer
 
@@ -593,6 +595,13 @@ A `// mu:` comment next to a change in code says the same thing in place.
 - **Tests**
   - `packages/coding-agent/test/client-identity-mu.test.ts`
   - `packages/kyrn-judge/test/classifier-provider.test.ts`
+
+### M57 minimatch is pinned at 11.0.31 until upstream raises it
+
+- **Files**
+  - `packages/coding-agent/package.json`
+- **Why**: `minimatch` 11.0.13, which upstream pins in coding-agent (its only dependent), has GHSA-p9q2-3w37-w9wr (`<11.0.25`), GHSA-69rp-mmxg-f33g (`<=11.0.22`) and GHSA-x3pc-7mcg-p4r2 (`<11.0.14`), and pulls `@isaacs/nonrecursive-glob-match` 1.1.0, which has GHSA-69rp-mmxg-f33g too (`<=1.1.10`); `scripts/npm-audit.mjs` fails on all four. Coding-agent pins `minimatch` at `11.0.31`, the newest 11.x past `.npmrc`'s `min-release-age=2` when pinned (11.0.33 was published 2026-12-31), which depends on `@isaacs/nonrecursive-glob-match` `^1.1.14` (resolved to 1.1.14) and `brace-expansion` `^5.1.6` (nested under `minimatch`, beside coding-agent's own 5.0.12). No root override is needed because coding-agent is the only dependent; `packages/coding-agent/install-lock/package-lock.json` checks coding-agent's exact pin against its resolved version.
+- **In a merge**: Take whichever side has the newer `minimatch` version, at least 11.0.25 and past `min-release-age`, then refresh both lockfiles (M47). Once upstream pins `minimatch` at 11.0.25 or newer (with `@isaacs/nonrecursive-glob-match` 1.1.11 or newer), retire this entry.
 
 ## Retired
 

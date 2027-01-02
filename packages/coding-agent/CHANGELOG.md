@@ -5,6 +5,7 @@
 ### Fixed
 
 - Fixed the global Moonshot provider's default referring to the delisted `kimi-k2.7-code`; it now uses `kimi-k3.1-pro`. Moonshot China keeps its existing default.
+- Updated `minimatch` to 11.0.31 (with `@isaacs/nonrecursive-glob-match` 1.1.14) for GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g and GHSA-x3pc-7mcg-p4r2 (CPU and memory exhaustion when compiling glob patterns in model selection, package filters and `find`)
 
 ## [1.12.0] - 2026-12-25
 
